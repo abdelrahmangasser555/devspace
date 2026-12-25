@@ -764,6 +764,48 @@ func TestCodexStreamStopsWhenAllowanceIsReached(t *testing.T) {
 	}
 }
 
+func TestSmallStreamWithLateUsageFitsAllowance(t *testing.T) {
+	pool := liveDB(t)
+	user := seedLiveUser(t, pool, "codex", 40)
+	upstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		flusher, _ := w.(http.Flusher)
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_mock\"}}\n\n"))
+		if flusher != nil {
+			flusher.Flush()
+		}
+		time.Sleep(30 * time.Millisecond)
+		_, _ = w.Write([]byte("event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"Mock Codex says hello from DevSpace.\"}\n\n"))
+		if flusher != nil {
+			flusher.Flush()
+		}
+		time.Sleep(30 * time.Millisecond)
+		_, _ = w.Write([]byte("event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":10,\"output_tokens\":9}}}\n\n"))
+	})
+	proxy := startProxy(t, pool, upstream)
+	req, err := http.NewRequest(http.MethodPost, proxy.URL+"/codex/v1/responses", bytes.NewReader([]byte(`{"model":"codex-mock","stream":true,"input":"hi"}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+user.token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !bytes.Contains(out, []byte("Mock Codex")) {
+		t.Fatalf("small Codex stream should fit a 40 unit allowance, status %d body %s", resp.StatusCode, out)
+	}
+	used, _, limit := waitSettled(t, pool, user.userID, "codex")
+	if used != 19 || used > limit {
+		t.Fatalf("used=%d limit=%d, want 19", used, limit)
+	}
+}
+
 func TestHungUpstreamReleasesReservation(t *testing.T) {
 	pool := liveDB(t)
 	user := seedLiveUser(t, pool, "claude", 1_000_000)

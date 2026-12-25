@@ -58,10 +58,10 @@ curl -fsS -b "$COOKIE_ADMIN" -H 'content-type: application/json' \
 echo "== admin sets allowances =="
 curl -fsS -b "$COOKIE_ADMIN" -H 'content-type: application/json' \
   -X PUT "$API/v1/admin/users/$USER_ID/allowances" \
-  -d '{"provider":"claude","meterId":"claude-monthly","kind":"monthly","label":"Monthly","limitUnits":40}' >/dev/null
+  -d '{"provider":"claude","meterId":"claude-monthly","kind":"monthly","label":"Monthly","limitUnits":80}' >/dev/null
 curl -fsS -b "$COOKIE_ADMIN" -H 'content-type: application/json' \
   -X PUT "$API/v1/admin/users/$USER_ID/allowances" \
-  -d '{"provider":"codex","meterId":"codex-monthly","kind":"monthly","label":"Monthly","limitUnits":40}' >/dev/null
+  -d '{"provider":"codex","meterId":"codex-monthly","kind":"monthly","label":"Monthly","limitUnits":80}' >/dev/null
 
 echo "== user signs in and creates token =="
 curl -fsS -c "$COOKIE_USER" -H 'content-type: application/json' \
@@ -123,7 +123,7 @@ admin_usage="$(curl -fsS -b "$COOKIE_ADMIN" "$API/v1/admin/usage")"
 echo "$admin_usage" | jq -e '.records | length >= 2' >/dev/null || fail "admin usage records missing"
 
 echo "== exhaust allowance =="
-# 40 unit limit; each mock call is about 20 units. Keep calling until refused.
+# 80 unit limit; each mock call is about 20 units. Keep calling until refused.
 refused=0
 for i in 1 2 3 4 5 6; do
   code="$(curl -s -o /tmp/quota-body.json -w '%{http_code}' -H "Authorization: Bearer $TOKEN" \

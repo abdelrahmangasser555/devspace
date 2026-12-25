@@ -417,8 +417,8 @@ func (c *captureWriter) Write(p []byte) (int, error) {
 	}
 	c.received += len(p)
 	_, _ = c.scanner.Write(p)
-	units, inTok, outTok := c.scanner.Usage()
-	over := c.budget != nil && c.budget.wouldExceed(units, inTok, outTok, c.received)
+	units, _, _ := c.scanner.Usage()
+	over := c.budget != nil && c.budget.wouldExceed(units, c.scanner.OutputTextBytes(), c.received)
 	if over {
 		c.cut = true
 		headersSent := c.headerWritten || c.wrote
@@ -525,24 +525,20 @@ type streamBudget struct {
 	cut            func()
 }
 
-func (b *streamBudget) wouldExceed(units, inTok, outTok int64, received int) bool {
+func (b *streamBudget) wouldExceed(units int64, textBytes, received int) bool {
 	if b == nil {
 		return false
 	}
 	need := units
-	if b.streamCount || need == 0 {
-		estOut := estimateTokens(received, 4)
-		if outTok > estOut {
-			estOut = outTok
+	if units == 0 {
+		// Until the provider reports usage, count generated text. SSE framing
+		// is much larger than the token count, so it is used only when the
+		// reply has no extractable text yet.
+		out := estimateTokens(textBytes, 4)
+		if textBytes == 0 {
+			out = estimateTokens(received, 4)
 		}
-		in := inTok
-		if in < b.inputEst {
-			in = b.inputEst
-		}
-		need = in + estOut
-		if units > need {
-			need = units
-		}
+		need = b.inputEst + out
 	}
 	if need <= b.reserved {
 		return false
@@ -1149,13 +1145,14 @@ func parseUsage(body []byte, provider string) (units, inTok, outTok int64) {
 }
 
 type usageScanner struct {
-	pending []byte
-	jsonBuf []byte
-	asJSON  bool
-	started bool
-	final   bool
-	inTok   int64
-	outTok  int64
+	pending   []byte
+	jsonBuf   []byte
+	asJSON    bool
+	started   bool
+	final     bool
+	inTok     int64
+	outTok    int64
+	textBytes int
 }
 
 func (s *usageScanner) Write(p []byte) (int, error) {
@@ -1214,6 +1211,32 @@ func (s *usageScanner) consumeLine(line []byte) {
 	if (typ == "message_delta" || typ == "response.completed") && (i > 0 || o > 0 || s.inTok > 0 || s.outTok > 0) {
 		s.final = true
 	}
+	s.textBytes += outputTextLen(chunk)
+}
+
+func outputTextLen(chunk map[string]any) int {
+	if delta, ok := chunk["delta"].(string); ok {
+		return len(delta)
+	}
+	if delta, ok := chunk["delta"].(map[string]any); ok {
+		if text, ok := delta["text"].(string); ok {
+			return len(text)
+		}
+	}
+	choices, _ := chunk["choices"].([]any)
+	n := 0
+	for _, choice := range choices {
+		item, _ := choice.(map[string]any)
+		delta, _ := item["delta"].(map[string]any)
+		if text, ok := delta["content"].(string); ok {
+			n += len(text)
+		}
+	}
+	return n
+}
+
+func (s *usageScanner) OutputTextBytes() int {
+	return s.textBytes
 }
 
 func (s *usageScanner) Usage() (int64, int64, int64) {
