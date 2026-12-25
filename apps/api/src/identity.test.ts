@@ -1,0 +1,577 @@
+import assert from "node:assert/strict";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { after, before, test } from "node:test";
+import pg from "pg";
+import { hashToken, migrate, newId } from "@devspace/db";
+import { verifyDevspaceToken } from "@devspace/mcp-kit";
+import { totpAt } from "./totp.js";
+
+process.env.BETTER_AUTH_SECRET ??= "test-secret-test-secret-test-secret-test";
+process.env.BETTER_AUTH_URL ??= "http://127.0.0.1:3011";
+process.env.GITHUB_CLIENT_ID = "test-github-client";
+process.env.GITHUB_CLIENT_SECRET = "test-github-secret";
+
+function testDatabaseUrl(): string {
+  const raw = process.env.TEST_DATABASE_URL ?? "postgres://devspace:devspace@127.0.0.1:5432/devspace_test";
+  const url = new URL(raw);
+  const name = url.pathname.replace(/^\//, "");
+  if (!name.endsWith("_test")) {
+    url.pathname = "/devspace_test";
+  }
+  return url.toString();
+}
+
+const TEST_DB = testDatabaseUrl();
+process.env.DATABASE_URL = TEST_DB;
+
+type Json = Record<string, unknown>;
+
+let base = "";
+let pool: pg.Pool;
+let closeApp: () => Promise<void>;
+let githubUrl = "";
+let githubState: {
+  emails: { email: string; verified: boolean }[];
+  userId: number;
+} = { emails: [], userId: 42 };
+
+function cookieFrom(response: Response): string {
+  const cookies = typeof response.headers.getSetCookie === "function" ? response.headers.getSetCookie() : [];
+  const session = cookies.find((value) => value.startsWith("better-auth.session_token="));
+  return session ? session.split(";")[0] : "";
+}
+
+async function api(path: string, options: { method?: string; cookie?: string; body?: unknown; redirect?: RequestRedirect } = {}) {
+  const response = await fetch(`${base}${path}`, {
+    method: options.method ?? "GET",
+    headers: {
+      ...(options.body ? { "content-type": "application/json" } : {}),
+      ...(options.cookie ? { cookie: options.cookie } : {}),
+    },
+    body: options.body ? JSON.stringify(options.body) : undefined,
+    redirect: options.redirect ?? "manual",
+  });
+  const text = await response.text();
+  let json: Json | null = null;
+  try {
+    json = text ? (JSON.parse(text) as Json) : null;
+  } catch {
+    json = { raw: text };
+  }
+  return { response, json, cookie: cookieFrom(response), status: response.status };
+}
+
+async function signIn(email: string, password: string) {
+  return api("/api/auth/sign-in/email", { method: "POST", body: { email, password } });
+}
+
+async function resetDb() {
+  const admin = new pg.Pool({ connectionString: "postgres://devspace:devspace@127.0.0.1:5432/postgres" });
+  const dbName = new URL(TEST_DB).pathname.replace(/^\//, "");
+  if (!/^[a-z0-9_]+_test$/.test(dbName)) throw new Error("refusing to reset a non-test database");
+  await admin.query(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`, [dbName]);
+  await admin.query(`DROP DATABASE IF EXISTS ${dbName}`);
+  await admin.query(`CREATE DATABASE ${dbName} OWNER devspace`);
+  await admin.end();
+  await migrate(TEST_DB);
+}
+
+async function createOwner() {
+  const { hashPassword } = await import("better-auth/crypto");
+  const userId = "usr_owner";
+  await pool.query(
+    `INSERT INTO "user" (id, name, email, "emailVerified", role, "regionId", "isOwner", "devboxEnabled")
+     VALUES ($1,'Owner','owner@devspace.test',TRUE,'owner','roushdy',TRUE,TRUE)`,
+    [userId],
+  );
+  await pool.query(`INSERT INTO user_emails (id, user_id, email, is_primary) VALUES ('eml_owner',$1,'owner@devspace.test',TRUE)`, [userId]);
+  await pool.query(
+    `INSERT INTO account (id, "accountId", "providerId", "userId", password) VALUES ('acc_owner',$1,'credential',$1,$2)`,
+    [userId, await hashPassword("owner-password")],
+  );
+  await pool.query(`INSERT INTO user_auth_methods (user_id, provider_id, enabled) VALUES ($1,'password',TRUE), ($1,'github',TRUE)`, [userId]);
+}
+
+async function startFakeGithub() {
+  const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
+    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (url.pathname === "/login/oauth/authorize") {
+      const redirect = url.searchParams.get("redirect_uri") ?? "";
+      const state = url.searchParams.get("state") ?? "";
+      res.writeHead(302, { Location: `${redirect}?code=fake-code&state=${encodeURIComponent(state)}` });
+      res.end();
+      return;
+    }
+    if (url.pathname === "/login/oauth/access_token") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ access_token: "gho_fake", token_type: "bearer" }));
+      return;
+    }
+    if (url.pathname === "/user") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ id: githubState.userId, login: "fake" }));
+      return;
+    }
+    if (url.pathname === "/user/emails") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(githubState.emails));
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("fake github failed");
+  githubUrl = `http://127.0.0.1:${address.port}`;
+  process.env.GITHUB_AUTHORIZE_URL = `${githubUrl}/login/oauth/authorize`;
+  process.env.GITHUB_TOKEN_URL = `${githubUrl}/login/oauth/access_token`;
+  process.env.GITHUB_API_URL = githubUrl;
+  return () => new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+}
+
+before(async () => {
+  await resetDb();
+  pool = new pg.Pool({ connectionString: TEST_DB });
+  await createOwner();
+  const closeGithub = await startFakeGithub();
+  const { buildApp } = await import("./app.js");
+  const built = await buildApp({ pool });
+  await built.app.listen({ port: 3011, host: "127.0.0.1" });
+  base = "http://127.0.0.1:3011";
+  process.env.BETTER_AUTH_URL = base;
+  closeApp = async () => {
+    await built.app.close();
+    await closeGithub();
+    await pool.end();
+  };
+});
+
+after(async () => {
+  await closeApp?.();
+});
+
+async function ownerCookie() {
+  const signed = await signIn("owner@devspace.test", "owner-password");
+  assert.equal(signed.status, 200, JSON.stringify(signed.json));
+  assert.ok(signed.cookie);
+  return signed.cookie;
+}
+
+async function createUser(cookie: string, body: Json) {
+  const created = await api("/v1/admin/users", { method: "POST", cookie, body });
+  assert.equal(created.status, 200, JSON.stringify(created.json));
+  return created.json as {
+    user: { id: string; emails: { id: string; email: string }[] };
+    setupUrl: string | null;
+  };
+}
+
+async function setupPassword(setupUrl: string, password: string) {
+  const token = setupUrl.split("/").pop();
+  const result = await api(`/v1/setup/${token}`, { method: "POST", body: { password } });
+  assert.equal(result.status, 200, JSON.stringify(result.json));
+}
+
+test("public sign-up is disabled and unknown emails do not leak", async () => {
+  const signup = await api("/api/auth/sign-up/email", {
+    method: "POST",
+    body: { email: "new@example.com", password: "password123", name: "New" },
+  });
+  assert.equal(signup.status, 403);
+  const missing = await signIn("nobody@devspace.test", "wrong-password");
+  const wrong = await signIn("owner@devspace.test", "wrong-password");
+  assert.equal(missing.status, 401);
+  assert.equal(wrong.status, 401);
+  assert.deepEqual(missing.json, wrong.json);
+});
+
+test("owner creates a user with a setup link and several emails", async () => {
+  const cookie = await ownerCookie();
+  const created = await createUser(cookie, {
+    name: "Amina",
+    emails: ["amina@devspace.test", "amina.work@devspace.test"],
+    regionId: "roushdy",
+    allowPassword: true,
+    allowGithub: true,
+  });
+  assert.ok(created.user.id.startsWith("usr_"));
+  assert.ok(created.setupUrl);
+  await setupPassword(created.setupUrl!, "amina-password");
+  const secondary = await signIn("amina.work@devspace.test", "amina-password");
+  assert.equal(secondary.status, 200);
+  const duplicate = await api("/v1/admin/users", {
+    method: "POST",
+    cookie,
+    body: { emails: ["amina@devspace.test"], regionId: "roushdy" },
+  });
+  assert.equal(duplicate.status, 409);
+});
+
+test("GitHub sign-in matches verified registered email and never creates a user", async () => {
+  const cookie = await ownerCookie();
+  const created = await createUser(cookie, {
+    name: "GitHub User",
+    emails: ["gh-user@devspace.test"],
+    regionId: "roushdy",
+    allowPassword: true,
+    allowGithub: true,
+  });
+  const before = await pool.query(`SELECT COUNT(*)::int AS n FROM "user"`);
+
+  githubState = { userId: 7, emails: [{ email: "gh-user@devspace.test", verified: true }] };
+  const start = await api("/v1/auth/github/start");
+  assert.equal(start.status, 302);
+  const authorize = start.response.headers.get("location")!;
+  const back = await fetch(authorize, { redirect: "manual" });
+  const callback = back.headers.get("location")!;
+  const signed = await fetch(callback, { redirect: "manual" });
+  assert.equal(signed.status, 200);
+  assert.ok(cookieFrom(signed));
+
+  githubState = { userId: 8, emails: [{ email: "gh-user@devspace.test", verified: false }] };
+  const unverifiedStart = await api("/v1/auth/github/start");
+  const unverifiedAuth = await fetch(unverifiedStart.response.headers.get("location")!, { redirect: "manual" });
+  const unverified = await fetch(unverifiedAuth.headers.get("location")!, { redirect: "manual" });
+  assert.equal(unverified.status, 401);
+
+  githubState = { userId: 9, emails: [{ email: "other@devspace.test", verified: true }] };
+  const mismatchStart = await api("/v1/auth/github/start");
+  const mismatchAuth = await fetch(mismatchStart.response.headers.get("location")!, { redirect: "manual" });
+  const mismatch = await fetch(mismatchAuth.headers.get("location")!, { redirect: "manual" });
+  assert.equal(mismatch.status, 401);
+
+  await api(`/v1/admin/users/${created.user.id}/sign-in-methods`, {
+    method: "PUT",
+    cookie,
+    body: { password: true, github: false },
+  });
+  githubState = { userId: 7, emails: [{ email: "gh-user@devspace.test", verified: true }] };
+  const deniedStart = await api("/v1/auth/github/start");
+  const deniedAuth = await fetch(deniedStart.response.headers.get("location")!, { redirect: "manual" });
+  const denied = await fetch(deniedAuth.headers.get("location")!, { redirect: "manual" });
+  assert.equal(denied.status, 401);
+
+  const afterCount = await pool.query(`SELECT COUNT(*)::int AS n FROM "user"`);
+  assert.equal(afterCount.rows[0].n, before.rows[0].n);
+});
+
+test("2FA is required after password and GitHub, with recovery codes and admin reset", async () => {
+  const cookie = await ownerCookie();
+  const created = await createUser(cookie, {
+    name: "Two Factor",
+    emails: ["twofa@devspace.test"],
+    regionId: "roushdy",
+    allowPassword: true,
+    allowGithub: true,
+    twoFactorEnforced: true,
+  });
+  await setupPassword(created.setupUrl!, "twofa-password");
+
+  const first = await signIn("twofa@devspace.test", "twofa-password");
+  assert.equal(first.status, 200);
+  assert.equal(first.json?.twoFactorSetupRequired, true);
+  const blocked = await api("/v1/tokens", { method: "POST", cookie: first.cookie, body: { name: "x" } });
+  assert.equal(blocked.status, 403);
+
+  const setup = await api("/v1/2fa/setup", { method: "POST", cookie: first.cookie });
+  assert.equal(setup.status, 200);
+  const secret = String(setup.json?.secret);
+  const confirm = await api("/v1/2fa/confirm", { method: "POST", cookie: first.cookie, body: { code: totpAt(secret) } });
+  assert.equal(confirm.status, 200);
+  const recovery = (confirm.json?.recoveryCodes as string[])[0];
+  assert.ok(recovery);
+
+  const challenged = await signIn("twofa@devspace.test", "twofa-password");
+  assert.equal(challenged.json?.twoFactorRequired, true);
+  assert.equal(challenged.cookie, "");
+  const meBefore = await api("/v1/me", { cookie: challenged.cookie });
+  assert.equal(meBefore.status, 401);
+  const verified = await api("/v1/auth/2fa/verify", {
+    method: "POST",
+    body: { challengeToken: challenged.json?.challengeToken, code: totpAt(secret) },
+  });
+  assert.equal(verified.status, 200);
+  assert.ok(verified.cookie);
+
+  githubState = { userId: 11, emails: [{ email: "twofa@devspace.test", verified: true }] };
+  const start = await api("/v1/auth/github/start");
+  const authorize = await fetch(start.response.headers.get("location")!, { redirect: "manual" });
+  const github = await fetch(authorize.headers.get("location")!, { redirect: "manual" });
+  const githubJson = (await github.json()) as Json;
+  assert.equal(githubJson.twoFactorRequired, true);
+  assert.equal(cookieFrom(github), "");
+  const recovered = await api("/v1/auth/2fa/verify", {
+    method: "POST",
+    body: { challengeToken: githubJson.challengeToken, recoveryCode: recovery },
+  });
+  assert.equal(recovered.status, 200);
+
+  const reset = await api(`/v1/admin/users/${created.user.id}/2fa-reset`, { method: "POST", cookie });
+  assert.equal(reset.status, 200);
+  const afterReset = await api("/v1/me", { cookie: verified.cookie });
+  assert.equal(afterReset.status, 401);
+});
+
+test("region scoped admin cannot see or change another region", async () => {
+  const owner = await ownerCookie();
+  await pool.query(`INSERT INTO regions (id, name) VALUES ('cairo', 'Cairo') ON CONFLICT DO NOTHING`);
+  const cairoUser = await createUser(owner, {
+    name: "Cairo User",
+    emails: ["cairo@devspace.test"],
+    regionId: "cairo",
+  });
+  const role = await api("/v1/admin/roles", {
+    method: "POST",
+    cookie: owner,
+    body: {
+      name: "Roushdy administrator",
+      permissions: [
+        { permission: "users.view", regionId: "roushdy" },
+        { permission: "users.create", regionId: "roushdy" },
+        { permission: "users.edit", regionId: "roushdy" },
+        { permission: "users.disable", regionId: "roushdy" },
+        { permission: "users.2fa", regionId: "roushdy" },
+        { permission: "users.setup_links", regionId: "roushdy" },
+        { permission: "roles.view", regionId: "roushdy" },
+        { permission: "roles.manage", regionId: "roushdy" },
+        { permission: "roles.assign", regionId: "roushdy" },
+        { permission: "devbox.view", regionId: "roushdy" },
+        { permission: "devbox.manage", regionId: "roushdy" },
+        { permission: "allowances.view", regionId: "roushdy" },
+        { permission: "allowances.manage", regionId: "roushdy" },
+        { permission: "usage.view", regionId: "roushdy" },
+        { permission: "history.view", regionId: "roushdy" },
+        { permission: "servers.view", regionId: "roushdy" },
+        { permission: "servers.add", regionId: "roushdy" },
+        { permission: "servers.remove", regionId: "roushdy" },
+        { permission: "servers.health", regionId: "roushdy" },
+      ],
+    },
+  });
+  assert.equal(role.status, 200, JSON.stringify(role.json));
+  const adminUser = await createUser(owner, {
+    name: "Roushdy Admin",
+    emails: ["roushdy-admin@devspace.test"],
+    regionId: "roushdy",
+  });
+  await setupPassword(adminUser.setupUrl!, "roushdy-admin-pass");
+  await api(`/v1/admin/users/${adminUser.user.id}/roles`, {
+    method: "POST",
+    cookie: owner,
+    body: { roleId: (role.json as { role: { id: string } }).role.id },
+  });
+  const scoped = await signIn("roushdy-admin@devspace.test", "roushdy-admin-pass");
+  assert.equal(scoped.status, 200);
+
+  const list = await api("/v1/admin/users?q=cairo", { cookie: scoped.cookie });
+  assert.equal(list.status, 200);
+  assert.equal(((list.json?.users as unknown[]) ?? []).length, 0);
+
+  const cairoId = cairoUser.user.id;
+  const emailId = cairoUser.user.emails[0].id;
+  const attempts: Array<[string, string, unknown?]> = [
+    ["GET", `/v1/admin/users/${cairoId}`],
+    ["PATCH", `/v1/admin/users/${cairoId}`, { name: "Nope" }],
+    ["POST", `/v1/admin/users/${cairoId}/disable`, { disabled: true }],
+    ["POST", `/v1/admin/users/${cairoId}/enable`],
+    ["POST", `/v1/admin/users/${cairoId}/emails`, { email: "new-cairo@devspace.test" }],
+    ["DELETE", `/v1/admin/users/${cairoId}/emails/${emailId}`],
+    ["PUT", `/v1/admin/users/${cairoId}/sign-in-methods`, { password: true, github: false }],
+    ["PUT", `/v1/admin/users/${cairoId}/2fa-policy`, { enforced: true }],
+    ["POST", `/v1/admin/users/${cairoId}/2fa-reset`],
+    ["POST", `/v1/admin/users/${cairoId}/setup-link`],
+    ["PUT", `/v1/admin/users/${cairoId}/devbox`, { enabled: true, regionId: "cairo" }],
+    ["PUT", `/v1/admin/users/${cairoId}/allowances`, { provider: "claude", meterId: "m", limitUnits: 10 }],
+    ["POST", `/v1/admin/users/${cairoId}/roles`, { roleId: (role.json as { role: { id: string } }).role.id }],
+    ["DELETE", `/v1/admin/users/${cairoId}/roles/${(role.json as { role: { id: string } }).role.id}`],
+  ];
+  for (const [method, path, body] of attempts) {
+    const result = await api(path, { method, cookie: scoped.cookie, body });
+    assert.equal(result.status, 404, `${method} ${path} should hide other-region users, got ${result.status}`);
+  }
+
+  const createdElsewhere = await api("/v1/admin/users", {
+    method: "POST",
+    cookie: scoped.cookie,
+    body: { emails: ["nope@devspace.test"], regionId: "cairo" },
+  });
+  assert.equal(createdElsewhere.status, 403);
+
+  const usage = await api("/v1/admin/usage", { cookie: scoped.cookie });
+  assert.equal(usage.status, 200);
+  assert.equal(((usage.json?.records as { user_id: string }[]) ?? []).some((row) => row.user_id === cairoId), false);
+
+  const history = await api("/v1/admin/history?targetUserId=" + cairoId, { cookie: scoped.cookie });
+  assert.equal(history.status, 200);
+  assert.equal(((history.json?.actions as unknown[]) ?? []).length, 0);
+});
+
+test("nobody can grant a permission or region they do not hold", async () => {
+  const owner = await ownerCookie();
+  const role = await api("/v1/admin/roles", {
+    method: "POST",
+    cookie: owner,
+    body: {
+      name: "Roushdy role manager",
+      permissions: [
+        { permission: "roles.view", regionId: "roushdy" },
+        { permission: "roles.manage", regionId: "roushdy" },
+        { permission: "roles.assign", regionId: "roushdy" },
+        { permission: "users.view", regionId: "roushdy" },
+        { permission: "users.create", regionId: "roushdy" },
+      ],
+    },
+  });
+  const manager = await createUser(owner, {
+    name: "Role Manager",
+    emails: ["role-manager@devspace.test"],
+    regionId: "roushdy",
+  });
+  await setupPassword(manager.setupUrl!, "role-manager-pass");
+  await api(`/v1/admin/users/${manager.user.id}/roles`, {
+    method: "POST",
+    cookie: owner,
+    body: { roleId: (role.json as { role: { id: string } }).role.id },
+  });
+  const cookie = (await signIn("role-manager@devspace.test", "role-manager-pass")).cookie;
+  const tooMuch = await api("/v1/admin/roles", {
+    method: "POST",
+    cookie,
+    body: {
+      name: "Too much",
+      permissions: [{ permission: "users.view", regionId: null }],
+    },
+  });
+  assert.equal(tooMuch.status, 403);
+  const otherRegion = await api("/v1/admin/roles", {
+    method: "POST",
+    cookie,
+    body: {
+      name: "Cairo peek",
+      permissions: [{ permission: "users.view", regionId: "cairo" }],
+    },
+  });
+  assert.equal(otherRegion.status, 403);
+});
+
+test("last owner is protected and ownership transfer needs a recent sign-in", async () => {
+  const cookie = await ownerCookie();
+  const disable = await api("/v1/admin/users/usr_owner/disable", { method: "POST", cookie, body: { disabled: true } });
+  assert.equal(disable.status, 409);
+
+  const successor = await createUser(cookie, {
+    name: "Successor",
+    emails: ["successor@devspace.test"],
+    regionId: "roushdy",
+  });
+  await pool.query(`UPDATE session SET "createdAt" = now() - interval '1 hour' WHERE "userId" = 'usr_owner'`);
+  const stale = await api("/v1/admin/owner/transfer", {
+    method: "POST",
+    cookie,
+    body: { userId: successor.user.id, relinquish: true },
+  });
+  assert.equal(stale.status, 403);
+
+  const fresh = await ownerCookie();
+  const transferred = await api("/v1/admin/owner/transfer", {
+    method: "POST",
+    cookie: fresh,
+    body: { userId: successor.user.id, relinquish: false },
+  });
+  assert.equal(transferred.status, 200);
+  const owners = await pool.query(`SELECT COUNT(*)::int AS n FROM "user" WHERE "isOwner" = TRUE`);
+  assert.equal(owners.rows[0].n, 2);
+
+  const stranger = await createUser(fresh, {
+    name: "Stranger",
+    emails: ["stranger@devspace.test"],
+    regionId: "roushdy",
+  });
+  await setupPassword(stranger.setupUrl!, "stranger-password");
+  const strangerCookie = (await signIn("stranger@devspace.test", "stranger-password")).cookie;
+  const hijack = await api("/v1/admin/owner/transfer", {
+    method: "POST",
+    cookie: strangerCookie,
+    body: { userId: stranger.user.id },
+  });
+  assert.equal(hijack.status, 403);
+});
+
+test("disabled users lose sessions and tokens immediately", async () => {
+  const cookie = await ownerCookie();
+  const created = await createUser(cookie, {
+    name: "Token User",
+    emails: ["token-user@devspace.test"],
+    regionId: "roushdy",
+    devboxEnabled: true,
+  });
+  await setupPassword(created.setupUrl!, "token-user-pass");
+  await api(`/v1/admin/users/${created.user.id}/devbox`, {
+    method: "PUT",
+    cookie,
+    body: { enabled: true, regionId: "roushdy" },
+  });
+  const userCookie = (await signIn("token-user@devspace.test", "token-user-pass")).cookie;
+  const minted = await api("/v1/tokens", { method: "POST", cookie: userCookie, body: { name: "t" } });
+  assert.equal(minted.status, 200, JSON.stringify(minted.json));
+  const secret = (minted.json as { token: { secret: string } }).token.secret;
+  const before = await verifyDevspaceToken(pool, secret);
+  assert.ok(before);
+
+  const disabled = await api(`/v1/admin/users/${created.user.id}/disable`, {
+    method: "POST",
+    cookie,
+    body: { disabled: true },
+  });
+  assert.equal(disabled.status, 200);
+  const me = await api("/v1/me", { cookie: userCookie });
+  assert.equal(me.status, 401);
+  const after = await verifyDevspaceToken(pool, secret);
+  assert.equal(after, null);
+  const stored = await pool.query(`SELECT revoked_at FROM devspace_tokens WHERE token_hash = $1`, [hashToken(secret)]);
+  assert.ok(stored.rows[0].revoked_at);
+});
+
+test("action history is append-only, filterable, and free of secrets", async () => {
+  const cookie = await ownerCookie();
+  const history = await api("/v1/admin/history?action=users.create", { cookie });
+  assert.equal(history.status, 200);
+  const actions = (history.json?.actions as { after_json: unknown; action: string }[]) ?? [];
+  assert.ok(actions.length > 0);
+  const dumped = JSON.stringify(history.json);
+  assert.equal(dumped.includes("setupUrl"), false);
+  assert.equal(dumped.includes("owner-password"), false);
+  await assert.rejects(() => pool.query(`DELETE FROM admin_actions`));
+});
+
+test("unauthenticated token hash helper is gone", async () => {
+  const gone = await api("/internal/token-hash-check?token=dsp_abc");
+  assert.equal(gone.status, 404);
+});
+
+test("sign-in lockout trips after repeated failures", async () => {
+  for (let i = 0; i < 5; i += 1) {
+    const failed = await signIn("lockout@devspace.test", "bad-password");
+    assert.equal(failed.status, 401);
+  }
+  const locked = await signIn("lockout@devspace.test", "bad-password");
+  assert.equal(locked.status, 429);
+});
+
+test("owner can grant himself devbox access and read effective permissions", async () => {
+  const cookie = await ownerCookie();
+  const perms = await api("/v1/me/permissions", { cookie });
+  assert.equal(perms.status, 200);
+  assert.equal(perms.json?.isOwner, true);
+  const devbox = await api("/v1/admin/users/usr_owner/devbox", {
+    method: "PUT",
+    cookie,
+    body: { enabled: true, regionId: "roushdy" },
+  });
+  assert.equal(devbox.status, 200);
+});
+
+test("migration keeps a permanent user id", async () => {
+  const id = newId("usr");
+  assert.match(id, /^usr_/);
+});

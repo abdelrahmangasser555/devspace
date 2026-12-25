@@ -1,4 +1,4 @@
-# Decisions for the first slice
+# Decisions
 
 Where the task and the architecture notes differed, the task won. These are the choices made without stopping to ask.
 
@@ -10,7 +10,7 @@ The owner asked to approve dashboard design before any UI is built. `apps/admin`
 
 - **API:** TypeScript + Fastify. Sign-in and dashboards can change without restarting the AI proxy.
 - **AI proxy:** Go, as proposed. Streaming SSE is straightforward with `net/http` reverse proxy and `FlushInterval = -1`.
-- **Auth:** Better Auth with email and password. Identity links live in `identity_links` so another IdP can join later. Public sign-up is off; admins create users; `pnpm create-admin` creates the first admin.
+- **Auth:** Better Auth still stores sessions and password hashes. DevSpace owns sign-in policy: several emails, per-user password/GitHub switches, and 2FA after every method. Public sign-up is off. Admins create users and receive a one-time setup link. `pnpm create-admin` creates the first owner.
 - **Database access:** SQL migrations in `packages/db`, `pg` in Node, `pgx` in Go.
 
 ## Tokens
@@ -38,7 +38,26 @@ The owner asked to approve dashboard design before any UI is built. `apps/admin`
 
 ## Regions
 
-A `local` region row exists. One cluster per region and one admin for all regions stay a later installer concern.
+A `local` region row exists for the first slice. Migration 002 also adds `roushdy`. Identities are written only in the central database. The regional check proposal is in [regions-identity.md](regions-identity.md).
+
+## Identity and permissions
+
+Choices made without stopping to ask:
+
+- User ids stay permanent when the current region changes. Region move itself is a later feature.
+- One `regionId` is both the user's current region for admin scoping and the devbox region.
+- Users with no region are visible only to callers who hold the relevant permission for every region.
+- Existing users keep password sign-in and devbox access so the first-slice data still works. New users get devbox only when an admin turns it on.
+- The first existing admin becomes the owner. Other existing admins receive the built-in Administrator role, which is every permission in every region.
+- GitHub is a DevSpace OAuth flow, not Better Auth social sign-up, so a GitHub login can never create a user.
+- Better Auth's 2FA plugin is not used. It challenges password sign-in only. DevSpace challenges TOTP after password and GitHub, and blocks the rest of the API until enforced 2FA is set up.
+- `/internal/token-hash-check` was used only by `scripts/e2e.sh`. It is removed. The e2e script now checks hashes in Postgres.
+- Setup mail is not sent. `sendSetupEmail` is the empty hook for a later sender.
+- Server permissions exist now. Server management endpoints do not.
+- Allowances are unchanged. App, release, and quota controls stay for the next stage.
+- Role names are global. A region-scoped admin can see role definitions if they have `roles.view`, but they still cannot see users or usage outside their regions, and they cannot grant a permission or region they do not hold.
+
+See [api-permissions.md](api-permissions.md) for the dashboard contract.
 
 ## MCP
 

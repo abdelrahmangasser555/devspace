@@ -1,0 +1,130 @@
+# API and permissions reference
+
+This is the contract for the dashboards. Every admin route checks the signed-in session and the caller's effective permissions on the server. A missing session is `401`. A signed-in user without the needed permission is `403`. A region-scoped admin who asks for a user outside their regions gets `404`, so they cannot tell whether that user exists.
+
+Dashboards should call `GET /v1/me/permissions` after sign-in and hide actions the user does not hold. Hiding a button is not enough; the API still enforces the same rules.
+
+## Permissions
+
+Each permission is granted for one region or for every region (`regionId: null`).
+
+| Permission | What it allows |
+|---|---|
+| `users.view` | List, search, and open users in the granted regions |
+| `users.create` | Create users in the granted regions |
+| `users.edit` | Edit name, emails, and allowed sign-in methods |
+| `users.disable` | Disable or enable a user |
+| `users.2fa` | Set 2FA enforcement and reset 2FA |
+| `users.setup_links` | Issue a one-time password setup link |
+| `roles.view` | List roles and their grants |
+| `roles.manage` | Create, edit, and delete custom roles |
+| `roles.assign` | Assign or remove roles on a user |
+| `devbox.view` | See a user's tokens and devbox flag |
+| `devbox.manage` | Turn devbox access on or off and set the user's current region |
+| `allowances.view` | See allowance meters |
+| `allowances.manage` | Set allowance meters |
+| `usage.view` | See usage records |
+| `history.view` | Read the admin action history |
+| `servers.view` | Reserved for listing servers. No server API exists yet. |
+| `servers.add` | Reserved for adding servers. No server API exists yet. |
+| `servers.remove` | Reserved for removing servers. No server API exists yet. |
+| `servers.health` | Reserved for server health. No server API exists yet. |
+
+The owner holds every permission in every region. Nobody except the owner can change the owner. A caller cannot put a permission or region on a role, or assign a role, unless they already hold that same grant.
+
+A user can have admin roles, devbox access, both, or neither.
+
+## Auth
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| POST | `/api/auth/sign-in/email` | none | Email and password. Any registered email works. Failure is always `Sign-in failed.` |
+| GET | `/v1/auth/github/start` | none | Start GitHub sign-in |
+| GET | `/v1/auth/github/callback` | none | Finish GitHub sign-in. Never creates a user. |
+| POST | `/v1/auth/2fa/verify` | challenge | Finish sign-in with a TOTP code or a recovery code |
+| POST | `/v1/auth/sign-out` | session | End the session |
+| GET | `/api/auth/get-session` | session | Better Auth session, if one exists |
+| POST | `/v1/setup/:token` | none | Set the password from a one-time setup link |
+| GET | `/v1/me` | session | Signed-in user. Allowed during required 2FA setup. |
+| GET | `/v1/me/permissions` | session | Effective permissions for the dashboards |
+| POST | `/v1/2fa/setup` | session | Start TOTP setup. Returns the secret once. |
+| POST | `/v1/2fa/confirm` | session | Confirm TOTP and receive recovery codes once |
+
+If 2FA is enabled, password and GitHub sign-in return `{ twoFactorRequired: true, challengeToken }` and do **not** set a session cookie. If 2FA is enforced and not set up yet, sign-in creates a session that can only call `/v1/me` and the 2FA setup routes.
+
+Public sign-up is disabled.
+
+## Users and access
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/v1/admin/users?q=` | `users.view` |
+| POST | `/v1/admin/users` | `users.create` |
+| GET | `/v1/admin/users/:id` | `users.view` |
+| PATCH | `/v1/admin/users/:id` | `users.edit` |
+| POST | `/v1/admin/users/:id/disable` | `users.disable` |
+| POST | `/v1/admin/users/:id/enable` | `users.disable` |
+| POST | `/v1/admin/users/:id/emails` | `users.edit` |
+| DELETE | `/v1/admin/users/:id/emails/:emailId` | `users.edit` |
+| PUT | `/v1/admin/users/:id/sign-in-methods` | `users.edit` |
+| PUT | `/v1/admin/users/:id/2fa-policy` | `users.2fa` |
+| POST | `/v1/admin/users/:id/2fa-reset` | `users.2fa` |
+| POST | `/v1/admin/users/:id/setup-link` | `users.setup_links` |
+| PUT | `/v1/admin/users/:id/devbox` | `devbox.manage` |
+| PUT | `/v1/admin/users/:id/allowances` | `allowances.manage` |
+| POST | `/v1/admin/users/:id/roles` | `roles.assign` |
+| DELETE | `/v1/admin/users/:id/roles/:roleId` | `roles.assign` |
+| GET | `/v1/admin/roles` | `roles.view` |
+| POST | `/v1/admin/roles` | `roles.manage` |
+| GET | `/v1/admin/roles/:id` | `roles.view` |
+| PATCH | `/v1/admin/roles/:id` | `roles.manage` |
+| PUT | `/v1/admin/roles/:id/permissions` | `roles.manage` |
+| DELETE | `/v1/admin/roles/:id` | `roles.manage` |
+| GET | `/v1/admin/usage` | `usage.view` |
+| GET | `/v1/admin/history` | `history.view` |
+| GET | `/v1/admin/permissions` | any admin access |
+| GET | `/v1/admin/regions` | any admin access, filtered to regions the caller can act in |
+| POST | `/v1/admin/owner/transfer` | owner, recent sign-in |
+
+`POST /v1/admin/users` returns the setup link once when password sign-in is allowed. No email is sent in this stage.
+
+Create body:
+
+```json
+{
+  "name": "Amina",
+  "emails": ["amina@example.com"],
+  "regionId": "roushdy",
+  "allowPassword": true,
+  "allowGithub": false,
+  "twoFactorEnforced": false,
+  "devboxEnabled": false
+}
+```
+
+History filters: `actorUserId`, `targetUserId`, `regionId`, `action`, `from`, `to`.
+
+## Developer session
+
+These still need a session, completed 2FA, and `devboxEnabled`:
+
+| Method | Path |
+|---|---|
+| GET | `/v1/tokens` |
+| POST | `/v1/tokens` |
+| POST | `/v1/tokens/:id/revoke` |
+| GET | `/v1/usage-summary` |
+
+## Disable behaviour
+
+Disabling a user deletes their sessions and revokes their DevSpace tokens in the same request. The API, Go proxy, and MCP kit all reject the next request. An AI stream that already started is re-checked every 2 seconds and cancelled if the token is no longer allowed. An MCP call already in progress finishes; the next call fails.
+
+## GitHub
+
+GitHub sign-in works only when all of these are true:
+
+- GitHub is enabled for that user
+- GitHub returns a **verified** email
+- that email is registered on the user
+
+The owner must provide `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. The callback URL is `{BETTER_AUTH_URL}/v1/auth/github/callback`. Tests use a local fake GitHub.

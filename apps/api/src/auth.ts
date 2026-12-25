@@ -19,6 +19,10 @@ export function createAuth(pool: Pool, options?: { allowSignUp?: boolean }) {
         disabled: { type: "boolean", required: false, defaultValue: false, input: false },
         companyId: { type: "string", required: false, input: false },
         regionId: { type: "string", required: false, input: false },
+        isOwner: { type: "boolean", required: false, defaultValue: false, input: false },
+        twoFactorEnforced: { type: "boolean", required: false, defaultValue: false, input: false },
+        twoFactorEnabled: { type: "boolean", required: false, defaultValue: false, input: false },
+        devboxEnabled: { type: "boolean", required: false, defaultValue: false, input: false },
       },
     },
   });
