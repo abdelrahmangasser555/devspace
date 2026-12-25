@@ -35,11 +35,12 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `harnesses/_template` — generator source
 - `harnesses/test-echo` — working example harness
 - `harnesses/admin-control` — MCP tools for admin control APIs
+- `harnesses/servers-ops` — MCP tools for server health, logs, and analytics
 - `crates/desktop-session` — shared desktop keychain, API address, and API calls
-- `crates/node-agent` — later Linux node agent
-- `crates/installer` — later cluster installer
-- `deploy` — local mock now, cluster files later
-- `deploy/cluster` — later k3s and on-demand pods
+- `crates/node-agent` — Linux node agent for metrics, heartbeats, and logs
+- `crates/installer` — SSH installer for K3s, Kata, and Longhorn
+- `deploy` — local mock and cluster files
+- `deploy/cluster` — K3s, Kata, Longhorn V1, and on-demand OpenBot and T3 Code pods
 - `scripts` — local start, checks, harness commands
 - `docs` — roadmap, decisions, architecture, parallel work
 - `docs/areas` — one docs and decisions folder per later area
@@ -51,7 +52,7 @@ T3 Code and OpenBot stay in their own fork repositories with their own history. 
 
 ## Where new code goes
 
-- HTTP API, sessions, permissions: `apps/api`, in the area route file named by `docs/parallel-work.md`. Devbox-control routes are `apps/api/src/routes/admin-*.ts`.
+- HTTP API, sessions, permissions: `apps/api`, in the area route file named by `docs/parallel-work.md`. Devbox-control routes are `apps/api/src/routes/admin-*.ts`. Servers work also uses `src/routes/servers-*.ts` and `src/routes/analytics-*.ts`, registered from `src/routes/servers.ts`.
 - AI streaming and allowances: `apps/ai-proxy`
 - Admin screens: `apps/admin-desktop`, after the owner approves the design
 - Dev-box screens: `apps/dev-box`, after the owner approves the design

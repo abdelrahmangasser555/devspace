@@ -98,8 +98,9 @@ export { generateMcpConfigs, type GeneratedMcpConfigs } from "./configs.js";
 export { harnessUrl, loadManifest, loadRegistry, repoRootFrom } from "./registry.js";
 export {
   createHarnessMcpServer,
+  McpServer,
   startHarnessHttpServer,
+  StreamableHTTPServerTransport,
   type HarnessToolRegistrar,
-  type McpServer,
 } from "./http-server.js";
 export { z } from "zod";

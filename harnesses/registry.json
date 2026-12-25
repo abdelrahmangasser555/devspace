@@ -33,6 +33,20 @@
           "notes": "releases/0.1.1.md"
         }
       ]
+    },
+    {
+      "id": "servers-ops",
+      "packageName": "@devspace/harness-servers-ops",
+      "dir": "harnesses/servers-ops",
+      "port": 3102,
+      "currentVersion": "0.1.0",
+      "previousVersion": null,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "notes": "releases/0.1.0.md"
+        }
+      ]
     }
   ]
 }

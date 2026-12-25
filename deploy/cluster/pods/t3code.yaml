@@ -1,0 +1,54 @@
+# On-demand T3 Code pod. Create only when T3 Code is active.
+# NODE_NAME must match the OpenBot pod for the same user.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: t3code-USER_ID
+  namespace: devspace
+  labels:
+    app: t3code
+    devspace.io/user: USER_ID
+    devspace.io/on-demand: "true"
+spec:
+  runtimeClassName: kata
+  nodeSelector:
+    kubernetes.io/hostname: NODE_NAME
+  restartPolicy: Always
+  automountServiceAccountToken: false
+  containers:
+    - name: t3code
+      image: ghcr.io/abdelrahmangasser555/t3code:devspace
+      imagePullPolicy: IfNotPresent
+      env:
+        - name: DEVSPACE_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: TOKEN_SECRET
+              key: token
+        - name: DEVSPACE_AI_PROXY_URL
+          value: http://ai-proxy.devspace.svc:8080
+        - name: DEVSPACE_MCP_CONFIG
+          value: /etc/devspace/mcp.json
+      volumeMounts:
+        - name: user-disk
+          mountPath: /home/devspace
+        - name: mcp-config
+          mountPath: /etc/devspace
+          readOnly: true
+      resources:
+        requests:
+          cpu: "250m"
+          memory: "512Mi"
+        limits:
+          cpu: "2"
+          memory: "2Gi"
+  volumes:
+    - name: user-disk
+      persistentVolumeClaim:
+        claimName: user-USER_ID-disk
+    - name: mcp-config
+      secret:
+        secretName: TOKEN_SECRET
+        items:
+          - key: mcp.json
+            path: mcp.json
