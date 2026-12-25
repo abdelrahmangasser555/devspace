@@ -810,3 +810,62 @@ func TestHungUpstreamReleasesReservation(t *testing.T) {
 		t.Fatalf("hung upstream held reservation %d", reserved)
 	}
 }
+
+func gzipBomb(unpacked int) []byte {
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	chunk := bytes.Repeat([]byte("a"), 1<<20)
+	written := 0
+	for written < unpacked {
+		n := len(chunk)
+		if written+n > unpacked {
+			n = unpacked - written
+		}
+		_, _ = gz.Write(chunk[:n])
+		written += n
+	}
+	_ = gz.Close()
+	return buf.Bytes()
+}
+
+func TestGzipBombIsCappedAndNotCharged(t *testing.T) {
+	pool := liveDB(t)
+	user := seedLiveUser(t, pool, "claude", 1_000_000_000)
+	bomb := gzipBomb(512 << 20)
+	upstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Encoding", "gzip")
+		_, _ = w.Write(bomb)
+	})
+	proxy := startProxy(t, pool, upstream)
+	req, err := http.NewRequest(http.MethodPost, proxy.URL+"/anthropic/v1/messages", bytes.NewReader([]byte(`{"model":"claude-mock","stream":false,"max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+user.token)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept-Encoding", "gzip")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	received := 0
+	buf := make([]byte, 32<<10)
+	for {
+		n, readErr := resp.Body.Read(buf)
+		received += n
+		if received > 64<<20 {
+			_ = resp.Body.Close()
+			t.Fatalf("unpacked reply grew past 64 MB while reading, got at least %d bytes", received)
+		}
+		if readErr != nil {
+			break
+		}
+	}
+	_ = resp.Body.Close()
+	used, _, _ := waitSettled(t, pool, user.userID, "claude")
+	t.Logf("gzip bomb: compressed=%d received=%d status=%d used=%d", len(bomb), received, resp.StatusCode, used)
+	if used > 1000 {
+		t.Fatalf("abusive unpacked reply charged %d units", used)
+	}
+}

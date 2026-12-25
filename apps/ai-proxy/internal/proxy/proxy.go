@@ -32,6 +32,7 @@ const (
 	maxOutputCap       = 128000
 	bytesPerInputToken = 3
 	maxRequestBody     = 32 << 20
+	maxUnpackedBody    = 32 << 20
 )
 
 var hopHeaders = []string{
@@ -194,7 +195,7 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 
 		released := false
 		settled := false
-		rec := &captureWriter{ResponseWriter: w, status: 200}
+		rec := &captureWriter{ResponseWriter: w, status: 200, unpackHit: &unpackLimit{}}
 		budget := &streamBudget{
 			server:         s,
 			reservationIDs: reservationIDs,
@@ -232,6 +233,11 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 					units, estimated = capCutCharge(units, budget.reserved), true
 					status = "interrupted"
 				}
+				if rec.unpackHit != nil && rec.unpackHit.hit {
+					status = "error"
+					units = 0
+					estimated = false
+				}
 				if err := s.settle(context.Background(), id, provider, reservationIDs, units, inTok, outTok, status, estimated); err != nil {
 					log.Printf("settle failed: %v", err)
 					if !released {
@@ -248,6 +254,7 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 		}()
 
 		proxy := httputil.NewSingleHostReverseProxy(s.upstream)
+		proxy.Transport = &http.Transport{DisableCompression: true}
 		originalDirector := proxy.Director
 		proxy.Director = func(req *http.Request) {
 			originalDirector(req)
@@ -285,7 +292,7 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 			resp.Header.Del("Www-Authenticate")
 			resp.Header.Del("Content-Length")
 			resp.ContentLength = -1
-			return decodeCompressedResponse(resp)
+			return decodeCompressedResponse(resp, rec.unpackHit)
 		}
 
 		ctx, cancel := context.WithTimeout(r.Context(), s.requestTimeout)
@@ -318,7 +325,10 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 
 		units, inTok, outTok, estimated := rec.charge(len(body), rec.cut)
 		status := "complete"
-		if !rec.cut && units > budget.reserved {
+		if rec.unpackHit != nil && rec.unpackHit.hit && !rec.headerWritten && !rec.wrote {
+			writeUnpackedTooLarge(w)
+		}
+		if (rec.unpackHit == nil || !rec.unpackHit.hit) && !rec.cut && units > budget.reserved {
 			if err := s.growReservations(context.Background(), reservationIDs, units); err != nil {
 				units, estimated = capCutCharge(units, budget.reserved), true
 				status = "interrupted"
@@ -336,6 +346,11 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 				estimated = false
 			}
 		} else if rec.status >= 400 {
+			status = "error"
+			units = 0
+			estimated = false
+		}
+		if rec.unpackHit != nil && rec.unpackHit.hit {
 			status = "error"
 			units = 0
 			estimated = false
@@ -358,7 +373,12 @@ type captureWriter struct {
 	budget        *streamBudget
 	cut           bool
 	headerWritten bool
+	unpackHit     *unpackLimit
 	mu            sync.Mutex
+}
+
+type unpackLimit struct {
+	hit bool
 }
 
 func (c *captureWriter) WriteHeader(status int) {
@@ -465,6 +485,7 @@ var (
 	errAllowanceExhausted = errors.New("allowance exhausted")
 	errNoAllowance        = errors.New("no allowance")
 	errStreamCut          = errors.New("allowance exhausted during stream")
+	errUnpackedTooLarge   = errors.New("unpacked response too large")
 )
 
 type allowancePlan struct {
@@ -1292,7 +1313,7 @@ func (d *decodedBody) Close() error {
 	return err
 }
 
-func decodeCompressedResponse(resp *http.Response) error {
+func decodeCompressedResponse(resp *http.Response, limit *unpackLimit) error {
 	encoding := strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Encoding")))
 	if encoding == "" || encoding == "identity" {
 		return nil
@@ -1314,12 +1335,58 @@ func decodeCompressedResponse(resp *http.Response) error {
 	default:
 		return nil
 	}
-	resp.Body = &decodedBody{Reader: reader, closers: []io.Closer{extra, resp.Body}}
+	resp.Body = &decodedBody{Reader: &cappedReader{r: reader, limit: maxUnpackedBody, hit: limit}, closers: []io.Closer{extra, resp.Body}}
 	resp.Header.Del("Content-Encoding")
 	resp.Header.Del("Content-Length")
 	resp.ContentLength = -1
 	resp.Uncompressed = true
 	return nil
+}
+
+type cappedReader struct {
+	r     io.Reader
+	read  int64
+	limit int64
+	hit   *unpackLimit
+}
+
+func (c *cappedReader) Read(p []byte) (int, error) {
+	if c.read >= c.limit {
+		if c.hit != nil {
+			c.hit.hit = true
+		}
+		return 0, errUnpackedTooLarge
+	}
+	remain := c.limit - c.read
+	if int64(len(p)) > remain {
+		p = p[:remain]
+	}
+	n, err := c.r.Read(p)
+	c.read += int64(n)
+	if err == nil && c.read >= c.limit {
+		var one [1]byte
+		m, peekErr := c.r.Read(one[:])
+		if m > 0 {
+			if c.hit != nil {
+				c.hit.hit = true
+			}
+			return n, errUnpackedTooLarge
+		}
+		if peekErr != nil && peekErr != io.EOF {
+			return n, peekErr
+		}
+	}
+	return n, err
+}
+
+func writeUnpackedTooLarge(w http.ResponseWriter) {
+	writeJSON(w, http.StatusBadGateway, map[string]any{
+		"type": "error",
+		"error": map[string]any{
+			"type":    "response_too_large",
+			"message": "The upstream reply unpacked past 32 MB.",
+		},
+	})
 }
 
 func writeTooLarge(w http.ResponseWriter) {
