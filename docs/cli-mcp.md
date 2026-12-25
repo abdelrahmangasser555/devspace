@@ -8,7 +8,7 @@ pnpm mcp:config
 
 That writes `tmp/mcp-config/claude-code.json`, `codex.toml`, `cursor.json`, and `openbot.json`. Each entry uses a DevSpace token from `DEVSPACE_TOKEN`. Never put a pooled AI credential in those files.
 
-The example harness listens at `http://127.0.0.1:3100/mcp`.
+The example harness listens at `http://127.0.0.1:3100/mcp`. The admin-control harness listens at `http://127.0.0.1:3101/mcp`. Admin-control accepts a valid DevSpace token even when the caller's own `devboxEnabled` flag is off.
 
 ## Claude Code
 

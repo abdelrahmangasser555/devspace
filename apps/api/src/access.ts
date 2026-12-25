@@ -59,6 +59,10 @@ export function holdsGrant(access: EffectiveAccess, permission: Permission, regi
   return can(access, permission, regionId);
 }
 
+export function hasAllRegionGrant(access: EffectiveAccess, permission: Permission): boolean {
+  return regionsFor(access, permission) === "all";
+}
+
 export function canSeeUserRegion(access: EffectiveAccess, permission: Permission, userRegionId: string | null): boolean {
   const scope = regionsFor(access, permission);
   if (scope === "all") return true;

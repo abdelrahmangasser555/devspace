@@ -7,6 +7,11 @@ export type TokenIdentity = {
   tokenId: string;
 };
 
+export type DevspaceAuthOptions = {
+  /** User-facing harnesses require a personal devbox. Admin MCP does not. */
+  requireDevbox?: boolean;
+};
+
 export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
@@ -19,7 +24,11 @@ export function readBearer(req: IncomingMessage): string | null {
   return null;
 }
 
-export async function verifyDevspaceToken(pool: pg.Pool, token: string): Promise<TokenIdentity | null> {
+export async function verifyDevspaceToken(
+  pool: pg.Pool,
+  token: string,
+  options: DevspaceAuthOptions = {},
+): Promise<TokenIdentity | null> {
   const result = await pool.query(
     `SELECT t.id, t.user_id, t.revoked_at, u.disabled, u."devboxEnabled",
             u."twoFactorEnforced", u."twoFactorEnabled"
@@ -29,7 +38,8 @@ export async function verifyDevspaceToken(pool: pg.Pool, token: string): Promise
     [hashToken(token)],
   );
   const row = result.rows[0];
-  if (!row || row.revoked_at || row.disabled || !row.devboxEnabled) return null;
+  const requireDevbox = options.requireDevbox !== false;
+  if (!row || row.revoked_at || row.disabled || (requireDevbox && !row.devboxEnabled)) return null;
   if (row.twoFactorEnforced && !row.twoFactorEnabled) return null;
   await pool.query(`UPDATE devspace_tokens SET last_used_at = now() WHERE id = $1`, [row.id]);
   return { userId: row.user_id, tokenId: row.id };
@@ -39,6 +49,7 @@ export async function requireDevspaceAuth(
   pool: pg.Pool,
   req: IncomingMessage,
   res: ServerResponse,
+  options: DevspaceAuthOptions = {},
 ): Promise<TokenIdentity | null> {
   const token = readBearer(req);
   if (!token) {
@@ -46,7 +57,7 @@ export async function requireDevspaceAuth(
     res.end(JSON.stringify({ error: "A valid DevSpace token is required." }));
     return null;
   }
-  const identity = await verifyDevspaceToken(pool, token);
+  const identity = await verifyDevspaceToken(pool, token, options);
   if (!identity) {
     res.writeHead(401, { "content-type": "application/json" });
     res.end(JSON.stringify({ error: "This DevSpace token is invalid or revoked." }));
@@ -87,8 +98,9 @@ export { generateMcpConfigs, type GeneratedMcpConfigs } from "./configs.js";
 export { harnessUrl, loadManifest, loadRegistry, repoRootFrom } from "./registry.js";
 export {
   createHarnessMcpServer,
+  McpServer,
   startHarnessHttpServer,
+  StreamableHTTPServerTransport,
   type HarnessToolRegistrar,
-  type McpServer,
 } from "./http-server.js";
 export { z } from "zod";

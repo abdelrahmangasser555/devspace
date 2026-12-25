@@ -74,7 +74,7 @@ See [api-permissions.md](api-permissions.md) for the dashboard contract.
 
 ## MCP
 
-Harnesses authenticate with the same DevSpace token as the proxy. A user will later store Google Drive or public MCP connections in `mcp_connections` once, for every app.
+Harnesses authenticate with the same DevSpace token as the proxy. User-facing harnesses also require `devboxEnabled`. The `admin-control` harness accepts a valid token without that flag, then the API still checks admin permissions. A user will later store Google Drive or public MCP connections in `mcp_connections` once, for every app.
 
 ## Codebase frame (2026-12-25)
 
@@ -92,6 +92,7 @@ The owner asked for this layout. Choices made while building it:
 - Area routes, contracts, and client methods are already split and registered. Later branches edit those owned files. See `docs/parallel-work.md`.
 - After this frame, four branches share one pull request each. Dependent areas stay on the same branch and are committed in order.
 - T3 Code and OpenBot forks keep `main` as an exact upstream mirror. DevSpace changes live on `devspace`. A sync fast-forwards `main`, merges `main` into a new branch from `devspace`, and opens a pull request into `devspace`. Never rebase or force-push `devspace`. The forks are public, so they hold no secrets or private DevSpace details.
+- Servers, the node agent, the installer, and cluster manifests landed on the servers branch. Node tokens are hashed. Live logs poll Postgres. Analytics cost is usage units. MCP tools for health, logs, and analytics live in `harnesses/servers-ops` and call the API with the caller's token.
 - Harness token checks still open Postgres through `packages/mcp-kit`. That keeps the current harness working. It should move behind an API token-check endpoint later, so harnesses do not need `DATABASE_URL`. Until then, only `apps/api`, `packages/db`, `packages/mcp-kit`, and harnesses may touch the database.
 - Development may use local Postgres or a remote Postgres such as Neon. Production is not chosen yet, so access stays standard Postgres. Apps use `DATABASE_URL`. Migrations and create-admin use `DATABASE_URL_DIRECT` when it is set. The pooled address is transaction-mode PgBouncer. Unit tests in CI stay on local Postgres. Test databases belong to the connecting role.
 - Harness rollback records every version and its release notes in `harnesses/registry.json`. The previous version stays in git and in `releases/`. The later admin rollback screen reads that history.

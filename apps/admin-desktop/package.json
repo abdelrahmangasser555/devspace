@@ -16,6 +16,7 @@
     "test": "cargo test --manifest-path src-tauri/Cargo.toml"
   },
   "dependencies": {
+    "@devspace/admin-core": "workspace:*",
     "@devspace/api-client": "workspace:*",
     "@devspace/contracts": "workspace:*",
     "@devspace/dashboard-core": "workspace:*",
