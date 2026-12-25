@@ -24,6 +24,56 @@ test("sign-in posts email and password through the transport", async () => {
   assert.deepEqual(result, { ok: true, user: { id: "usr_1" } });
 });
 
+test("devbox access reads through the typed client", async () => {
+  const calls: Array<{ path: string }> = [];
+  const transport: ApiTransport = {
+    async request(path) {
+      calls.push({ path });
+      return jsonResponse(200, { userId: "usr_1", apps: [], quotas: [] });
+    },
+  };
+  const client = createApiClient(transport);
+  await client.getUserDevboxAccess("usr_1");
+  assert.equal(calls[0]?.path, "/v1/admin/users/usr_1/devbox-access");
+});
+
+test("listServers calls the servers admin route", async () => {
+  const calls: Array<{ path: string }> = [];
+  const transport: ApiTransport = {
+    async request(path) {
+      calls.push({ path });
+      return jsonResponse(200, { servers: [] });
+    },
+  };
+  const client = createApiClient(transport);
+  await client.listServers("roushdy");
+  assert.equal(calls[0]?.path, "/v1/admin/servers?regionId=roushdy");
+});
+
+test("connections methods call the area routes", async () => {
+  const calls: Array<{ path: string; init?: RequestInit }> = [];
+  const transport: ApiTransport = {
+    async request(path, init) {
+      calls.push({ path, init });
+      return jsonResponse(200, { connections: [], connection: { id: "mcp_1" }, ok: true });
+    },
+  };
+  const client = createApiClient(transport);
+  await client.listConnections();
+  await client.createConnection({
+    name: "Drive",
+    kind: "google-drive",
+    url: "https://drive-mcp.example/mcp",
+    secret: "token",
+  });
+  await client.deleteConnection("mcp_1");
+  assert.equal(calls[0]?.path, "/v1/connections");
+  assert.equal(calls[1]?.path, "/v1/connections");
+  assert.equal(calls[1]?.init?.method, "POST");
+  assert.equal(calls[2]?.path, "/v1/connections/mcp_1");
+  assert.equal(calls[2]?.init?.method, "DELETE");
+});
+
 test("failed responses become ApiError", async () => {
   const transport: ApiTransport = {
     async request() {

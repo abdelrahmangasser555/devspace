@@ -3,7 +3,6 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { after, before, test } from "node:test";
 import pg from "pg";
 import { hashToken, newId } from "@devspace/db";
-import { verifyDevspaceToken } from "@devspace/mcp-kit";
 import { localBaseUrl, reserveLocalPort, resetTestDatabase } from "./test-harness.js";
 import { totpAt } from "./totp.js";
 
@@ -42,12 +41,13 @@ async function finishGithub(start: { response: Response }) {
   return fetch(callback, { redirect: "manual", headers: { cookie: allCookies(start.response) } });
 }
 
-async function api(path: string, options: { method?: string; cookie?: string; body?: unknown; redirect?: RequestRedirect } = {}) {
+async function api(path: string, options: { method?: string; cookie?: string; token?: string; body?: unknown; redirect?: RequestRedirect } = {}) {
   const response = await fetch(`${base}${path}`, {
     method: options.method ?? "GET",
     headers: {
       ...(options.body ? { "content-type": "application/json" } : {}),
       ...(options.cookie ? { cookie: options.cookie } : {}),
+      ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
     },
     body: options.body ? JSON.stringify(options.body) : undefined,
     redirect: options.redirect ?? "manual",
@@ -498,8 +498,8 @@ test("disabled users lose sessions and tokens immediately", async () => {
   const minted = await api("/v1/tokens", { method: "POST", cookie: userCookie, body: { name: "t" } });
   assert.equal(minted.status, 200, JSON.stringify(minted.json));
   const secret = (minted.json as { token: { secret: string } }).token.secret;
-  const before = await verifyDevspaceToken(pool, secret);
-  assert.ok(before);
+  const before = await api("/internal/harness/token", { method: "POST", token: secret });
+  assert.equal(before.status, 200);
 
   const disabled = await api(`/v1/admin/users/${created.user.id}/disable`, {
     method: "POST",
@@ -509,8 +509,8 @@ test("disabled users lose sessions and tokens immediately", async () => {
   assert.equal(disabled.status, 200);
   const me = await api("/v1/me", { cookie: userCookie });
   assert.equal(me.status, 401);
-  const after = await verifyDevspaceToken(pool, secret);
-  assert.equal(after, null);
+  const after = await api("/internal/harness/token", { method: "POST", token: secret });
+  assert.equal(after.status, 401);
   const stored = await pool.query(`SELECT revoked_at FROM devspace_tokens WHERE token_hash = $1`, [hashToken(secret)]);
   assert.ok(stored.rows[0].revoked_at);
 });

@@ -11,8 +11,16 @@ import { registerUsageRoutes } from "./routes/usage.js";
 import { registerHistoryRoutes } from "./routes/history.js";
 import { registerOwnerRoutes } from "./routes/owner.js";
 import { registerDevboxRoutes } from "./routes/devbox.js";
+import { registerAdminAccessRoutes } from "./routes/admin-access.js";
+import { registerAdminFeatureRoutes } from "./routes/admin-features.js";
+import { registerAdminReleaseRoutes } from "./routes/admin-releases.js";
+import { registerAdminDefaultRoutes } from "./routes/admin-defaults.js";
+import { registerAdminRegionRoutes } from "./routes/admin-region.js";
 import { registerServerRoutes } from "./routes/servers.js";
 import { registerConnectionRoutes } from "./routes/connections.js";
+import { registerConnectionsCrudRoutes } from "./routes/connections-crud.js";
+import { registerConnectionsInternalRoutes } from "./routes/connections-internal.js";
+import { registerHarnessTokenRoutes } from "./routes/harness-token.js";
 
 export type AppDeps = {
   pool?: DbPool;
@@ -42,8 +50,16 @@ export async function buildApp(deps: AppDeps = {}) {
   registerHistoryRoutes({ app, pool, auth });
   registerOwnerRoutes({ app, pool, auth });
   registerDevboxRoutes({ app, pool, auth });
+  registerAdminAccessRoutes({ app, pool, auth });
+  registerAdminFeatureRoutes({ app, pool, auth });
+  registerAdminReleaseRoutes({ app, pool, auth });
+  registerAdminDefaultRoutes({ app, pool, auth });
+  registerAdminRegionRoutes({ app, pool, auth });
   registerServerRoutes({ app, pool, auth });
   registerConnectionRoutes({ app, pool, auth });
+  registerConnectionsCrudRoutes({ app, pool, auth });
+  registerConnectionsInternalRoutes({ app, pool, auth });
+  registerHarnessTokenRoutes({ app, pool, auth });
 
   return { app, pool, auth };
 }

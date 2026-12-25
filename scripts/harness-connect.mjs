@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { generateMcpConfigs, loadManifest, loadRegistry, manifestTools } from "../packages/mcp-kit/src/index.ts";
+import { harnessUrl, loadManifest, loadRegistry, manifestTools } from "../packages/mcp-kit/src/index.ts";
 import { callTool, listTools } from "./mcp-client.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -13,8 +13,6 @@ if (!token) {
 }
 
 const registry = loadRegistry(root);
-const configs = generateMcpConfigs(registry);
-const claude = configs.claudeCode.mcpServers;
 const started = [];
 
 async function waitForHealth(port) {
@@ -50,19 +48,10 @@ async function ensureRunning(entry) {
 
 for (const entry of registry.harnesses) {
   const name = `devspace-${entry.id}`;
-  const server = claude[name];
-  if (!server) throw new Error(`Generated Claude config is missing ${name}`);
+  const url = harnessUrl(entry.port);
   await ensureRunning(entry);
-  const header = server.headers.Authorization.replace("${DEVSPACE_TOKEN}", token).replace(
-    `Bearer \${${registry.tokenEnv}}`,
-    `Bearer ${token}`,
-  );
-  const resolved = header.replace(`\${${registry.tokenEnv}}`, token);
-  if (!resolved.includes(token)) {
-    throw new Error(`Could not apply the DevSpace token to ${name}`);
-  }
 
-  const tools = await listTools(server.url, token);
+  const tools = await listTools(url, token);
   const names = new Set(tools.map((tool) => tool.name));
   const manifest = loadManifest(root, entry.dir);
   let examples = {};
@@ -74,7 +63,7 @@ for (const entry of registry.harnesses) {
   }
   for (const tool of manifestTools(manifest)) {
     if (!names.has(tool)) throw new Error(`${entry.id} is missing tool ${tool}`);
-    const result = await callTool(server.url, token, tool, examples[tool] ?? {});
+    const result = await callTool(url, token, tool, examples[tool] ?? {});
     if (result.error) throw new Error(`${entry.id}.${tool} failed: ${JSON.stringify(result.error)}`);
     const text = JSON.stringify(result);
     if (!text.includes("content") && !text.includes("result")) {

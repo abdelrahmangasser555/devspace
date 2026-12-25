@@ -2,13 +2,13 @@
 name = "devspace-installer"
 version = "0.1.0"
 edition = "2021"
-description = "Cluster installer skeleton, testable without a window"
+description = "SSH cluster installer, testable without a window"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "process", "io-util"] }
 
 [[bin]]
 name = "devspace-installer"

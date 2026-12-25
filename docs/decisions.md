@@ -74,7 +74,27 @@ See [api-permissions.md](api-permissions.md) for the dashboard contract.
 
 ## MCP
 
-Harnesses authenticate with the same DevSpace token as the proxy. A user will later store Google Drive or public MCP connections in `mcp_connections` once, for every app.
+Harnesses authenticate with the same DevSpace token as the proxy. User-facing harnesses also require `devboxEnabled`. The `admin-control` harness accepts a valid token without that flag, then the API still checks admin permissions. A user will later store Google Drive or public MCP connections in `mcp_connections` once, for every app.
+
+## MCP gateway choice (2026-12-25)
+
+DevSpace needs one MCP address per user. T3 Code and OpenBot each present that user's DevSpace bearer token. The gateway must list registered harnesses, the cloud app, and whatever the user connected once, then route each call with credentials that match the backend. A DevSpace token must never be forwarded to a third-party HTTP MCP server.
+
+Ready-made gateways were compared with a thin custom gateway in this repo:
+
+- **Obot** is a full MCP platform: catalog, virtual MCP servers that aggregate several backends, per-user upstream OAuth, hosting on Docker or Kubernetes, and its own LLM gateway. Clients authenticate with Obot tokens or Obot API keys after Obot's own sign-in. Production hosting expects a container runtime beside the gateway. Mapping DevSpace `dsp_` tokens, hashed token storage, disabled users, and 2FA policy onto Obot would still need a custom identity adapter, and the extra control plane would sit beside `apps/api`.
+- **IBM ContextForge** federates MCP, REST, and A2A behind virtual servers, with JWT or API tokens, team RBAC, and upstream authorization headers. Its identity plane is ContextForge users, teams, and JWTs, not DevSpace users. Token scoping is server- and team-oriented, and the project has had MCP-path gaps in that enforcement. Running it would add a Python service, its own admin UI, and a second place to store connection secrets.
+- **A thin custom gateway** in `apps/mcp-gateway` can stay on the existing TypeScript and Fastify workspace. It checks the DevSpace token through `apps/api`, loads that user's connections from the API, prefixes tools so two backends cannot collide, forwards the DevSpace token only to internal harnesses and the cloud app, and attaches the stored connection secret when it calls a public MCP or Google Drive.
+
+**Recommendation:** build the thin custom gateway. Obot and ContextForge already solve generic aggregation, and they do not match DevSpace's per-user hashed tokens, multi-harness registry, or the rule that pods hold only a DevSpace token. Adopting either product would add a second identity system and still leave the DevSpace-specific routing and secret-stripping work.
+
+## Connections branch (2026-12-25)
+
+- Connection secrets are encrypted by `apps/api` and listed without the secret on `/v1/connections`.
+- The gateway loads a user's connections through `POST /internal/gateway/session`, which also requires `GATEWAY_INTERNAL_SECRET`.
+- Generated MCP configs point at the gateway so one stored connection appears in T3 Code, OpenBot, and the CLIs.
+- The cloud app is connected by default through the gateway.
+- Only `apps/api` and `apps/cloud` import `@devspace/db` among the Node apps.
 
 ## Codebase frame (2026-12-25)
 
@@ -92,7 +112,8 @@ The owner asked for this layout. Choices made while building it:
 - Area routes, contracts, and client methods are already split and registered. Later branches edit those owned files. See `docs/parallel-work.md`.
 - After this frame, four branches share one pull request each. Dependent areas stay on the same branch and are committed in order.
 - T3 Code and OpenBot forks keep `main` as an exact upstream mirror. DevSpace changes live on `devspace`. A sync fast-forwards `main`, merges `main` into a new branch from `devspace`, and opens a pull request into `devspace`. Never rebase or force-push `devspace`. The forks are public, so they hold no secrets or private DevSpace details.
-- Harness token checks still open Postgres through `packages/mcp-kit`. That keeps the current harness working. It should move behind an API token-check endpoint later, so harnesses do not need `DATABASE_URL`. Until then, only `apps/api`, `packages/db`, `packages/mcp-kit`, and harnesses may touch the database.
+- Servers, the node agent, the installer, and cluster manifests landed on the servers branch. Node tokens are hashed. Live logs poll Postgres. Analytics cost is usage units. MCP tools for health, logs, and analytics live in `harnesses/servers-ops` and call the API with the caller's token.
+- Harness token checks used to open Postgres through `packages/mcp-kit`. The connections branch moved those checks to `POST /internal/harness/token`, so harnesses no longer need `DATABASE_URL`. User-facing harnesses still require `devboxEnabled`; `admin-control` passes `requireDevbox: false`.
 - Development may use local Postgres or a remote Postgres such as Neon. Production is not chosen yet, so access stays standard Postgres. Apps use `DATABASE_URL`. Migrations and create-admin use `DATABASE_URL_DIRECT` when it is set. The pooled address is transaction-mode PgBouncer. Unit tests in CI stay on local Postgres. Test databases belong to the connecting role.
 - Harness rollback records every version and its release notes in `harnesses/registry.json`. The previous version stays in git and in `releases/`. The later admin rollback screen reads that history.
 - OpenBot does not read a shared MCP file. The generator still writes `tmp/mcp-config/openbot.json` so the OpenBot fork can load the same registry.

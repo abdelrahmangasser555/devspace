@@ -13,6 +13,11 @@
     "core:window:allow-set-title",
     "allow-get-api-base",
     "allow-set-api-base",
-    "allow-api-request"
+    "allow-api-request",
+    "allow-admin-permissions",
+    "allow-admin-list-features",
+    "allow-admin-set-feature",
+    "allow-admin-defaults",
+    "allow-admin-list-releases"
   ]
 }

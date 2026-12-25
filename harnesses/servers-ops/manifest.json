@@ -1,0 +1,24 @@
+{
+  "id": "servers-ops",
+  "name": "Servers Ops",
+  "version": "0.1.0",
+  "minPlatformVersion": "0.1.0",
+  "requiredPermissions": ["servers.view", "servers.health", "usage.view"],
+  "features": [
+    {
+      "id": "health",
+      "name": "Server health",
+      "tools": ["list_servers", "server_health", "server_metrics"]
+    },
+    {
+      "id": "logs",
+      "name": "Logs",
+      "tools": ["query_logs", "live_logs"]
+    },
+    {
+      "id": "analytics",
+      "name": "Analytics",
+      "tools": ["analytics_usage"]
+    }
+  ]
+}

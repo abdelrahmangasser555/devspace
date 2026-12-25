@@ -1,11 +1,11 @@
 import http from "node:http";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import pg from "pg";
 import { requireDevspaceAuth } from "./index.js";
 
+export { McpServer, StreamableHTTPServerTransport };
+
 export type HarnessToolRegistrar = (server: McpServer, userId: string) => void;
-export type { McpServer };
 
 export function createHarnessMcpServer(name: string, version: string): McpServer {
   return new McpServer({ name, version });
@@ -18,8 +18,32 @@ export function startHarnessHttpServer(options: {
   service: string;
   register: HarnessToolRegistrar;
 }): http.Server {
-  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
-  const httpServer = http.createServer(async (req, res) => {
+  const httpServer = http.createServer((req, res) => {
+    handleHarnessRequest(options, req, res).catch(() => {
+      if (!res.headersSent) {
+        res.writeHead(503, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: "The harness could not complete this request." }));
+      } else {
+        res.end();
+      }
+    });
+  });
+
+  httpServer.listen(options.port, "0.0.0.0", () => {
+    console.log(`${options.service} MCP listening on :${options.port}`);
+  });
+  return httpServer;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function handleHarnessRequest(
+  options: { name: string; version: string; port: number; service: string; register: HarnessToolRegistrar },
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+): Promise<void> {
     const url = new URL(req.url ?? "/", `http://127.0.0.1:${options.port}`);
     if (url.pathname === "/health") {
       res.writeHead(200, { "content-type": "application/json" });
@@ -30,13 +54,25 @@ export function startHarnessHttpServer(options: {
       res.writeHead(404).end();
       return;
     }
-    const identity = await requireDevspaceAuth(pool, req, res);
+    const identity = await requireDevspaceAuth(req, res);
     if (!identity) return;
 
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
     const raw = Buffer.concat(chunks).toString("utf8");
-    const parsed = raw ? JSON.parse(raw) : undefined;
+    let parsed: unknown;
+    try {
+      parsed = raw.trim() ? JSON.parse(raw) : undefined;
+    } catch {
+      res.writeHead(400, { "content-type": "application/json" });
+      res.end(JSON.stringify({ jsonrpc: "2.0", error: { code: -32700, message: "Parse error" }, id: null }));
+      return;
+    }
+    if (parsed !== undefined && !isPlainObject(parsed)) {
+      res.writeHead(400, { "content-type": "application/json" });
+      res.end(JSON.stringify({ jsonrpc: "2.0", error: { code: -32600, message: "Invalid Request" }, id: null }));
+      return;
+    }
 
     const server = new McpServer({ name: options.name, version: options.version });
     options.register(server, identity.userId);
@@ -47,10 +83,4 @@ export function startHarnessHttpServer(options: {
     });
     await server.connect(transport);
     await transport.handleRequest(req, res, parsed);
-  });
-
-  httpServer.listen(options.port, "0.0.0.0", () => {
-    console.log(`${options.service} MCP listening on :${options.port}`);
-  });
-  return httpServer;
 }
