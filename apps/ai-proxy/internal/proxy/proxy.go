@@ -76,7 +76,7 @@ func New(pool *pgxpool.Pool, cliproxyURL, cliproxyKey string) http.Handler {
 		mux:                http.NewServeMux(),
 		requestTimeout:     envDuration("AI_PROXY_REQUEST_TIMEOUT", reservationTTL),
 		maxInflight:        envInt("AI_PROXY_MAX_INFLIGHT", 64),
-		maxInflightPerUser: envInt("AI_PROXY_MAX_INFLIGHT_PER_USER", 8),
+		maxInflightPerUser: envInt("AI_PROXY_MAX_INFLIGHT_PER_USER", 2),
 		inflightUser:       map[string]int{},
 	}
 	s.mux.HandleFunc("/health", s.health)
@@ -129,6 +129,10 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 			return
 		}
 		if !s.acquireInflight(id.UserID) {
+			// Read and drop the body so the client can finish sending and
+			// still receive the 429. Do not keep the bytes.
+			_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, maxRequestBody+1))
+			_ = r.Body.Close()
 			writeJSON(w, http.StatusTooManyRequests, map[string]any{
 				"type": "error",
 				"error": map[string]any{
@@ -649,7 +653,7 @@ func planAllowance(provider string, body []byte, remain int64) (allowancePlan, e
 }
 
 func applyProviderOutputLimit(provider string, body []byte, remainAfterInput int64) ([]byte, int64, bool, error) {
-	var payload map[string]any
+	var payload map[string]json.RawMessage
 	if json.Unmarshal(body, &payload) != nil {
 		return body, 0, true, nil
 	}
@@ -675,8 +679,10 @@ func applyProviderOutputLimit(provider string, body []byte, remainAfterInput int
 		if cap > remainAfterInput {
 			cap = remainAfterInput
 		}
-		payload["max_tokens"] = cap
-		out, err := json.Marshal(payload)
+		if cap == requested && requested == jsonInt(raw) {
+			return body, cap, false, nil
+		}
+		out, err := rewriteJSONField(payload, "max_tokens", cap)
 		if err != nil {
 			return body, cap, false, nil
 		}
@@ -711,8 +717,10 @@ func applyProviderOutputLimit(provider string, body []byte, remainAfterInput int
 		if cap < 16 {
 			cap = 16
 		}
-		payload["max_output_tokens"] = cap
-		out, err := json.Marshal(payload)
+		if cap == jsonInt(raw) {
+			return body, cap, false, nil
+		}
+		out, err := rewriteJSONField(payload, "max_output_tokens", cap)
 		if err != nil {
 			return body, cap, false, nil
 		}
@@ -722,12 +730,24 @@ func applyProviderOutputLimit(provider string, body []byte, remainAfterInput int
 	}
 }
 
+func rewriteJSONField(payload map[string]json.RawMessage, field string, value int64) ([]byte, error) {
+	payload[field] = json.RawMessage(strconv.FormatInt(value, 10))
+	return json.Marshal(payload)
+}
+
 func jsonInt(v any) int64 {
 	switch n := v.(type) {
 	case float64:
 		return int64(n)
 	case json.Number:
 		i, _ := n.Int64()
+		return i
+	case json.RawMessage:
+		var parsed json.Number
+		if json.Unmarshal(n, &parsed) != nil {
+			return 0
+		}
+		i, _ := parsed.Int64()
 		return i
 	case int64:
 		return n

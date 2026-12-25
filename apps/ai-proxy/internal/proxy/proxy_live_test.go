@@ -984,6 +984,55 @@ func TestInflightLimitRejectsExtraRequests(t *testing.T) {
 	}
 }
 
+func TestInflightLimitReturnsClearErrorForLargeBody(t *testing.T) {
+	pool := liveDB(t)
+	user := seedLiveUser(t, pool, "claude", 1_000_000)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	upstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		close(started)
+		<-release
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"usage":{"input_tokens":12,"output_tokens":8}}`))
+	})
+	t.Setenv("AI_PROXY_MAX_INFLIGHT_PER_USER", "1")
+	t.Setenv("AI_PROXY_MAX_INFLIGHT", "8")
+	proxy := startProxy(t, pool, upstream)
+	held := []byte(`{"model":"claude-mock","stream":false,"max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _, _ = postClaude(proxy.URL, user.token, held)
+	}()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		close(release)
+		t.Fatal("held request did not start")
+	}
+	large := []byte(`{"model":"claude-mock","stream":false,"max_tokens":16,"messages":[{"role":"user","content":"` + strings.Repeat("x", 8<<20) + `"}]}`)
+	req, err := http.NewRequest(http.MethodPost, proxy.URL+"/anthropic/v1/messages", bytes.NewReader(large))
+	if err != nil {
+		close(release)
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+user.token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		close(release)
+		t.Fatalf("large rejected request failed before a response: %v", err)
+	}
+	out, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	close(release)
+	<-done
+	if resp.StatusCode != http.StatusTooManyRequests || !bytes.Contains(out, []byte("in_flight_limit")) {
+		t.Fatalf("large extra request status %d body %s", resp.StatusCode, out)
+	}
+}
+
 func TestTotalInflightLimitRejectsExtraRequests(t *testing.T) {
 	pool := liveDB(t)
 	first := seedLiveUser(t, pool, "claude", 1_000_000)
