@@ -6,6 +6,24 @@ import test from "node:test";
 import pg from "pg";
 import { listMigrationFiles, migrateFrom } from "./migrate.js";
 
+const FALLBACK_DATABASE_URL = "postgres://devspace:devspace@127.0.0.1:5432/postgres";
+
+function configuredDatabaseUrl(): string {
+  return process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? FALLBACK_DATABASE_URL;
+}
+
+function postgresAdminUrl(): string {
+  const url = new URL(configuredDatabaseUrl());
+  url.pathname = "/postgres";
+  return url.toString();
+}
+
+function databaseUrlFor(name: string): string {
+  const url = new URL(configuredDatabaseUrl());
+  url.pathname = `/${name}`;
+  return url.toString();
+}
+
 test("migration files sort by number and ignore gaps", async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "devspace-migrations-"));
   await writeFile(path.join(dir, "020_later.sql"), "SELECT 1;");
@@ -15,14 +33,14 @@ test("migration files sort by number and ignore gaps", async () => {
 });
 
 test("a lower migration still applies after a higher one", async () => {
-  const adminUrl = "postgres://devspace:devspace@127.0.0.1:5432/postgres";
+  const adminUrl = postgresAdminUrl();
   const dbName = `devspace_migrate_${Date.now()}`;
   const admin = new pg.Client({ connectionString: adminUrl });
   await admin.connect();
   await admin.query(`CREATE DATABASE ${dbName}`);
   await admin.end();
 
-  const url = `postgres://devspace:devspace@127.0.0.1:5432/${dbName}`;
+  const url = databaseUrlFor(dbName);
   const dir = await mkdtemp(path.join(os.tmpdir(), "devspace-migrate-order-"));
   try {
     await writeFile(path.join(dir, "020_high.sql"), "CREATE TABLE high_mark (id INT PRIMARY KEY);");
