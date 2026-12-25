@@ -21,7 +21,7 @@ test("release notes list features under a Features heading", () => {
   assert.deepEqual(featuresFromReleaseNotes(notes), ["echo", "ping"]);
 });
 
-test("generated configs include every registered harness", () => {
+test("generated configs point every client at the gateway", () => {
   const configs = generateMcpConfigs({
     platformVersion: "0.1.0",
     tokenEnv: "DEVSPACE_TOKEN",
@@ -37,8 +37,9 @@ test("generated configs include every registered harness", () => {
       },
     ],
   });
-  assert.equal(configs.claudeCode.mcpServers["devspace-test-echo"]?.url, "http://127.0.0.1:3100/mcp");
-  assert.match(configs.codexToml, /devspace-test-echo/);
+  assert.equal(configs.claudeCode.mcpServers.devspace?.url, "http://127.0.0.1:3200/mcp");
+  assert.match(configs.codexToml, /devspace/);
   assert.equal(configs.openbot.servers[0]?.transport, "streamable-http");
+  assert.equal(configs.openbot.servers[0]?.url, "http://127.0.0.1:3200/mcp");
   assert.match(JSON.stringify(configs.cursor), /DEVSPACE_TOKEN/);
 });

@@ -1,4 +1,3 @@
-import { harnessUrl } from "./registry.js";
 import type { HarnessRegistry } from "./manifest.js";
 
 export type GeneratedMcpConfigs = {
@@ -15,41 +14,46 @@ export type GeneratedMcpConfigs = {
   codexToml: string;
 };
 
+export function gatewayMcpUrl(host = "127.0.0.1"): string {
+  if (process.env.MCP_GATEWAY_URL) return process.env.MCP_GATEWAY_URL;
+  const port = process.env.MCP_GATEWAY_PORT ?? "3200";
+  return `http://${host}:${port}/mcp`;
+}
+
 export function generateMcpConfigs(registry: HarnessRegistry, host = "127.0.0.1"): GeneratedMcpConfigs {
   const tokenEnv = registry.tokenEnv || "DEVSPACE_TOKEN";
-  const claudeServers: GeneratedMcpConfigs["claudeCode"]["mcpServers"] = {};
-  const cursorServers: GeneratedMcpConfigs["cursor"]["mcpServers"] = {};
-  const openbotServers: GeneratedMcpConfigs["openbot"]["servers"] = [];
-  const toml: string[] = [];
-
-  for (const harness of registry.harnesses) {
-    const name = `devspace-${harness.id}`;
-    const url = harnessUrl(harness.port, host);
-    claudeServers[name] = {
-      type: "http",
-      url,
-      headers: { Authorization: `Bearer \${${tokenEnv}}` },
-    };
-    cursorServers[name] = {
-      url,
-      headers: { Authorization: `Bearer \${env:${tokenEnv}}` },
-    };
-    openbotServers.push({
-      name,
-      transport: "streamable-http",
-      url,
-      headers: { Authorization: `Bearer \${${tokenEnv}}` },
-    });
-    toml.push(`[mcp_servers.${name}]`);
-    toml.push(`url = "${url}"`);
-    toml.push(`bearer_token_env_var = "${tokenEnv}"`);
-    toml.push("");
-  }
+  const name = "devspace";
+  const url = gatewayMcpUrl(host);
+  const toml = [`[mcp_servers.${name}]`, `url = "${url}"`, `bearer_token_env_var = "${tokenEnv}"`, ""];
 
   return {
-    claudeCode: { mcpServers: claudeServers },
-    cursor: { mcpServers: cursorServers },
-    openbot: { servers: openbotServers },
+    claudeCode: {
+      mcpServers: {
+        [name]: {
+          type: "http",
+          url,
+          headers: { Authorization: `Bearer \${${tokenEnv}}` },
+        },
+      },
+    },
+    cursor: {
+      mcpServers: {
+        [name]: {
+          url,
+          headers: { Authorization: `Bearer \${env:${tokenEnv}}` },
+        },
+      },
+    },
+    openbot: {
+      servers: [
+        {
+          name,
+          transport: "streamable-http",
+          url,
+          headers: { Authorization: `Bearer \${${tokenEnv}}` },
+        },
+      ],
+    },
     codexToml: toml.join("\n").trim(),
   };
 }
