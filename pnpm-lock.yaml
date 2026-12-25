@@ -14,6 +14,9 @@ importers:
 
   apps/admin-desktop:
     dependencies:
+      '@devspace/admin-core':
+        specifier: workspace:*
+        version: link:../../packages/admin-core
       '@devspace/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
@@ -187,11 +190,58 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
+  harnesses/admin-control:
+    dependencies:
+      '@devspace/mcp-kit':
+        specifier: workspace:*
+        version: link:../../packages/mcp-kit
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.17.4
+        version: 1.32.3(zod@4.6.7)
+      pg:
+        specifier: ^8.16.3
+        version: 8.23.1
+    devDependencies:
+      '@devspace/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@types/node':
+        specifier: ^22.15.30
+        version: 22.20.8
+      '@types/pg':
+        specifier: ^8.15.4
+        version: 8.23.1
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.16
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
   harnesses/test-echo:
     dependencies:
       '@devspace/mcp-kit':
         specifier: workspace:*
         version: link:../../packages/mcp-kit
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.30
+        version: 22.20.8
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.16
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  packages/admin-core:
+    dependencies:
+      '@devspace/api-client':
+        specifier: workspace:*
+        version: link:../api-client
+      '@devspace/contracts':
+        specifier: workspace:*
+        version: link:../contracts
     devDependencies:
       '@types/node':
         specifier: ^22.15.30
@@ -2300,6 +2350,28 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  '@modelcontextprotocol/sdk@1.32.3(zod@4.6.7)':
+    dependencies:
+      '@hono/node-server': 2.2.0(hono@4.13.28)
+      ajv: 8.20.0
+      ajv-formats: 3.0.1(ajv@8.20.0)
+      content-type: 1.0.5
+      cors: 2.8.6
+      cross-spawn: 7.1.2
+      eventsource: 3.0.7
+      eventsource-parser: 3.1.1
+      express: 5.3.0
+      express-rate-limit: 8.7.6(express@5.3.0)
+      hono: 4.13.28
+      jose: 6.3.1
+      json-schema-typed: 8.0.2
+      pkce-challenge: 5.0.2
+      raw-body: 3.0.2
+      zod: 4.6.7
+      zod-to-json-schema: 3.25.2(zod@4.6.7)
+    transitivePeerDependencies:
+      - supports-color
+
   '@noble/ciphers@2.5.0': {}
 
   '@noble/hashes@2.5.1': {}
@@ -3278,6 +3350,10 @@ snapshots:
   zod-to-json-schema@3.25.2(zod@3.25.76):
     dependencies:
       zod: 3.25.76
+
+  zod-to-json-schema@3.25.2(zod@4.6.7):
+    dependencies:
+      zod: 4.6.7
 
   zod@3.25.76: {}
 

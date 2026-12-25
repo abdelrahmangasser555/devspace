@@ -1,0 +1,15 @@
+{
+  "id": "admin-control",
+  "name": "Admin Control",
+  "version": "0.1.1",
+  "minPlatformVersion": "0.1.0",
+  "requiredPermissions": ["devbox.view", "features.view", "releases.view", "defaults.view"],
+  "features": [
+    { "id": "identity", "name": "Identity", "tools": ["admin_permissions"] },
+    { "id": "access", "name": "Devbox access", "tools": ["get_user_devbox_access", "set_user_apps", "set_user_channels", "set_user_quota"] },
+    { "id": "features", "name": "Feature switches", "tools": ["list_features", "set_feature"] },
+    { "id": "releases", "name": "App releases", "tools": ["list_app_releases", "register_app_release", "rollback_app_release"] },
+    { "id": "defaults", "name": "Default setup", "tools": ["get_devbox_defaults", "set_devbox_defaults"] },
+    { "id": "regions", "name": "Region migration", "tools": ["list_region_migrations", "migrate_user_region"] }
+  ]
+}

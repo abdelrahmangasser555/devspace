@@ -18,6 +18,8 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `apps/api` — sign-in, users, permissions, tokens
 - `apps/ai-proxy` — Go AI traffic, limits, usage
 - `apps/admin-desktop` — Tauri 2 admin shell
+- `packages/admin-core` — UI-free admin control logic
+- `crates/admin-core` — UI-free admin control crate for desktop and later mobile
 - `apps/dev-box` — Tauri 2 dev-box shell
 - `crates/dev-box-core` — UI-free dev-box API client, session, tokens, and usage
 - `apps/mcp-gateway` — later tool gateway
@@ -32,6 +34,7 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `harnesses/registry.json` — the one place harnesses are registered
 - `harnesses/_template` — generator source
 - `harnesses/test-echo` — working example harness
+- `harnesses/admin-control` — MCP tools for admin control APIs
 - `crates/desktop-session` — shared desktop keychain, API address, and API calls
 - `crates/node-agent` — later Linux node agent
 - `crates/installer` — later cluster installer
@@ -48,13 +51,14 @@ T3 Code and OpenBot stay in their own fork repositories with their own history. 
 
 ## Where new code goes
 
-- HTTP API, sessions, permissions: `apps/api`, in the area route file named by `docs/parallel-work.md`
+- HTTP API, sessions, permissions: `apps/api`, in the area route file named by `docs/parallel-work.md`. Devbox-control routes are `apps/api/src/routes/admin-*.ts`.
 - AI streaming and allowances: `apps/ai-proxy`
 - Admin screens: `apps/admin-desktop`, after the owner approves the design
 - Dev-box screens: `apps/dev-box`, after the owner approves the design
 - Shared types: the area file under `packages/contracts`
 - Dashboard HTTP: the area file under `packages/api-client`
 - Dashboard logic with no UI: `packages/dashboard-core`
+- Admin control logic with no UI: `packages/admin-core` and `crates/admin-core`
 - Shared React pieces: `packages/ui`
 - SQL: a new file in the area migration range under `packages/db/migrations`
 - A user-facing tool: a new folder under `harnesses/`, registered in `harnesses/registry.json`
@@ -81,6 +85,7 @@ T3 Code and OpenBot stay in their own fork repositories with their own history. 
 - Changing the API address clears the stored session, and a cookie is sent only to the address that issued it.
 - The API CORS list does not include the Tauri origin, so the desktop apps must not call the API from the webview.
 - CLIs, the AI proxy, and harnesses use a DevSpace bearer token. Only the hash is stored.
+- User-facing harnesses require `devboxEnabled`. The `admin-control` harness accepts a valid token even when the caller's own devbox is off.
 - `pnpm mcp:config` writes Claude Code, Codex, Cursor, and OpenBot configs from `harnesses/registry.json`.
 
 ## Security
