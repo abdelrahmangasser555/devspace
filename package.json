@@ -2,6 +2,9 @@
   "name": "devspace",
   "private": true,
   "packageManager": "pnpm@10.15.0",
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild"]
+  },
   "scripts": {
     "dev": "bash scripts/dev.sh",
     "migrate": "pnpm --filter @devspace/db migrate",

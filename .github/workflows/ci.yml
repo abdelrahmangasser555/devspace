@@ -44,7 +44,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y jq
       - uses: pnpm/action-setup@v4
         with:
-          version: 10
+          version: 10.15.0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -53,7 +53,7 @@ jobs:
         with:
           go-version: "1.22"
       - name: Install
-        run: pnpm install
+        run: pnpm install --frozen-lockfile
       - name: Lint and typecheck
         run: pnpm lint && pnpm typecheck
       - name: Unit tests
@@ -69,7 +69,10 @@ jobs:
           (cd apps/ai-proxy && go run ./cmd/ai-proxy) >/tmp/proxy.log 2>&1 &
           pnpm --filter @devspace/harness-test-echo start >/tmp/mcp.log 2>&1 &
           for i in $(seq 1 40); do
-            curl -fsS http://127.0.0.1:3001/health && curl -fsS http://127.0.0.1:8080/health && curl -fsS http://127.0.0.1:3100/health && break
+            if curl -fsS http://127.0.0.1:8317/health && curl -fsS http://127.0.0.1:3001/health && curl -fsS http://127.0.0.1:8080/health && curl -fsS http://127.0.0.1:3100/health; then
+              break
+            fi
             sleep 1
           done
+          curl -fsS http://127.0.0.1:3001/health
           bash scripts/e2e.sh
