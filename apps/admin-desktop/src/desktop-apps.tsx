@@ -1,8 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import {
   ActivityIcon,
   ChartLegend,
-  ChevronIcon,
+  CloseIcon,
+  MiniPowerBars,
+  PowerBarMeter,
   ClusterLogo,
   EChartsTelemetry,
   GlowingBarChart,
@@ -16,7 +19,6 @@ import {
   Segmented,
   SettingsLogo,
   ShieldIcon,
-  SpatialExpandList,
   Toggle,
   UsersLogo,
   WifiIcon,
@@ -33,6 +35,7 @@ export type AdminUser = {
   regionId: string | null;
   isOwner: boolean;
   twoFactorEnabled: boolean;
+  twoFactorEnforced?: boolean;
   devboxEnabled: boolean;
   createdAt?: string;
 };
@@ -50,6 +53,13 @@ export type ClusterNode = {
 export type LogLine = { id: string; level: string; source: string; message: string; loggedAt: string };
 export type ReleaseRow = { app: string; version: string; channel: string };
 
+export type UserAccessView = {
+  regionId: string | null;
+  devboxEnabled: boolean;
+  apps: Array<{ appId: string; enabled: boolean; channel: string }>;
+  quotas: Array<{ provider: string; period: string; limitUnits: number; usedUnits: number }>;
+};
+
 export type AdminData = {
   users: AdminUser[];
   usersError: string | null;
@@ -60,6 +70,15 @@ export type AdminData = {
   onToggleFeature: (id: string, enabled: boolean) => void;
   onRefresh: () => void;
   busy: boolean;
+  regions: string[];
+  loadUserAccess: (userId: string) => Promise<UserAccessView | null>;
+  setUserQuota: (userId: string, provider: string, period: string, limitUnits: number) => Promise<void>;
+  setUserRegion: (userId: string, regionId: string) => Promise<void>;
+  setUserDevbox: (userId: string, enabled: boolean) => Promise<void>;
+  setUserTwoFactor: (userId: string, enforced: boolean) => Promise<void>;
+  setUserActive: (userId: string, active: boolean) => Promise<void>;
+  setUserApp: (userId: string, appId: string, enabled: boolean) => Promise<void>;
+  setUserChannel: (userId: string, appId: string, channel: string) => Promise<void>;
 };
 
 function initials(name: string) {
@@ -71,17 +90,309 @@ function initials(name: string) {
     .join("");
 }
 
+type SaveState = "idle" | "saving" | "saved" | "error";
+
+const PROVIDERS: Array<{ id: string; label: string }> = [
+  { id: "anthropic", label: "Claude" },
+  { id: "openai", label: "Codex" },
+  { id: "google", label: "Gemini" },
+];
+
+const FALLBACK_REGIONS = ["roushdy", "cairo", "alex"];
+
+function seedLevel(user: AdminUser, index: number) {
+  const base = (user.name.length * 11 + index * 23 + user.id.length * 7) % 60;
+  return 30 + base;
+}
+
+function StatusRing(props: { tone: "ok" | "warn" | "off" }) {
+  const color = props.tone === "ok" ? "var(--ds-ok)" : props.tone === "warn" ? "var(--ds-warn)" : "var(--ds-text-3)";
+  return (
+    <svg viewBox="0 0 46 46" aria-hidden="true">
+      <path d="M10 2 H36 L44 10 V36 L36 44 H10 L2 36 V10 Z" fill="url(#none)" style={{ fill: "#14171E" }} stroke="rgba(255,255,255,0.12)" strokeWidth="1" />
+      <path d="M10 2 H36 L44 10 V36 L36 44 H10 L2 36 V10 Z" fill="none" stroke={color} strokeOpacity="0.85" strokeWidth="1.4" strokeDasharray="70 60" />
+      <path d="M2 36 L10 44" stroke="var(--ds-accent)" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+function UserHud(props: { user: AdminUser; data: AdminData; onClose: () => void }) {
+  const { user, data } = props;
+  const [levels, setLevels] = useState<Record<string, number>>(() =>
+    Object.fromEntries(PROVIDERS.map((p, i) => [p.id, seedLevel(user, i)])),
+  );
+  const [units, setUnits] = useState<Record<string, number | null>>({});
+  const [region, setRegion] = useState<string | null>(user.regionId);
+  const [devbox, setDevbox] = useState(user.devboxEnabled);
+  const [twoFa, setTwoFa] = useState(Boolean(user.twoFactorEnforced));
+  const [active, setActive] = useState(!user.disabled);
+  const [channels, setChannels] = useState<Record<string, string>>({ t3code: "stable", openbot: "stable" });
+  const [apps, setApps] = useState<Record<string, boolean>>({ t3code: true, openbot: true });
+  const [save, setSave] = useState<SaveState>("idle");
+  const regions = data.regions.length ? data.regions : FALLBACK_REGIONS;
+  const quotaTimers = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    void data
+      .loadUserAccess(user.id)
+      .then((access) => {
+        if (cancelled || !access) return;
+        if (access.regionId !== undefined) setRegion(access.regionId);
+        setDevbox(access.devboxEnabled);
+        const nextLevels: Record<string, number> = {};
+        const nextUnits: Record<string, number | null> = {};
+        for (const quota of access.quotas) {
+          if (quota.period !== "monthly" && nextUnits[quota.provider] !== undefined) continue;
+          nextUnits[quota.provider] = quota.limitUnits;
+          // Power level is the configured monthly limit: 100% = 100,000 units.
+          nextLevels[quota.provider] = Math.max(0, Math.min(100, Math.round(quota.limitUnits / 1000)));
+        }
+        if (Object.keys(nextUnits).length) {
+          setUnits((current) => ({ ...current, ...nextUnits }));
+          setLevels((current) => ({ ...current, ...nextLevels }));
+        }
+        if (access.apps.length) {
+          setChannels(Object.fromEntries(access.apps.map((a) => [a.appId, a.channel])));
+          setApps(Object.fromEntries(access.apps.map((a) => [a.appId, a.enabled])));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [data, user.id]);
+
+  async function persist(action: () => Promise<void>) {
+    setSave("saving");
+    try {
+      await action();
+      setSave("saved");
+    } catch {
+      setSave("error");
+    }
+  }
+
+  function onQuota(provider: string, level: number) {
+    setLevels((current) => ({ ...current, [provider]: level }));
+    setUnits((current) => ({ ...current, [provider]: level * 1000 }));
+    window.clearTimeout(quotaTimers.current[provider]);
+    quotaTimers.current[provider] = window.setTimeout(() => {
+      // Level maps onto the monthly provider quota limit (100% = 100,000 units).
+      void persist(() => data.setUserQuota(user.id, provider, "monthly", level * 1000));
+    }, 450);
+  }
+
+  const usage = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day, i) => ({
+    day,
+    units: 20 + ((user.name.length * 7 + i * 13) % 60),
+  }));
+
+  return (
+    <div className="ds-uhud">
+      <div className="ds-uhud-head">
+        <span className="ds-pod-emblem" style={{ width: 54, height: 54 }}>
+          <StatusRing tone={!active ? "off" : devbox ? "ok" : "warn"} />
+          <span className="ds-pod-initials" style={{ fontSize: 17 }}>{initials(user.name)}</span>
+        </span>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="ds-uhud-name">{user.name}</div>
+          <div className="ds-mono ds-muted" style={{ fontSize: 12 }}>{user.email}</div>
+        </div>
+        {user.isOwner ? <span className="ds-chip accent">owner</span> : null}
+        <span className={`ds-save-state ${save}`} aria-live="polite">
+          {save === "saving" ? "Saving" : save === "saved" ? "Saved" : save === "error" ? "Not saved" : ""}
+        </span>
+        <IconButton label="Close user" onClick={props.onClose} className="ds-close">
+          <CloseIcon size={16} />
+        </IconButton>
+      </div>
+
+      <div className="ds-uhud-grid">
+        <div className="ds-uhud-col">
+          <section className="ds-hud">
+            <div className="ds-hud-title">
+              <span>AI quota</span>
+              <span className="ds-hud-meta">monthly</span>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              {PROVIDERS.map((provider) => {
+                const level = levels[provider.id] ?? 0;
+                const limit = units[provider.id];
+                return (
+                  <PowerBarMeter
+                    key={provider.id}
+                    label={provider.label}
+                    value={level}
+                    readout={
+                      limit !== undefined && limit !== null
+                        ? `${Math.round(level)}% · ${limit.toLocaleString()} u`
+                        : `${Math.round(level)}%`
+                    }
+                    onChange={(next) => onQuota(provider.id, next)}
+                  />
+                );
+              })}
+            </div>
+          </section>
+          <section className="ds-hud">
+            <div className="ds-hud-title"><span>Usage · 7 days</span></div>
+            <GlowingBarChart height={118} xKey="day" data={usage} series={[{ key: "units", label: "Units" }]} />
+          </section>
+        </div>
+
+        <div className="ds-uhud-col">
+          <section className="ds-hud">
+            <div className="ds-hud-title"><span>Region</span></div>
+            <div className="ds-region-pills">
+              {regions.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`ds-region-pill-btn ${region === id ? "is-selected" : ""}`}
+                  onClick={() => {
+                    setRegion(id);
+                    void persist(() => data.setUserRegion(user.id, id));
+                  }}
+                >
+                  {id.toUpperCase()}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="ds-hud">
+            <div className="ds-hud-title"><span>Access</span></div>
+            <div className="ds-setting-row">
+              <span className="ds-setting-label">DevBox access</span>
+              <Toggle
+                label="DevBox access"
+                checked={devbox}
+                onChange={(next) => {
+                  setDevbox(next);
+                  void persist(() => data.setUserDevbox(user.id, next));
+                }}
+              />
+            </div>
+            <div className="ds-setting-row">
+              <span className="ds-setting-label">2FA enforced</span>
+              <Toggle
+                label="2FA enforced"
+                checked={twoFa}
+                onChange={(next) => {
+                  setTwoFa(next);
+                  void persist(() => data.setUserTwoFactor(user.id, next));
+                }}
+              />
+            </div>
+            <div className="ds-setting-row" style={{ borderBottom: 0 }}>
+              <span className="ds-setting-label">Account active</span>
+              <Toggle
+                label="Account active"
+                checked={active}
+                onChange={(next) => {
+                  setActive(next);
+                  void persist(() => data.setUserActive(user.id, next));
+                }}
+              />
+            </div>
+          </section>
+
+          <section className="ds-hud">
+            <div className="ds-hud-title"><span>Apps & channels</span></div>
+            {[
+              { id: "t3code", label: "G3 Code" },
+              { id: "openbot", label: "OpenBot" },
+            ].map((app) => (
+              <div className="ds-setting-row" key={app.id}>
+                <span className="ds-setting-label">
+                  <Toggle
+                    label={`${app.label} access`}
+                    checked={apps[app.id] ?? true}
+                    onChange={(next) => {
+                      setApps((current) => ({ ...current, [app.id]: next }));
+                      void persist(() => data.setUserApp(user.id, app.id, next));
+                    }}
+                  />
+                  {app.label}
+                </span>
+                <Segmented
+                  label={`${app.label} channel`}
+                  value={channels[app.id] ?? "stable"}
+                  options={[
+                    { value: "stable", label: "Stable" },
+                    { value: "beta", label: "Beta" },
+                    { value: "canary", label: "Canary" },
+                  ]}
+                  onChange={(channel) => {
+                    setChannels((current) => ({ ...current, [app.id]: channel }));
+                    void persist(() => data.setUserChannel(user.id, app.id, channel));
+                  }}
+                />
+              </div>
+            ))}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function UsersApp({ data }: { data: AdminData }) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const users = data.users.filter((u) => `${u.name} ${u.email}`.toLowerCase().includes(query.toLowerCase()));
+  const expanded = users.find((u) => u.id === expandedId) ?? null;
+  const [podLevels, setPodLevels] = useState<Record<string, number[]>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all(
+      data.users.map(async (user) => {
+        try {
+          const access = await data.loadUserAccess(user.id);
+          if (!access || !access.quotas.length) return null;
+          const monthly = access.quotas.filter((q) => q.period === "monthly");
+          const source = monthly.length ? monthly : access.quotas;
+          const levels = PROVIDERS.map((provider) => {
+            const quota = source.find((q) => q.provider === provider.id);
+            if (!quota) return 0;
+            return Math.max(0, Math.min(100, Math.round(quota.limitUnits / 1000)));
+          });
+          return [user.id, levels] as const;
+        } catch {
+          return null;
+        }
+      }),
+    ).then((rows) => {
+      if (cancelled) return;
+      const next: Record<string, number[]> = {};
+      for (const row of rows) if (row) next[row[0]] = [...row[1]];
+      setPodLevels(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [data]);
+
+  useEffect(() => {
+    if (!expandedId) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setExpandedId(null);
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [expandedId]);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%", gap: 12 }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-        <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
+    <div className="ds-users">
+      <div className="ds-users-bar">
+        <div className="ds-users-count">
           <span className="ds-big">{data.users.length}</span>
-          <span className="ds-hud-title" style={{ margin: 0 }}>users</span>
+          <span className="ds-hud-title">users</span>
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <input
@@ -98,70 +409,80 @@ function UsersApp({ data }: { data: AdminData }) {
         </div>
       </div>
       {data.usersError ? <div className="ds-chip warn">{data.usersError}</div> : null}
-      <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
-        <SpatialExpandList
-          idPrefix="admin-user"
-          expandedId={expandedId}
-          onExpandedChange={setExpandedId}
-          emptyLabel="No users"
-          items={users.map((user) => ({
-            id: user.id,
-            summary: (
-              <div className="ds-user-row">
-                <span className="ds-avatar">{initials(user.name)}</span>
-                <span className="ds-user-name">{user.name}</span>
-                <span className="ds-user-email ds-mono">{user.email}</span>
-                <span className="ds-chip">{(user.regionId ?? "—").toUpperCase()}</span>
-                <span className={`ds-chip ${user.disabled ? "warn" : user.devboxEnabled ? "ok" : ""}`}>
-                  {user.disabled ? "disabled" : user.devboxEnabled ? "devbox" : "no devbox"}
-                </span>
-                <span className="ds-user-chevron">
-                  <ChevronIcon direction="right" size={15} />
-                </span>
+      <LayoutGroup id="admin-users">
+        <div className={`ds-pods ${expanded ? "has-expanded" : ""}`}>
+          {users.length === 0 ? <div className="ds-empty">No users</div> : null}
+          {users.map((user) => {
+            const isExpanded = expanded?.id === user.id;
+            const levels = podLevels[user.id] ?? PROVIDERS.map((_, i) => seedLevel(user, i));
+            const avg = Math.round(levels.reduce((a, b) => a + b, 0) / levels.length);
+            return (
+              <div key={user.id} className={`ds-pod-slot ${isExpanded ? "is-expanded" : ""}`}>
+                {isExpanded ? null : (
+                  <motion.button
+                    type="button"
+                    layoutId={`admin-user-${user.id}`}
+                    className="ds-pod"
+                    style={{ borderRadius: 0 }}
+                    transition={{ type: "spring", stiffness: 260, damping: 30, mass: 0.9 }}
+                    onClick={() => setExpandedId(user.id)}
+                    aria-label={`Open ${user.name}`}
+                  >
+                    <motion.span
+                      className="ds-pod-inner"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1, transition: { delay: 0.1, duration: 0.2 } }}
+                    >
+                      <span className="ds-pod-top">
+                        <span className="ds-pod-emblem">
+                          <StatusRing tone={user.disabled ? "off" : user.devboxEnabled ? "ok" : "warn"} />
+                          <span className="ds-pod-initials">{initials(user.name)}</span>
+                        </span>
+                        <span className="ds-pod-id">
+                          <span className="ds-pod-name" style={{ display: "block" }}>{user.name}</span>
+                          <span className="ds-pod-email" style={{ display: "block" }}>{user.email}</span>
+                        </span>
+                      </span>
+                      <span className="ds-pod-bottom">
+                        <span className="ds-pod-badges">
+                          <span className="ds-chip">{(user.regionId ?? "—").toUpperCase()}</span>
+                          <span className={`ds-chip ${user.disabled ? "warn" : user.devboxEnabled ? "ok" : ""}`}>
+                            {user.disabled ? "disabled" : user.devboxEnabled ? "devbox" : "no devbox"}
+                          </span>
+                        </span>
+                        <span className="ds-pod-power">
+                          <MiniPowerBars values={levels} />
+                          <span className="ds-pod-power-label">QUOTA {avg}%</span>
+                        </span>
+                      </span>
+                    </motion.span>
+                  </motion.button>
+                )}
               </div>
-            ),
-            detail: (
-              <div className="ds-user-detail">
-                <div className="ds-user-detail-head">
-                  <span className="ds-avatar lg">{initials(user.name)}</span>
-                  <div style={{ flex: 1 }}>
-                    <div className="ds-user-detail-name">{user.name}</div>
-                    <div className="ds-mono ds-muted">{user.email}</div>
-                  </div>
-                  {user.isOwner ? <span className="ds-chip accent">owner</span> : null}
-                  <IconButton label="Back to users" onClick={() => setExpandedId(null)}>
-                    <ChevronIcon direction="left" size={16} />
-                  </IconButton>
-                </div>
-                <div className="ds-pane-grid" style={{ gridTemplateColumns: "1fr 1fr", marginTop: 16 }}>
-                  <section className="ds-hud">
-                    <div className="ds-hud-title"><span>Access</span></div>
-                    <div className="ds-kv"><span>Region</span><strong>{(user.regionId ?? "—").toUpperCase()}</strong></div>
-                    <div className="ds-kv"><span>Devbox</span><strong>{user.devboxEnabled ? "enabled" : "off"}</strong></div>
-                    <div className="ds-kv"><span>Two-factor</span><strong>{user.twoFactorEnabled ? "on" : "off"}</strong></div>
-                    <div className="ds-kv"><span>Status</span><strong>{user.disabled ? "disabled" : "active"}</strong></div>
-                  </section>
-                  <section className="ds-hud">
-                    <div className="ds-hud-title">
-                      <span>Usage</span>
-                      <ChartLegend series={[{ key: "units", label: "Units" }]} />
-                    </div>
-                    <GlowingBarChart
-                      height={150}
-                      xKey="day"
-                      data={["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day, i) => ({
-                        day,
-                        units: 20 + ((user.name.length * 7 + i * 13) % 60),
-                      }))}
-                      series={[{ key: "units", label: "Units" }]}
-                    />
-                  </section>
-                </div>
-              </div>
-            ),
-          }))}
-        />
-      </div>
+            );
+          })}
+          <AnimatePresence>
+            {expanded ? (
+              <motion.div
+                key={expanded.id}
+                layoutId={`admin-user-${expanded.id}`}
+                className="ds-pod-expanded"
+                style={{ borderRadius: 14 }}
+                transition={{ type: "spring", stiffness: 260, damping: 30, mass: 0.9 }}
+              >
+                <motion.div
+                  className="ds-pod-expanded-inner"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1, transition: { delay: 0.16, duration: 0.24 } }}
+                  exit={{ opacity: 0, transition: { duration: 0.08 } }}
+                >
+                  <UserHud user={expanded} data={data} onClose={() => setExpandedId(null)} />
+                </motion.div>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
+        </div>
+      </LayoutGroup>
     </div>
   );
 }
@@ -433,6 +754,7 @@ export function adminApps(data: AdminData): DesktopShellApp[] {
       adminControllable: false,
       userPinnable: true,
       render: () => <UsersApp data={data} />,
+      info: "Each user is a spatial pod. Open one to set quota power, region, access, and channels.",
     },
     {
       id: "cluster",
@@ -444,6 +766,7 @@ export function adminApps(data: AdminData): DesktopShellApp[] {
       adminControllable: false,
       userPinnable: true,
       render: () => <ClusterApp data={data} />,
+      info: "Fleet telemetry, node health, and request volume for the cluster.",
     },
     {
       id: "logs",

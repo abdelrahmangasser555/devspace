@@ -46,6 +46,7 @@ export function App() {
   const [features, setFeatures] = useState<Array<{ id: string; enabled: boolean }>>([]);
   const [busy, setBusy] = useState(false);
   const [policy, setPolicy] = useState<AdminDesktopPolicy>(defaultAdminPolicy);
+  const [regions, setRegions] = useState<string[]>([]);
 
   useEffect(() => {
     void session.load();
@@ -64,6 +65,12 @@ export function App() {
         } catch (error) {
           setUsersError(error instanceof Error ? error.message : "Could not load users.");
         }
+      }
+      try {
+        const listed = await apiRequest<{ regions: Array<{ id: string; name: string }> }>("/v1/admin/regions");
+        setRegions(listed.regions.map((region) => region.id));
+      } catch {
+        // Region list is optional; the HUD falls back to known regions.
       }
       if (sections.some((item) => item.id === "features")) {
         const listed = await admin.listFeatures();
@@ -145,6 +152,29 @@ export function App() {
         features,
         busy,
         onRefresh: () => void refresh(),
+        regions,
+        loadUserAccess: (userId) => apiRequest(`/v1/admin/users/${userId}/devbox-access`),
+        setUserQuota: async (userId, provider, period, limitUnits) => {
+          await apiRequest(`/v1/admin/users/${userId}/quotas`, "PUT", { provider, period, limitUnits });
+        },
+        setUserRegion: async (userId, regionId) => {
+          await apiRequest(`/v1/admin/users/${userId}/devbox-region`, "PUT", { regionId });
+        },
+        setUserDevbox: async (userId, enabled) => {
+          await apiRequest(`/v1/admin/users/${userId}/devbox`, "PUT", { enabled });
+        },
+        setUserTwoFactor: async (userId, enforced) => {
+          await apiRequest(`/v1/admin/users/${userId}/2fa-policy`, "PUT", { enforced });
+        },
+        setUserActive: async (userId, active) => {
+          await apiRequest(`/v1/admin/users/${userId}/${active ? "enable" : "disable"}`, "POST", {});
+        },
+        setUserApp: async (userId, appId, enabled) => {
+          await apiRequest(`/v1/admin/users/${userId}/apps`, "PUT", { apps: [{ appId, enabled }] });
+        },
+        setUserChannel: async (userId, appId, channel) => {
+          await apiRequest(`/v1/admin/users/${userId}/channels`, "PUT", { channels: [{ appId, channel }] });
+        },
         onToggleFeature: (id, enabled) => {
           void admin.setFeature(id, enabled).then(() => refresh());
         },

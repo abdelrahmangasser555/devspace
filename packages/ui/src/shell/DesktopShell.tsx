@@ -103,7 +103,6 @@ function DesktopShellInner(
 ) {
   const { theme } = useDesktopTheme();
   const [openAppId, setOpenAppId] = useState<string | null>(null);
-  const [maximized, setMaximized] = useState(false);
   const [launched, setLaunched] = useState<string[]>([]);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -112,7 +111,6 @@ function DesktopShellInner(
 
   const close = useCallback(() => {
     setOpenAppId(null);
-    setMaximized(false);
   }, []);
   useEscape(close, Boolean(openAppId));
 
@@ -146,14 +144,19 @@ function DesktopShellInner(
       return;
     }
     setOpenAppId((current) => (current === app.id ? null : app.id));
-    setMaximized(false);
   }
 
   const indicators = typeof props.indicators === "function" ? props.indicators(props.config) : props.indicators;
 
   return (
-    <div className="ds-desktop" data-surface={props.surface} data-dock={props.config.dockSize}>
+    <div
+      className="ds-desktop"
+      data-surface={props.surface}
+      data-dock={props.config.dockSize}
+      data-app-open={openApp && openAllowed ? "true" : "false"}
+    >
       <DesktopBackdrop sceneId={props.config.sceneId} paused={props.config.backdropPaused} />
+      <div className="ds-scrim" aria-hidden="true" />
       <LayoutGroup id={`ds-${props.surface}`}>
         <TopStatusBar
           workspaceLabel={`${props.config.regionLabel} · ${props.workspaceSuffix}`}
@@ -166,7 +169,7 @@ function DesktopShellInner(
           userName={props.userName}
           onSignOut={props.onSignOut}
         />
-        <main className={`ds-stage ${maximized ? "is-max" : ""}`}>
+        <main className="ds-stage">
           <AnimatePresence>
           {openApp && openAllowed ? (
             <DesktopWindow
@@ -176,9 +179,7 @@ function DesktopShellInner(
               icon={openApp.icon}
               info={openApp.info}
               actions={openApp.actions?.(context)}
-              maximized={maximized}
-              onToggleMaximize={() => setMaximized((v) => !v)}
-              onClose={close}
+                            onClose={close}
             >
               {openApp.render?.(context)}
             </DesktopWindow>

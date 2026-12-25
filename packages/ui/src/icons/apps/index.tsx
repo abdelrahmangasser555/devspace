@@ -164,112 +164,128 @@ export function G3CodeLogo(props: AppLogoProps) {
 /** OpenBot — fluffy creature mascot with a glowing visor. */
 export function OpenBotLogo(props: AppLogoProps) {
   const uid = useUid();
-  const fur =
-    "M32 9 " +
-    "C35 5 40 5 42 9 C47 6 52 9 52 14 " +
-    "C57 15 59 20 56 24 " +
-    "C60 28 59 34 55 36 " +
-    "C57 41 54 46 50 47 " +
-    "C49 52 44 55 40 53 " +
-    "C37 57 27 57 24 53 " +
-    "C20 55 15 52 14 47 " +
-    "C10 46 7 41 9 36 " +
-    "C5 34 4 28 8 24 " +
-    "C5 20 7 15 12 14 " +
-    "C12 9 17 6 22 9 " +
-    "C24 5 29 5 32 9 Z";
+  // Outer silhouette: pointed fox ears, sculpted cheek tufts, tapered chin.
+  const silhouette =
+    "M32 12 " +
+    "C36 12 39 13 42 15 L52 4 C54 10 54.5 16 53 21 " +
+    "C57 25 58.5 30 57 35 L61 38 L56.5 40.5 " +
+    "C58 44 56 47.5 52.5 48.5 L54 52 L49 51.5 " +
+    "C46 56.5 39 60 32 60.5 " +
+    "C25 60 18 56.5 15 51.5 L10 52 L11.5 48.5 " +
+    "C8 47.5 6 44 7.5 40.5 L3 38 L7 35 " +
+    "C5.5 30 7 25 11 21 C9.5 16 10 10 12 4 L22 15 " +
+    "C25 13 28 12 32 12 Z";
   return (
     <LogoSvg {...props}>
       <defs>
-        <radialGradient id={`${uid}-fur`} cx="40%" cy="30%" r="80%">
-          <stop offset="0%" stopColor="#F6EFE6" />
-          <stop offset="55%" stopColor="#D9CBBB" />
-          <stop offset="100%" stopColor="#9C8B7B" />
-        </radialGradient>
+        <linearGradient id={`${uid}-fur`} x1="0.2" y1="0" x2="0.8" y2="1">
+          <stop offset="0%" stopColor="#4A5160" />
+          <stop offset="35%" stopColor="#2A2F3A" />
+          <stop offset="75%" stopColor="#15181F" />
+          <stop offset="100%" stopColor="#0A0B0F" />
+        </linearGradient>
+        <linearGradient id={`${uid}-ivory`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#FBF7F1" />
+          <stop offset="60%" stopColor="#E6DCCF" />
+          <stop offset="100%" stopColor="#B9AC9D" />
+        </linearGradient>
         <linearGradient id={`${uid}-ear`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#EFE5DA" />
-          <stop offset="100%" stopColor="#B6A595" />
+          <stop offset="0%" stopColor="#FF6B7D" />
+          <stop offset="100%" stopColor="#A3122A" />
         </linearGradient>
-        <linearGradient id={`${uid}-inner`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#FF8A98" />
-          <stop offset="100%" stopColor="#C9415A" />
+        <linearGradient id={`${uid}-visor`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#2B303B" />
+          <stop offset="40%" stopColor="#11141A" />
+          <stop offset="100%" stopColor="#040507" />
         </linearGradient>
-        <linearGradient id={`${uid}-visor`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#232833" />
-          <stop offset="50%" stopColor="#0D0F14" />
-          <stop offset="100%" stopColor="#050608" />
+        <linearGradient id={`${uid}-rim`} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#8A92A3" stopOpacity="0.9" />
+          <stop offset="50%" stopColor="#FFFFFF" stopOpacity="0.25" />
+          <stop offset="100%" stopColor="#FF1E3C" stopOpacity="0.8" />
         </linearGradient>
         <linearGradient id={`${uid}-eye`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#FFD3D9" />
-          <stop offset="40%" stopColor="#FF4D63" />
+          <stop offset="0%" stopColor="#FFE3E7" />
+          <stop offset="35%" stopColor="#FF4D63" />
           <stop offset="100%" stopColor="#FF1E3C" />
         </linearGradient>
-        <radialGradient id={`${uid}-muzzle`} cx="50%" cy="40%" r="70%">
-          <stop offset="0%" stopColor="#FFF9F2" />
-          <stop offset="100%" stopColor="#E3D5C6" />
+        <radialGradient id={`${uid}-eyeglow`} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#FF1E3C" stopOpacity="0.55" />
+          <stop offset="100%" stopColor="#FF1E3C" stopOpacity="0" />
         </radialGradient>
-        <filter id={`${uid}-glow`} x="-50%" y="-50%" width="200%" height="200%">
-          <feGaussianBlur stdDeviation="1.6" result="b" />
+        <filter id={`${uid}-glow`} x="-60%" y="-60%" width="220%" height="220%">
+          <feGaussianBlur stdDeviation="1.4" result="b" />
           <feMerge>
             <feMergeNode in="b" />
             <feMergeNode in="SourceGraphic" />
           </feMerge>
         </filter>
+        <clipPath id={`${uid}-clip`}>
+          <path d={silhouette} />
+        </clipPath>
       </defs>
 
-      {/* ears */}
-      <path d="M15 19 L11 4 L26 12 Z" fill={`url(#${uid}-ear)`} stroke="#8C7B6C" strokeWidth="0.8" strokeLinejoin="round" />
-      <path d="M49 19 L53 4 L38 12 Z" fill={`url(#${uid}-ear)`} stroke="#8C7B6C" strokeWidth="0.8" strokeLinejoin="round" />
-      <path d="M16.5 16 L14.5 8 L22.5 12.5 Z" fill={`url(#${uid}-inner)`} opacity="0.9" />
-      <path d="M47.5 16 L49.5 8 L41.5 12.5 Z" fill={`url(#${uid}-inner)`} opacity="0.9" />
+      {/* ears (behind head) */}
+      <path d="M13 20 L10.5 2.5 L25 13.5 Z" fill={`url(#${uid}-fur)`} stroke="#5A6272" strokeOpacity="0.7" strokeWidth="0.8" strokeLinejoin="round" />
+      <path d="M51 20 L53.5 2.5 L39 13.5 Z" fill={`url(#${uid}-fur)`} stroke="#5A6272" strokeOpacity="0.7" strokeWidth="0.8" strokeLinejoin="round" />
+      <path d="M14.6 17.2 L13.2 7 L21.8 13.6 Z" fill={`url(#${uid}-ear)`} opacity="0.9" />
+      <path d="M49.4 17.2 L50.8 7 L42.2 13.6 Z" fill={`url(#${uid}-ear)`} opacity="0.9" />
+      <path d="M11.6 5.6 L10.5 2.5 L14.2 5.2 Z" fill="#E9E2D8" opacity="0.85" />
+      <path d="M52.4 5.6 L53.5 2.5 L49.8 5.2 Z" fill="#E9E2D8" opacity="0.85" />
 
-      {/* fur body */}
-      <path d={fur} fill={`url(#${uid}-fur)`} stroke="#8A796A" strokeOpacity="0.55" strokeWidth="0.9" strokeLinejoin="round" />
-      {/* fur tuft strokes */}
-      <g fill="none" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="0.9" strokeLinecap="round">
-        <path d="M20 14 C22 12 25 12 26 14" />
-        <path d="M38 14 C40 12 43 12 44 14" />
-        <path d="M11 27 C12 25 14 24 16 25" />
-        <path d="M48 25 C50 24 52 25 53 27" />
-        <path d="M13 40 C15 41 16 43 16 45" />
-        <path d="M51 40 C49 41 48 43 48 45" />
-      </g>
-      <g fill="none" stroke="#7A695B" strokeOpacity="0.35" strokeWidth="0.8" strokeLinecap="round">
-        <path d="M27 10 L28 13" />
-        <path d="M36 10 L35 13" />
-        <path d="M9 31 L12 31" />
-        <path d="M55 31 L52 31" />
-        <path d="M24 53 L25 50" />
-        <path d="M40 53 L39 50" />
+      {/* head */}
+      <path d={silhouette} fill={`url(#${uid}-fur)`} stroke="#626A7A" strokeOpacity="0.75" strokeWidth="0.9" strokeLinejoin="round" />
+      <g clipPath={`url(#${uid}-clip)`}>
+        {/* ivory brow blaze */}
+        <path d="M32 12 C29 17 28.5 21 32 25 C35.5 21 35 17 32 12 Z" fill={`url(#${uid}-ivory)`} opacity="0.92" />
+        {/* ivory cheek ruff */}
+        <path d="M4 40 C10 44 13 49 15 55 C18 58 24 60.5 32 60.8 C40 60.5 46 58 49 55 C51 49 54 44 60 40 L60 62 L4 62 Z" fill={`url(#${uid}-ivory)`} opacity="0.95" />
+        <path d="M15 55 L19 50 L20 56 L24 52 L25 58" fill="none" stroke="#9C8F80" strokeOpacity="0.55" strokeWidth="0.7" strokeLinejoin="round" />
+        <path d="M49 55 L45 50 L44 56 L40 52 L39 58" fill="none" stroke="#9C8F80" strokeOpacity="0.55" strokeWidth="0.7" strokeLinejoin="round" />
+        {/* rim light */}
+        <path d="M12 22 C9 27 8 32 10 36" stroke="#FFFFFF" strokeOpacity="0.22" strokeWidth="1.2" fill="none" strokeLinecap="round" />
       </g>
 
-      {/* cheek fluff */}
-      <path d="M12 34 C15 36 16 39 15 42" fill="none" stroke="#FFFFFF" strokeOpacity="0.35" strokeWidth="1.2" strokeLinecap="round" />
-      <path d="M52 34 C49 36 48 39 49 42" fill="none" stroke="#FFFFFF" strokeOpacity="0.35" strokeWidth="1.2" strokeLinecap="round" />
+      {/* sculpted cheek fur tufts */}
+      <g fill="none" stroke="#C9D0DB" strokeOpacity="0.35" strokeWidth="0.8" strokeLinecap="round">
+        <path d="M8 36 L12 37.5" />
+        <path d="M56 36 L52 37.5" />
+        <path d="M23 15.5 L25 18" />
+        <path d="M41 15.5 L39 18" />
+      </g>
 
-      {/* visor */}
-      <rect x="15" y="22" width="34" height="17" rx="8.5" fill={`url(#${uid}-visor)`} stroke="#3A4150" strokeWidth="1" />
-      <path d="M18 26 C22 23.5 30 23 36 24" stroke="#FFFFFF" strokeOpacity="0.18" strokeWidth="1.2" strokeLinecap="round" fill="none" />
-      {/* eyes */}
+      {/* smoked-glass visor mask */}
+      <path
+        d="M14 27.5 C14 23.5 18 21.5 23 21.5 H41 C46 21.5 50 23.5 50 27.5 V32 C50 37 45.5 40 40 40 H24 C18.5 40 14 37 14 32 Z"
+        fill={`url(#${uid}-visor)`}
+        stroke={`url(#${uid}-rim)`}
+        strokeWidth="1"
+      />
+      <path d="M18 25 C22 23.2 28 23 33 23.4" stroke="#FFFFFF" strokeOpacity="0.22" strokeWidth="1.1" strokeLinecap="round" fill="none" />
+      <ellipse cx="23.5" cy="31" rx="7" ry="5" fill={`url(#${uid}-eyeglow)`} />
+      <ellipse cx="40.5" cy="31" rx="7" ry="5" fill={`url(#${uid}-eyeglow)`} />
+      {/* expressive slanted eyes */}
       <g filter={`url(#${uid}-glow)`}>
-        <path d="M22 27.5 C24.5 26.5 27 27.5 27.5 30.5 C27.8 33 25.5 34.5 23.5 33.8 C21.3 33 20.6 29 22 27.5 Z" fill={`url(#${uid}-eye)`} />
-        <path d="M42 27.5 C39.5 26.5 37 27.5 36.5 30.5 C36.2 33 38.5 34.5 40.5 33.8 C42.7 33 43.4 29 42 27.5 Z" fill={`url(#${uid}-eye)`} />
+        <path d="M19 29.2 L28 31.2 L27 34.2 L19.6 32.6 Z" fill={`url(#${uid}-eye)`} />
+        <path d="M45 29.2 L36 31.2 L37 34.2 L44.4 32.6 Z" fill={`url(#${uid}-eye)`} />
       </g>
-      <circle cx="24" cy="29.3" r="1" fill="#FFFFFF" opacity="0.9" />
-      <circle cx="40" cy="29.3" r="1" fill="#FFFFFF" opacity="0.9" />
+      <path d="M20.5 30.2 L23 30.8" stroke="#FFFFFF" strokeOpacity="0.9" strokeWidth="0.7" strokeLinecap="round" />
+      <path d="M43.5 30.2 L41 30.8" stroke="#FFFFFF" strokeOpacity="0.9" strokeWidth="0.7" strokeLinecap="round" />
 
-      {/* muzzle */}
-      <ellipse cx="32" cy="44" rx="9" ry="6.2" fill={`url(#${uid}-muzzle)`} />
-      <path d="M29.4 41.6 H34.6 L32 44.2 Z" fill="#3A2E2A" />
-      <path d="M32 44.2 V46 M32 46 C31 47.4 29.4 47.2 28.8 46.2 M32 46 C33 47.4 34.6 47.2 35.2 46.2" fill="none" stroke="#3A2E2A" strokeWidth="0.9" strokeLinecap="round" />
+      {/* muzzle + nose */}
+      <path d="M29.2 45.2 H34.8 L32 48 Z" fill="#0A0B0E" stroke="#D9CFC3" strokeOpacity="0.5" strokeWidth="0.5" strokeLinejoin="round" />
+      <path d="M32 48 V50 M32 50 C31 51.4 29.4 51.2 28.6 50.2 M32 50 C33 51.4 34.6 51.2 35.4 50.2" fill="none" stroke="#3A2E2A" strokeWidth="0.8" strokeLinecap="round" />
 
-      {/* bot antenna nub */}
-      <path d="M32 8 V4.5" stroke="#6B7280" strokeWidth="1.4" strokeLinecap="round" />
-      <circle cx="32" cy="3.6" r="1.8" fill="#FF1E3C" />
+      {/* precision collar */}
+      <path d="M22 58.5 C26 60.4 38 60.4 42 58.5" fill="none" stroke="#8A92A3" strokeWidth="1.6" strokeLinecap="round" />
+      <rect x="30" y="58.2" width="4" height="3" rx="0.8" fill="#FF1E3C" />
+
+      {/* antenna */}
+      <path d="M32 12 V7.5" stroke="#8A92A3" strokeWidth="1.2" strokeLinecap="round" />
+      <circle cx="32" cy="6.2" r="1.7" fill="#FF1E3C" />
+      <circle cx="32" cy="6.2" r="3" fill="none" stroke="#FF1E3C" strokeOpacity="0.35" strokeWidth="0.6" />
     </LogoSvg>
   );
 }
-
 export function ExplorerLogo(props: AppLogoProps) {
   const uid = useUid();
   return (

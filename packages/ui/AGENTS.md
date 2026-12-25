@@ -53,7 +53,7 @@ These rules apply to both desktop apps: the dev-box (`apps/dev-box`) and the adm
 - **Top status bar:** a thin bar like an OS menu bar. It shows compact live telemetry icons and micro-meters for system/cluster health, network/gateway/internet status, and the user's own consumption and usage (for example allowance remaining). Each indicator is clickable and opens a clean popover with detail.
 - **Bottom dock:** the main apps.
   - External apps (**T3 Code**, **OpenBot**, the AI assistant) launch their own native app outside the desktop through Tauri.
-  - Built-in OS apps (**Explorer**, **Settings**, **Connections**, **Cluster**, **Logs**, **Users**, **Releases**, and similar) open as windows or surfaces inside the desktop.
+  - Built-in OS apps (**Explorer**, **Settings**, **Connections**, **Cluster**, **Logs**, **Users**, **Releases**, and similar) open directly on the desktop as frameless full-desktop overlays over the gently blurred live background, with no outer window box or tab frame.
 
 **9. Continuous spatial motion**
 - Every built-in app and drill-down stays on the same live desktop background and moves continuously.
@@ -79,3 +79,7 @@ The shared OS desktop shell lives here and is used by both `apps/dev-box` and `a
 | `src/fonts/` | Subset Chakra Petch (display), Geist (sans), Geist Mono (mono). |
 
 Each app registers its own dock apps (`DesktopShellApp`, with a `render` function for built-in apps) and status-bar indicators. Keep data loading in the apps; this package only renders.
+
+**Frameless app overlay (v2).** A built-in app opens directly on the desktop, not inside a window box or tab frame. The live backdrop stays full-bleed and blurs slightly (blur 8px) under a light dark scrim, so the turbo fans remain visible. The app fills the space from just under the top status bar to just above the floating dock. Its only chrome is a minimal floating header: app name, a quiet i info button, and close. Esc or the active dock icon closes it. HUD sections float on that canvas with translucent surfaces (rgba(10, 12, 16, 0.55)) and 1px hairlines.
+
+**PowerBarMeter.** Reusable segmented quota control in packages/ui/src/shell/PowerBarMeter.tsx. Slanted glowing segments, click or drag, + / - fine steps, and a live readout. MiniPowerBars is the compact read-only version used on admin user pods.

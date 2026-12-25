@@ -62,3 +62,5 @@ export * from "./icons/animated/index.js";
 
 // Bespoke app logos
 export * from "./icons/apps/index.js";
+export { PowerBarMeter, MiniPowerBars } from "./shell/PowerBarMeter.js";
+export type { PowerBarMeterProps } from "./shell/PowerBarMeter.js";
