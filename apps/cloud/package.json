@@ -4,17 +4,22 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "tsx src/index.ts",
+    "start": "CLOUD_START=1 tsx src/index.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --test src/*.test.ts"
   },
   "dependencies": {
     "@devspace/contracts": "workspace:*",
-    "fastify": "^5.4.0"
+    "@devspace/db": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.17.4",
+    "fastify": "^5.4.0",
+    "pg": "^8.16.3",
+    "zod": "3.25.76"
   },
   "devDependencies": {
     "@types/node": "^22.15.30",
+    "@types/pg": "^8.15.4",
     "tsx": "^4.20.3",
     "typescript": "^5.8.3"
   }
