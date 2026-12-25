@@ -20,8 +20,12 @@ Harnesses are our tools. Each harness exposes MCP tools. A registered harness is
 
 ## Identity and dashboards
 
-`apps/api` owns sessions, 2FA, roles, and permissions. The admin desktop app is Tauri 2. The developer dashboard is a web app. Dashboard screens wait for owner design approval. The shells in this repo only sign in and show an empty permission-driven frame.
+`apps/api` owns sessions, 2FA, roles, and permissions. The admin app and the dev-box app are both Tauri 2 desktop apps. They share `crates/desktop-session` and `@devspace/dashboard-core`. Dashboard screens wait for owner design approval. The shells in this repo only sign in and show an empty permission-driven frame. Mobile apps may come later and must reuse the same API and the same logic.
 
 ## Update 2026-12-25 — codebase frame
 
 The layout in the root `AGENTS.md` is the working structure. Harness versions are recorded in the registry so a later admin rollback can name the previous version. Token checks for harnesses still go through Postgres via `packages/mcp-kit`.
+
+## Update 2026-12-25 — parallel seams
+
+`apps/developer-web` is now `apps/dev-box`. Area contracts, client methods, and API route files are split so later branches can add work without editing the shared indexes. Migration ranges and the four later branches are in `docs/parallel-work.md`. T3 Code and OpenBot stay in their own forks; nothing from them is copied here.

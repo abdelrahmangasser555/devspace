@@ -10,6 +10,9 @@ import { registerTokenRoutes } from "./routes/tokens.js";
 import { registerUsageRoutes } from "./routes/usage.js";
 import { registerHistoryRoutes } from "./routes/history.js";
 import { registerOwnerRoutes } from "./routes/owner.js";
+import { registerDevboxRoutes } from "./routes/devbox.js";
+import { registerServerRoutes } from "./routes/servers.js";
+import { registerConnectionRoutes } from "./routes/connections.js";
 
 export type AppDeps = {
   pool?: DbPool;
@@ -38,6 +41,9 @@ export async function buildApp(deps: AppDeps = {}) {
   registerRoleRoutes({ app, pool, auth });
   registerHistoryRoutes({ app, pool, auth });
   registerOwnerRoutes({ app, pool, auth });
+  registerDevboxRoutes({ app, pool, auth });
+  registerServerRoutes({ app, pool, auth });
+  registerConnectionRoutes({ app, pool, auth });
 
   return { app, pool, auth };
 }

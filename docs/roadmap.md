@@ -24,7 +24,7 @@ Milestones are in order. No dates. The owner still has to approve dashboard desi
 
 ## M0 — Design approval
 
-Goal: owner-approved designs for the admin desktop app and the developer web app.
+Goal: owner-approved designs for the admin desktop app and the dev-box desktop app.
 
 Folders: none in code. Designs live outside this repo until approved.
 
@@ -43,7 +43,7 @@ Finished when: the owner has approved both designs in writing.
 
 Goal: one identity, hashed tokens, permission checks, local stack, harness example.
 
-Folders: `apps/api`, `packages/db`, `packages/mcp-kit`, `harnesses/test-echo`, `apps/admin-desktop`, `apps/developer-web`.
+Folders: `apps/api`, `packages/db`, `packages/mcp-kit`, `harnesses/test-echo`, `apps/admin-desktop`, `apps/dev-box`.
 
 First tasks:
 - Land PR #2 and this frame after review.
@@ -77,7 +77,7 @@ Finished when: a DevSpace token can stream a real Claude and Codex reply, usage 
 
 Goal: admin and developer screens on the approved designs.
 
-Folders: `apps/admin-desktop`, `apps/developer-web`, `packages/ui`, `packages/api-client`.
+Folders: `apps/admin-desktop`, `apps/dev-box`, `packages/ui`, `packages/api-client`, `packages/dashboard-core`.
 
 First tasks:
 - Add the first approved admin screen with `.agents/skills/add-admin-screen/SKILL.md`.

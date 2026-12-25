@@ -25,19 +25,25 @@ const required = [
   "apps/api",
   "apps/ai-proxy",
   "apps/admin-desktop",
-  "apps/developer-web",
+  "apps/dev-box",
   "apps/mcp-gateway",
   "apps/cloud",
   "packages/contracts",
   "packages/api-client",
+  "packages/dashboard-core",
   "packages/ui",
   "packages/db",
   "packages/mcp-kit",
   "harnesses",
+  "crates/desktop-session",
+  "crates/node-agent",
   "crates/installer",
   "deploy",
+  "deploy/cluster",
   "scripts",
   "docs",
+  "docs/areas",
+  "docs/parallel-work.md",
 ];
 
 for (const path of required) {
@@ -83,6 +89,28 @@ for (const match of skills.matchAll(/`([a-z0-9-]+)`/g)) {
 
 if (!existsSync(join(root, "CLAUDE.md")) || !readFileSync(join(root, "CLAUDE.md"), "utf8").includes("@AGENTS.md")) {
   errors.push("CLAUDE.md must import AGENTS.md so Claude Code reads the same source");
+}
+
+const areas = [
+  "devbox-control",
+  "servers",
+  "connections",
+  "admin-desktop",
+  "dev-box",
+  "installer",
+  "cluster",
+];
+for (const area of areas) {
+  for (const file of ["README.md", "decisions.md"]) {
+    const path = join(root, "docs/areas", area, file);
+    if (!existsSync(path)) errors.push(`missing area doc ${path}`);
+  }
+}
+
+if (!existsSync(join(root, "apps/developer-web"))) {
+  // renamed to apps/dev-box
+} else {
+  errors.push("apps/developer-web must be renamed to apps/dev-box");
 }
 
 if (errors.length) {

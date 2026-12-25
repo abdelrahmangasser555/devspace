@@ -1,6 +1,6 @@
 # DevSpace
 
-Self-hosted devbox: one identity, a Go AI proxy, MCP harnesses, an admin desktop shell, and a developer web shell.
+Self-hosted devbox: one identity, a Go AI proxy, MCP harnesses, an admin desktop shell, and a dev-box desktop shell.
 
 T3 Code and OpenBot stay in their own repos. Dashboard screens wait for design approval. The shells only sign in and show an empty frame.
 
@@ -12,12 +12,11 @@ Read [AGENTS.md](AGENTS.md) before changing the repo. The plan is in [docs/roadm
 |---|---|---|
 | `apps/api` | 3001 | Sign-in, users, allowances, tokens |
 | `apps/ai-proxy` | 8080 | Token check, allowance, Claude/Codex streaming, `GET /v1/usage` |
-| `apps/developer-web` | 3003 | Developer sign-in shell |
 | `deploy/mock-cliproxy` | 8317 | Stand-in for CLIProxyAPI. No real AI account. |
 | `harnesses/test-echo` | 3100 | Example MCP harness |
 | Postgres | 5432 | Users, token hashes, allowances, usage |
 
-The admin desktop app is started separately with `pnpm admin:dev`. It talks to a configurable API address.
+The admin desktop app starts with `pnpm admin:dev`. The dev-box desktop app starts with `pnpm dev-box:dev`. Both talk to a configurable API address from Rust.
 
 Real pooled credentials never enter a user pod. Locally, the mock upstream returns fake credential headers; the proxy strips them.
 
@@ -46,19 +45,23 @@ cp .env.example .env
 pnpm dev
 ```
 
-That installs dependencies, migrates Postgres, creates the first admin, writes MCP configs, and starts the mock CLIProxyAPI, API, proxy, developer web shell, and every registered harness.
+That installs dependencies, migrates Postgres, creates the first admin, writes MCP configs, and starts the mock CLIProxyAPI, API, proxy, and every registered harness.
 
 Default admin (local only):
 
 - email: `admin@devspace.local`
 - password: `change-me-admin`
 
-Developer shell: http://127.0.0.1:3003
-
 Admin desktop:
 
 ```bash
 pnpm admin:dev
+```
+
+Dev-box desktop:
+
+```bash
+pnpm dev-box:dev
 ```
 
 Create the first admin yourself:
@@ -90,7 +93,7 @@ A registered harness is added to the generated Claude Code, Codex, Cursor, and O
 
 ## API endpoints
 
-Session cookies come from the API. The developer web app sends those cookies. The admin desktop app keeps the cookie in Rust. CLI / proxy / MCP use a DevSpace bearer token.
+Session cookies come from the API. Both desktop apps keep the cookie in Rust through `crates/desktop-session`. CLI / proxy / MCP use a DevSpace bearer token.
 
 ### Auth
 
@@ -169,7 +172,7 @@ pnpm test
 bash scripts/e2e.sh
 ```
 
-CI checks TypeScript, Go, and Rust on Linux, including a desktop build. Windows and macOS bundles run only from the manual Desktop bundles workflow.
+CI checks TypeScript, Go, and Rust on Linux, including both desktop builds. Area tests are discovered by `bash scripts/ci-areas.sh`. Windows and macOS bundles run only from the manual Desktop bundles workflow. Later parallel branches are listed in [docs/parallel-work.md](docs/parallel-work.md).
 
 ## Cursor proxy test
 

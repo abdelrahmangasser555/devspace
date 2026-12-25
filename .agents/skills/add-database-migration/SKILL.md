@@ -9,7 +9,7 @@ description: Add a numbered Postgres migration and keep schema tests current. Us
 
 ## Steps
 
-1. Look at `packages/db/migrations/` and pick the next number, for example `003_harness_releases.sql`.
+1. Use the range for your area in `packages/db/migrations/README.md`. Pick the next free number in that range, for example `010_devbox_flags.sql`. Do not use 004-009; those are reserved for PR #2.
 2. Write forward SQL only. Do not edit a migration that has already been applied.
 3. Store secrets only as hashes. Never add a column for a raw token or pooled credential.
 4. Update schema tests in `packages/db`.

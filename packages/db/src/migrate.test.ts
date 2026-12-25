@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import pg from "pg";
+import { listMigrationFiles, migrateFrom } from "./migrate.js";
+
+test("migration files sort by number and ignore gaps", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "devspace-migrations-"));
+  await writeFile(path.join(dir, "020_later.sql"), "SELECT 1;");
+  await writeFile(path.join(dir, "010_earlier.sql"), "SELECT 1;");
+  await writeFile(path.join(dir, "README.md"), "ignore");
+  assert.deepEqual(await listMigrationFiles(dir), ["010_earlier.sql", "020_later.sql"]);
+});
+
+test("a lower migration still applies after a higher one", async () => {
+  const adminUrl =
+    process.env.TEST_DATABASE_URL ??
+    process.env.DATABASE_URL ??
+    "postgres://devspace:devspace@127.0.0.1:5432/devspace_test";
+  const dbName = `devspace_migrate_${Date.now()}`;
+  const admin = new pg.Client({ connectionString: adminUrl });
+  await admin.connect();
+  await admin.query(`CREATE DATABASE ${dbName}`);
+  await admin.end();
+
+  const url = adminUrl.replace(/\/[^/]+$/, `/${dbName}`);
+  const dir = await mkdtemp(path.join(os.tmpdir(), "devspace-migrate-order-"));
+  try {
+    await writeFile(path.join(dir, "020_high.sql"), "CREATE TABLE high_mark (id INT PRIMARY KEY);");
+    assert.deepEqual(await migrateFrom(url, dir), ["020_high.sql"]);
+    await writeFile(path.join(dir, "010_low.sql"), "CREATE TABLE low_mark (id INT PRIMARY KEY);");
+    assert.deepEqual(await migrateFrom(url, dir), ["010_low.sql"]);
+    const client = new pg.Client({ connectionString: url });
+    await client.connect();
+    const tables = await client.query(
+      "SELECT tablename FROM pg_tables WHERE tablename IN ('high_mark', 'low_mark') ORDER BY tablename",
+    );
+    await client.end();
+    assert.deepEqual(
+      tables.rows.map((row) => row.tablename),
+      ["high_mark", "low_mark"],
+    );
+  } finally {
+    const cleanup = new pg.Client({ connectionString: adminUrl });
+    await cleanup.connect();
+    await cleanup.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
+    await cleanup.end();
+  }
+});

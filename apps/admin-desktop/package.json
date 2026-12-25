@@ -18,6 +18,7 @@
   "dependencies": {
     "@devspace/api-client": "workspace:*",
     "@devspace/contracts": "workspace:*",
+    "@devspace/dashboard-core": "workspace:*",
     "@devspace/ui": "workspace:*",
     "@tauri-apps/api": "^2.5.0",
     "react": "^19.1.0",

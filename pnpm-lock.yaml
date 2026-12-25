@@ -20,6 +20,9 @@ importers:
       '@devspace/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@devspace/dashboard-core':
+        specifier: workspace:*
+        version: link:../../packages/dashboard-core
       '@devspace/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -86,7 +89,26 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
-  apps/developer-web:
+  apps/cloud:
+    dependencies:
+      '@devspace/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      fastify:
+        specifier: ^5.4.0
+        version: 5.12.10
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.30
+        version: 22.20.8
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.16
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  apps/dev-box:
     dependencies:
       '@devspace/api-client':
         specifier: workspace:*
@@ -94,9 +116,15 @@ importers:
       '@devspace/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@devspace/dashboard-core':
+        specifier: workspace:*
+        version: link:../../packages/dashboard-core
       '@devspace/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@tauri-apps/api':
+        specifier: ^2.5.0
+        version: 2.13.0
       react:
         specifier: ^19.1.0
         version: 19.3.1
@@ -104,6 +132,9 @@ importers:
         specifier: ^19.1.0
         version: 19.3.1(react@19.3.1)
     devDependencies:
+      '@tauri-apps/cli':
+        specifier: ^2.5.0
+        version: 2.13.1
       '@types/react':
         specifier: ^19.1.8
         version: 19.3.4
@@ -119,6 +150,30 @@ importers:
       vite:
         specifier: ^6.3.5
         version: 6.4.6(@types/node@22.20.8)(tsx@4.23.16)
+
+  apps/mcp-gateway:
+    dependencies:
+      '@devspace/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@devspace/mcp-kit':
+        specifier: workspace:*
+        version: link:../../packages/mcp-kit
+      fastify:
+        specifier: ^5.4.0
+        version: 5.12.10
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.30
+        version: 22.20.8
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.16
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  deploy/cluster: {}
 
   deploy/mock-cliproxy:
     devDependencies:
@@ -165,6 +220,25 @@ importers:
         version: 5.9.3
 
   packages/contracts:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.30
+        version: 22.20.8
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.16
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  packages/dashboard-core:
+    dependencies:
+      '@devspace/api-client':
+        specifier: workspace:*
+        version: link:../api-client
+      '@devspace/contracts':
+        specifier: workspace:*
+        version: link:../contracts
     devDependencies:
       '@types/node':
         specifier: ^22.15.30

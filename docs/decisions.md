@@ -4,7 +4,7 @@ Where the task and the architecture notes differed, the task won. These are the 
 
 ## Dashboards held for design approval
 
-The owner asked to approve dashboard design before any UI is built. This frame adds sign-in shells only: `apps/admin-desktop` and `apps/developer-web`. Started Next.js placeholders live on branch `cursor/dashboards-hold-4a91` and were not reused. The API is the contract those dashboards will use.
+The owner asked to approve dashboard design before any UI is built. This frame adds sign-in shells only: `apps/admin-desktop` and `apps/dev-box`. Started Next.js placeholders live on branch `cursor/dashboards-hold-4a91` and were not reused. The API is the contract those dashboards will use.
 
 ## Languages and libraries
 
@@ -78,11 +78,16 @@ Harnesses authenticate with the same DevSpace token as the proxy. A user will la
 The owner asked for this layout. Choices made while building it:
 
 - Admin dashboard is a Tauri 2 desktop app. Rust owns the session. The webview never stores the API cookie.
-- The API CORS list allows the developer origin `http://127.0.0.1:3003` and does not allow the Tauri origin. Changing CORS would be an API edit, which this change does not make. The desktop app therefore calls the API from Rust.
-- Session cookies are `SameSite=Lax` and `HttpOnly`. That is enough for the developer web app on the reserved origin. It is not a safe store for a desktop webview, so Rust keeps the cookie and writes it to the OS keychain when a keychain is available. If the keychain is missing, the process keeps the cookie in memory for that run.
-- A later API change could add a desktop token or allow the Tauri origin. That is not required for the shell.
+- The developer app is now `apps/dev-box`, also a Tauri 2 desktop app. Both apps share `crates/desktop-session` and keep separate keychain services: `devspace-admin` and `devspace-dev-box`.
+- Changing the API address clears the stored session cookie. A cookie is sent only when its stored origin matches the current API address.
+- Dashboard logic lives in `@devspace/dashboard-core` with no DOM, React DOM, or Tauri imports, so a later mobile app can reuse it. The API client takes a pluggable transport.
+- The API CORS list still names the old developer origin and does not allow the Tauri origin. Changing CORS would be an API edit, which this change does not make. Both desktop apps call the API from Rust.
+- Session cookies are `SameSite=Lax` and `HttpOnly`. Rust keeps the cookie and writes it to the OS keychain when a keychain is available. If the keychain is missing, the process keeps the cookie in memory for that run.
+- A later API change could add a desktop token or allow the Tauri origin. That is not required for the shells.
 - Dashboards use Vite and React, not the unused Next.js placeholders from `cursor/dashboards-hold-4a91`. Those placeholders had no screens.
-- `crates/installer` is a README only, as requested for this frame. Installer code starts in M8.
+- `crates/installer`, `crates/node-agent`, `apps/mcp-gateway`, and `apps/cloud` are skeletons so later branches do not need to reshape the lockfiles first.
+- Area routes, contracts, and client methods are already split and registered. Later branches edit those owned files. See `docs/parallel-work.md`.
+- After this frame, four branches share one pull request each. Dependent areas stay on the same branch and are committed in order.
 - Harness token checks still open Postgres through `packages/mcp-kit`. That keeps the current harness working. It should move behind an API token-check endpoint later, so harnesses do not need `DATABASE_URL`. Until then, only `apps/api`, `packages/db`, `packages/mcp-kit`, and harnesses may touch the database.
 - Harness rollback records every version and its release notes in `harnesses/registry.json`. The previous version stays in git and in `releases/`. The later admin rollback screen reads that history.
 - OpenBot does not read a shared MCP file. The generator still writes `tmp/mcp-config/openbot.json` so the OpenBot fork can load the same registry.

@@ -4,10 +4,26 @@ import { fileURLToPath } from "node:url";
 import { createPool } from "./pool.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const MIGRATION_FILE = /^(\d+)_.+\.sql$/;
 
-export async function migrate(connectionString = process.env.DATABASE_URL): Promise<void> {
+export function migrationNumber(file: string): number | null {
+  const match = file.match(MIGRATION_FILE);
+  return match ? Number(match[1]) : null;
+}
+
+export async function listMigrationFiles(dir: string): Promise<string[]> {
+  const files = (await readdir(dir)).filter((file) => migrationNumber(file) !== null);
+  files.sort((left, right) => {
+    const delta = (migrationNumber(left) ?? 0) - (migrationNumber(right) ?? 0);
+    return delta !== 0 ? delta : left.localeCompare(right);
+  });
+  return files;
+}
+
+export async function migrateFrom(connectionString: string | undefined, dir: string): Promise<string[]> {
   const pool = createPool(connectionString);
   const client = await pool.connect();
+  const appliedNow: string[] = [];
   try {
     await client.query(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -15,8 +31,7 @@ export async function migrate(connectionString = process.env.DATABASE_URL): Prom
         applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )
     `);
-    const dir = path.resolve(here, "../migrations");
-    const files = (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort();
+    const files = await listMigrationFiles(dir);
     for (const file of files) {
       const applied = await client.query("SELECT 1 FROM schema_migrations WHERE id = $1", [file]);
       if (applied.rowCount) continue;
@@ -26,6 +41,7 @@ export async function migrate(connectionString = process.env.DATABASE_URL): Prom
         await client.query(sql);
         await client.query("INSERT INTO schema_migrations (id) VALUES ($1) ON CONFLICT DO NOTHING", [file]);
         await client.query("COMMIT");
+        appliedNow.push(file);
         console.log(`applied ${file}`);
       } catch (err) {
         await client.query("ROLLBACK");
@@ -36,6 +52,12 @@ export async function migrate(connectionString = process.env.DATABASE_URL): Prom
     client.release();
     await pool.end();
   }
+  return appliedNow;
+}
+
+export async function migrate(connectionString = process.env.DATABASE_URL): Promise<void> {
+  const dir = path.resolve(here, "../migrations");
+  await migrateFrom(connectionString, dir);
 }
 
 const invoked = process.argv[1] ? path.basename(process.argv[1]) : "";

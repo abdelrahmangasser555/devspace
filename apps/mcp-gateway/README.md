@@ -4,4 +4,4 @@ Purpose: one address for every tool a user has connected — DevSpace harnesses,
 
 Boundaries: this app does not sign users in, store pooled AI credentials, or talk to Postgres from a dashboard. Connection secrets stay on the server, encrypted under the user's account.
 
-Milestone: M6. Until then, local development talks to each registered harness directly. Generated client configs live in `tmp/mcp-config` after `pnpm mcp:config`.
+Milestone: M6. A package skeleton is here so the connections branch can start without reshaping the workspace. Until the gateway is real, local development talks to each registered harness directly. Generated client configs live in `tmp/mcp-config` after `pnpm mcp:config`.

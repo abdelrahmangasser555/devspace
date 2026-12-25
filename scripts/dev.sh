@@ -54,8 +54,6 @@ start() {
 start mock pnpm --filter @devspace/mock-cliproxy start
 start api pnpm --filter @devspace/api start
 start proxy "$ROOT/apps/ai-proxy/bin/ai-proxy"
-start developer pnpm --filter @devspace/developer-web dev
-
 while IFS=$'\t' read -r id package port; do
   start "harness-${id}" env MCP_HARNESS_PORT="$port" pnpm --filter "$package" start
 done < <(pnpm exec tsx -e 'import { loadRegistry } from "./packages/mcp-kit/src/index.ts"; const registry = loadRegistry(process.cwd()); for (const harness of registry.harnesses) console.log(`${harness.id}\t${harness.packageName}\t${harness.port}`);')
@@ -64,9 +62,9 @@ echo
 echo "DevSpace local stack"
 echo "  API:        http://127.0.0.1:${API_PORT:-3001}"
 echo "  AI proxy:   http://127.0.0.1:${AI_PROXY_PORT:-8080}"
-echo "  Developer:  http://127.0.0.1:3003"
 echo "  Mock CPA:   http://127.0.0.1:${MOCK_CLIPROXY_PORT:-8317}"
 echo "  Admin app:  pnpm admin:dev"
+echo "  Dev-box:    pnpm dev-box:dev"
 echo "  Admin login ${ADMIN_EMAIL:-admin@devspace.local}"
 echo
 echo "Logs: $ROOT/tmp/logs"

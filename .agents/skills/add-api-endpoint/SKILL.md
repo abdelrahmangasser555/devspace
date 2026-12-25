@@ -9,12 +9,12 @@ description: Add an API route with a contract, permission, region check, history
 
 ## Steps
 
-1. Add request and response types to `packages/contracts`.
-2. Add the route in `apps/api`. Check the session on the server. For admin routes, check the permission and the region.
+1. Add request and response types to the area file in `packages/contracts/src/` (`devbox.ts`, `servers.ts`, or `connections.ts`). Do not edit `index.ts`; it already re-exports those files.
+2. Add the route in the matching file under `apps/api/src/routes/`. Those registrars are already called from `app.ts`. Check the session on the server. For admin routes, check the permission and the region.
 3. If the route changes admin state, write a history entry.
-4. Add API tests for success, missing session (`401`), missing permission (`403`), and wrong region (`404` where that is the existing rule).
-5. Add a method on `packages/api-client`. Dashboards must call that method, not `fetch`.
-6. Update `docs/api-permissions.md` and the API `AGENTS.md` if the contract changed.
+4. Add API tests in `apps/api/src/<area>.test.ts` for success, missing session (`401`), missing permission (`403`), and wrong region (`404` where that is the existing rule).
+5. Add a method on the matching file in `packages/api-client/src/`. `createApiClient` already spreads those methods. Dashboards must call that method, not `fetch`.
+6. Update the area docs. Update `docs/api-permissions.md` only when the public dashboard contract changed.
 7. Run `pnpm --filter @devspace/api test` and `pnpm lint`.
 
 ## Done when
