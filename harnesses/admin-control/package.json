@@ -12,13 +12,10 @@
   },
   "dependencies": {
     "@devspace/mcp-kit": "workspace:*",
-    "@modelcontextprotocol/sdk": "^1.17.4",
-    "pg": "^8.16.3"
+    "@modelcontextprotocol/sdk": "^1.17.4"
   },
   "devDependencies": {
-    "@devspace/db": "workspace:*",
     "@types/node": "^22.15.30",
-    "@types/pg": "^8.15.4",
     "tsx": "^4.20.3",
     "typescript": "^5.8.3"
   }

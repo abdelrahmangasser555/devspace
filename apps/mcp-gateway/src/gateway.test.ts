@@ -4,6 +4,9 @@ import test from "node:test";
 import { buildGateway, gatewayName } from "./index.js";
 import { startMockMcp } from "./mock-mcp.js";
 
+// Existing fixtures use mock MCP servers on 127.0.0.1. SSRF tests below unset this.
+process.env.ALLOW_PRIVATE_MCP_URLS = "true";
+
 type SessionUser = {
   token: string;
   userId: string;

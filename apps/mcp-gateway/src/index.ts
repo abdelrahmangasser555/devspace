@@ -19,6 +19,8 @@ type Backend = {
   key: string;
   url: string;
   headers: Record<string, string>;
+  /** True for user-stored connections, which are checked against SSRF rules before each fetch. */
+  external: boolean;
 };
 
 export function gatewayName(): string {
@@ -33,7 +35,12 @@ function apiBase(options: GatewayOptions): string {
 }
 
 function gatewaySecret(options: GatewayOptions): string {
-  return options.gatewaySecret ?? process.env.GATEWAY_INTERNAL_SECRET ?? "local-gateway-internal-secret";
+  const configured = options.gatewaySecret ?? process.env.GATEWAY_INTERNAL_SECRET?.trim();
+  if (configured) return configured;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("GATEWAY_INTERNAL_SECRET must be set in production.");
+  }
+  return "local-gateway-internal-secret";
 }
 
 function defaultHarnesses(): GatewayHarness[] {
@@ -69,16 +76,34 @@ function splitToolKey(name: string): { backendKey: string; toolName: string } | 
   return { backendKey: match[1], toolName: match[2] };
 }
 
+class ApiUnavailableError extends Error {}
+
+/** Returns the session, null when the token is rejected, and throws ApiUnavailableError when the API cannot answer. */
 async function loadSession(options: GatewayOptions, token: string): Promise<GatewaySessionResponse | null> {
-  const response = await fetch(`${apiBase(options)}/internal/gateway/session`, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${token}`,
-      "x-devspace-gateway-secret": gatewaySecret(options),
-    },
-  });
-  if (!response.ok) return null;
-  return (await response.json()) as GatewaySessionResponse;
+  let response: Response;
+  try {
+    response = await fetch(`${apiBase(options)}/internal/gateway/session`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "x-devspace-gateway-secret": gatewaySecret(options),
+      },
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    throw new ApiUnavailableError("The DevSpace API is unreachable.");
+  }
+  if (response.status === 401 || response.status === 403) return null;
+  if (!response.ok) throw new ApiUnavailableError(`The DevSpace API answered ${response.status}.`);
+  try {
+    const body = (await response.json()) as GatewaySessionResponse;
+    if (!body || typeof body !== "object" || !Array.isArray(body.connections)) {
+      throw new Error("invalid session");
+    }
+    return body;
+  } catch {
+    throw new ApiUnavailableError("The DevSpace API returned an invalid session.");
+  }
 }
 
 function backendsFor(options: GatewayOptions, token: string, connections: GatewayConnectionSecret[]): Backend[] {
@@ -89,6 +114,7 @@ function backendsFor(options: GatewayOptions, token: string, connections: Gatewa
       key: `harness:${harness.id}`,
       url: harness.url,
       headers: { authorization: `Bearer ${token}` },
+      external: false,
     });
   }
   const cloudUrl = options.cloudUrl === undefined ? defaultCloudUrl() : options.cloudUrl;
@@ -97,6 +123,7 @@ function backendsFor(options: GatewayOptions, token: string, connections: Gatewa
       key: "cloud:cloud",
       url: cloudUrl,
       headers: { authorization: `Bearer ${token}` },
+      external: false,
     });
   }
   for (const connection of connections) {
@@ -106,6 +133,7 @@ function backendsFor(options: GatewayOptions, token: string, connections: Gatewa
       key: `conn:${connection.id}`,
       url: connection.url,
       headers,
+      external: true,
     });
   }
   return backends;
@@ -115,7 +143,7 @@ async function listAggregatedTools(backends: Backend[]): Promise<McpTool[]> {
   const tools: McpTool[] = [];
   for (const backend of backends) {
     try {
-      const listed = await listMcpTools(backend.url, backend.headers);
+      const listed = await listMcpTools(backend.url, backend.headers, { external: backend.external });
       for (const tool of listed) {
         tools.push({
           ...tool,
@@ -138,8 +166,21 @@ function jsonRpcError(id: JsonRpc["id"], code: number, message: string): JsonRpc
   return { jsonrpc: "2.0", id: id ?? null, error: { code, message } };
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
+  if (res.headersSent) {
+    res.end();
+    return;
+  }
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(JSON.stringify(body));
+}
+
 async function handleMcp(backends: Backend[], body: JsonRpc): Promise<JsonRpc | null> {
-  const method = body.method ?? "";
+  const method = typeof body.method === "string" ? body.method : "";
 
   if (method === "initialize") {
     return jsonRpcResult(body.id, {
@@ -164,7 +205,9 @@ async function handleMcp(backends: Backend[], body: JsonRpc): Promise<JsonRpc | 
     const backend = backends.find((item) => item.key === parsed.backendKey);
     if (!backend) return jsonRpcError(body.id, -32602, "Unknown tool.");
     try {
-      const called = await callMcpTool(backend.url, backend.headers, parsed.toolName, args);
+      const called = await callMcpTool(backend.url, backend.headers, parsed.toolName, args, {
+        external: backend.external,
+      });
       if (called.error) return jsonRpcError(body.id, called.error.code, called.error.message);
       return jsonRpcResult(body.id, called.result ?? {});
     } catch (error) {
@@ -181,7 +224,18 @@ async function readBody(req: http.IncomingMessage): Promise<string> {
 }
 
 export function createGatewayServer(options: GatewayOptions = {}): http.Server {
-  return http.createServer(async (req, res) => {
+  return http.createServer((req, res) => {
+    handleRequest(options, req, res).catch(() => {
+      sendJson(res, 503, { error: "The MCP gateway could not complete this request." });
+    });
+  });
+}
+
+async function handleRequest(
+  options: GatewayOptions,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+): Promise<void> {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     if (url.pathname === "/health") {
       res.writeHead(200, { "content-type": "application/json" });
@@ -203,29 +257,37 @@ export function createGatewayServer(options: GatewayOptions = {}): http.Server {
       res.end(JSON.stringify({ error: "A valid DevSpace token is required." }));
       return;
     }
-    const session = await loadSession(options, token);
+    let session: GatewaySessionResponse | null;
+    try {
+      session = await loadSession(options, token);
+    } catch {
+      sendJson(res, 503, { error: "The DevSpace API is unavailable. Try again later." });
+      return;
+    }
     if (!session) {
       res.writeHead(401, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: "This DevSpace token is invalid or revoked." }));
       return;
     }
-    let parsed: JsonRpc;
+    let parsed: unknown;
     try {
       const raw = await readBody(req);
-      parsed = raw ? (JSON.parse(raw) as JsonRpc) : {};
+      parsed = raw.trim() ? JSON.parse(raw) : {};
     } catch {
-      res.writeHead(400, { "content-type": "application/json" });
-      res.end(JSON.stringify({ error: "Invalid JSON." }));
+      sendJson(res, 400, jsonRpcError(null, -32700, "Parse error"));
       return;
     }
-    const result = await handleMcp(backendsFor(options, token, session.connections), parsed);
+    if (!isPlainObject(parsed)) {
+      sendJson(res, 400, jsonRpcError(null, -32600, "Invalid Request"));
+      return;
+    }
+    const result = await handleMcp(backendsFor(options, token, session.connections), parsed as JsonRpc);
     if (!result) {
       res.writeHead(202).end();
       return;
     }
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify(result));
-  });
 }
 
 export async function buildGateway(options: GatewayOptions = {}) {
@@ -251,6 +313,7 @@ export async function buildGateway(options: GatewayOptions = {}) {
 
 const invoked = process.argv[1]?.includes("mcp-gateway");
 if (invoked && process.env.MCP_GATEWAY_START === "1") {
+  gatewaySecret({});
   const port = Number(process.env.MCP_GATEWAY_PORT ?? 3200);
   const gateway = await buildGateway();
   await gateway.listen(port, "0.0.0.0");

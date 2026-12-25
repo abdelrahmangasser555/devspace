@@ -11,12 +11,10 @@
     "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {
-    "@devspace/mcp-kit": "workspace:*",
-    "pg": "^8.16.3"
+    "@devspace/mcp-kit": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.15.30",
-    "@types/pg": "^8.15.4",
     "tsx": "^4.20.3",
     "typescript": "^5.8.3"
   }

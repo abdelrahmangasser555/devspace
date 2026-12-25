@@ -1,28 +1,25 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import http from "node:http";
 import net from "node:net";
-import pg from "pg";
-import { migrate, mintDevspaceToken } from "@devspace/db";
 import { verifyDevspaceToken } from "@devspace/mcp-kit";
 import { startAdminControlServer } from "../src/index.js";
 
-const FALLBACK_DATABASE_URL = "postgres://devspace:devspace@127.0.0.1:5432/devspace_test";
+/**
+ * Stub of POST /internal/harness/token on apps/api. The harness never opens Postgres;
+ * it asks the API, and sends requireDevbox: false so admins without a personal devbox still pass.
+ */
+type StubUser = { userId: string; devboxEnabled: boolean; valid: boolean };
 
-function configuredDatabaseUrl(): string {
-  return process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? FALLBACK_DATABASE_URL;
-}
+const tokens: Record<string, StubUser> = {
+  dsp_admin_nodevbox: { userId: "usr_admin_nodevbox", devboxEnabled: false, valid: true },
+  dsp_admin_devbox: { userId: "usr_admin_devbox", devboxEnabled: true, valid: true },
+  dsp_revoked: { userId: "usr_admin_revoked", devboxEnabled: false, valid: false },
+  dsp_disabled: { userId: "usr_admin_disabled", devboxEnabled: false, valid: false },
+  dsp_pending_2fa: { userId: "usr_admin_2fa", devboxEnabled: false, valid: false },
+};
 
-function postgresAdminUrl(): string {
-  const url = new URL(configuredDatabaseUrl());
-  url.pathname = "/postgres";
-  return url.toString();
-}
-
-function databaseUrlFor(name: string): string {
-  const url = new URL(configuredDatabaseUrl());
-  url.pathname = `/${name}`;
-  return url.toString();
-}
+const seenRequireDevbox: unknown[] = [];
 
 async function reserveLocalPort(): Promise<number> {
   const server = net.createServer();
@@ -43,59 +40,39 @@ async function reserveLocalPort(): Promise<number> {
   return port;
 }
 
-async function resetDatabase(): Promise<string> {
-  const dbName = "devspace_admin_control_harness_test";
-  const admin = new pg.Pool({ connectionString: postgresAdminUrl() });
-  try {
-    await admin.query(
-      `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`,
-      [dbName],
-    );
-    await admin.query(`DROP DATABASE IF EXISTS ${dbName}`);
-    await admin.query(`CREATE DATABASE ${dbName}`);
-  } finally {
-    await admin.end();
-  }
-  const databaseUrl = databaseUrlFor(dbName);
-  await migrate(databaseUrl);
-  return databaseUrl;
-}
-
-async function insertUser(
-  pool: pg.Pool,
-  row: {
-    id: string;
-    email: string;
-    disabled?: boolean;
-    devboxEnabled?: boolean;
-    twoFactorEnforced?: boolean;
-    twoFactorEnabled?: boolean;
-  },
-) {
-  await pool.query(
-    `INSERT INTO "user" (id, name, email, "emailVerified", role, disabled, "regionId", "isOwner",
-                         "devboxEnabled", "twoFactorEnforced", "twoFactorEnabled")
-     VALUES ($1,$2,$3,TRUE,'admin',$4,'roushdy',TRUE,$5,$6,$7)`,
-    [
-      row.id,
-      row.email,
-      row.email,
-      Boolean(row.disabled),
-      Boolean(row.devboxEnabled),
-      Boolean(row.twoFactorEnforced),
-      Boolean(row.twoFactorEnabled),
-    ],
-  );
-}
-
-async function insertToken(pool: pg.Pool, userId: string, tokenId: string, revoked = false) {
-  const minted = mintDevspaceToken();
-  await pool.query(
-    `INSERT INTO devspace_tokens (id, user_id, name, token_prefix, token_hash, revoked_at)
-     VALUES ($1,$2,'mcp',$3,$4,$5)`,
-    [tokenId, userId, minted.prefix, minted.hash, revoked ? new Date() : null],
-  );
-  return minted.token;
+async function startStubApi(): Promise<{ url: string; close: () => Promise<void> }> {
+  const server = http.createServer(async (req, res) => {
+    if (req.url !== "/internal/harness/token" || req.method !== "POST") {
+      res.writeHead(404).end();
+      return;
+    }
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    const raw = Buffer.concat(chunks).toString("utf8");
+    const body = raw ? (JSON.parse(raw) as { requireDevbox?: unknown }) : {};
+    seenRequireDevbox.push(body.requireDevbox);
+    const header = typeof req.headers.authorization === "string" ? req.headers.authorization : "";
+    const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
+    const user = tokens[token];
+    const requireDevbox = body.requireDevbox !== false;
+    if (!user || !user.valid || (requireDevbox && !user.devboxEnabled)) {
+      res.writeHead(401, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: "This DevSpace token is invalid or revoked." }));
+      return;
+    }
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ userId: user.userId, tokenId: `tok_${user.userId}` }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("stub api failed");
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    close: () =>
+      new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      }),
+  };
 }
 
 async function mcpRequest(port: number, token: string | null, body: string) {
@@ -121,89 +98,66 @@ const initializeBody = JSON.stringify({
   },
 });
 
-let pool: pg.Pool;
 let port = 0;
 let closeServer: () => Promise<void>;
-let adminToken = "";
-let revokedToken = "";
-let disabledToken = "";
-let pendingTwoFactorToken = "";
+let closeApi: () => Promise<void>;
+let previousApiUrl: string | undefined;
 
 before(async () => {
-  const databaseUrl = await resetDatabase();
-  pool = new pg.Pool({ connectionString: databaseUrl });
-  await insertUser(pool, {
-    id: "usr_admin_nodevbox",
-    email: "admin-nodevbox@devspace.test",
-    devboxEnabled: false,
-  });
-  adminToken = await insertToken(pool, "usr_admin_nodevbox", "tok_admin_nodevbox");
-  await insertUser(pool, {
-    id: "usr_admin_revoked",
-    email: "admin-revoked@devspace.test",
-    devboxEnabled: false,
-  });
-  revokedToken = await insertToken(pool, "usr_admin_revoked", "tok_admin_revoked", true);
-  await insertUser(pool, {
-    id: "usr_admin_disabled",
-    email: "admin-disabled@devspace.test",
-    disabled: true,
-    devboxEnabled: false,
-  });
-  disabledToken = await insertToken(pool, "usr_admin_disabled", "tok_admin_disabled");
-  await insertUser(pool, {
-    id: "usr_admin_2fa",
-    email: "admin-2fa@devspace.test",
-    devboxEnabled: false,
-    twoFactorEnforced: true,
-    twoFactorEnabled: false,
-  });
-  pendingTwoFactorToken = await insertToken(pool, "usr_admin_2fa", "tok_admin_2fa");
+  const api = await startStubApi();
+  closeApi = api.close;
+  previousApiUrl = process.env.API_URL;
+  process.env.API_URL = api.url;
 
   port = await reserveLocalPort();
-  const server = startAdminControlServer({ port, pool });
+  const server = startAdminControlServer({ port });
   await new Promise<void>((resolve, reject) => {
     server.once("listening", () => resolve());
     server.once("error", reject);
   });
-  closeServer = async () => {
-    await new Promise<void>((resolve, reject) => {
+  closeServer = () =>
+    new Promise<void>((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));
     });
-    await pool.end();
-  };
 });
 
 after(async () => {
   await closeServer?.();
+  await closeApi?.();
+  if (previousApiUrl === undefined) delete process.env.API_URL;
+  else process.env.API_URL = previousApiUrl;
 });
 
 test("an admin with devboxEnabled false can call the admin MCP endpoint", async () => {
-  const withoutDevbox = await verifyDevspaceToken(pool, adminToken);
+  const withoutDevbox = await verifyDevspaceToken("dsp_admin_nodevbox");
   assert.equal(withoutDevbox, null);
-  const allowed = await verifyDevspaceToken(pool, adminToken, { requireDevbox: false });
+  const allowed = await verifyDevspaceToken("dsp_admin_nodevbox", { requireDevbox: false });
   assert.equal(allowed?.userId, "usr_admin_nodevbox");
 
-  const response = await mcpRequest(port, adminToken, initializeBody);
+  seenRequireDevbox.length = 0;
+  const response = await mcpRequest(port, "dsp_admin_nodevbox", initializeBody);
   assert.equal(response.status, 200, await response.text());
+  assert.deepEqual(seenRequireDevbox, [false]);
 });
 
 test("admin MCP rejects revoked tokens, disabled users, and pending 2FA", async () => {
-  const revoked = await mcpRequest(port, revokedToken, initializeBody);
+  const revoked = await mcpRequest(port, "dsp_revoked", initializeBody);
   assert.equal(revoked.status, 401);
-  const disabled = await mcpRequest(port, disabledToken, initializeBody);
+  const disabled = await mcpRequest(port, "dsp_disabled", initializeBody);
   assert.equal(disabled.status, 401);
-  const pending = await mcpRequest(port, pendingTwoFactorToken, initializeBody);
+  const pending = await mcpRequest(port, "dsp_pending_2fa", initializeBody);
   assert.equal(pending.status, 401);
   const missing = await mcpRequest(port, null, initializeBody);
   assert.equal(missing.status, 401);
 });
 
 test("malformed JSON returns 400 and leaves the harness running", async () => {
-  const response = await mcpRequest(port, adminToken, "{not-json");
+  const response = await mcpRequest(port, "dsp_admin_nodevbox", "{not-json");
   assert.equal(response.status, 400);
   const body = (await response.json()) as { error?: { message?: string } };
   assert.equal(body.error?.message, "Parse error");
+  const nullBody = await mcpRequest(port, "dsp_admin_nodevbox", "null");
+  assert.equal(nullBody.status, 400);
   const health = await fetch(`http://127.0.0.1:${port}/health`);
   assert.equal(health.status, 200);
 });

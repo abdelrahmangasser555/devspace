@@ -216,19 +216,10 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.17.4
         version: 1.32.3(zod@4.6.7)
-      pg:
-        specifier: ^8.16.3
-        version: 8.23.1
     devDependencies:
-      '@devspace/db':
-        specifier: workspace:*
-        version: link:../../packages/db
       '@types/node':
         specifier: ^22.15.30
         version: 22.20.8
-      '@types/pg':
-        specifier: ^8.15.4
-        version: 8.23.1
       tsx:
         specifier: ^4.20.3
         version: 4.23.16
@@ -241,16 +232,10 @@ importers:
       '@devspace/mcp-kit':
         specifier: workspace:*
         version: link:../../packages/mcp-kit
-      pg:
-        specifier: ^8.16.3
-        version: 8.23.1
     devDependencies:
       '@types/node':
         specifier: ^22.15.30
         version: 22.20.8
-      '@types/pg':
-        specifier: ^8.15.4
-        version: 8.23.1
       tsx:
         specifier: ^4.20.3
         version: 4.23.16

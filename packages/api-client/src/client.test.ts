@@ -48,6 +48,7 @@ test("listServers calls the servers admin route", async () => {
   const client = createApiClient(transport);
   await client.listServers("roushdy");
   assert.equal(calls[0]?.path, "/v1/admin/servers?regionId=roushdy");
+});
 
 test("connections methods call the area routes", async () => {
   const calls: Array<{ path: string; init?: RequestInit }> = [];

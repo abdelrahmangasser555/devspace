@@ -27,14 +27,41 @@ function readBearer(header: string | undefined): string | null {
   return token || null;
 }
 
+class ApiUnavailableError extends Error {}
+
+/** Returns the identity, null when the token is rejected, and throws when the API cannot answer. */
 async function verifyToken(options: CloudOptions, token: string): Promise<{ userId: string } | null> {
-  const response = await fetch(`${apiBase(options)}/internal/harness/token`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${token}` },
-  });
-  if (!response.ok) return null;
-  const body = (await response.json()) as { userId?: string };
-  return body.userId ? { userId: body.userId } : null;
+  let response: Response;
+  try {
+    response = await fetch(`${apiBase(options)}/internal/harness/token`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    throw new ApiUnavailableError("The DevSpace API is unreachable.");
+  }
+  if (response.status === 401 || response.status === 403) return null;
+  if (!response.ok) throw new ApiUnavailableError(`The DevSpace API answered ${response.status}.`);
+  try {
+    const body = (await response.json()) as { userId?: string } | null;
+    return body && typeof body === "object" && body.userId ? { userId: body.userId } : null;
+  } catch {
+    throw new ApiUnavailableError("The DevSpace API returned an invalid response.");
+  }
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
+  if (res.headersSent) {
+    res.end();
+    return;
+  }
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(JSON.stringify(body));
 }
 
 function registerCloudTools(server: McpServer, pool: DbPool, userId: string) {
@@ -96,7 +123,20 @@ function registerCloudTools(server: McpServer, pool: DbPool, userId: string) {
 export function createCloudServer(options: CloudOptions = {}): { server: http.Server; pool: DbPool; ownsPool: boolean } {
   const ownsPool = !options.pool;
   const pool = options.pool ?? createPool(process.env.DATABASE_URL);
-  const server = http.createServer(async (req, res) => {
+  const server = http.createServer((req, res) => {
+    handleCloudRequest(options, pool, req, res).catch(() => {
+      sendJson(res, 503, { error: "The cloud app could not complete this request." });
+    });
+  });
+  return { server, pool, ownsPool };
+}
+
+async function handleCloudRequest(
+  options: CloudOptions,
+  pool: DbPool,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+): Promise<void> {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     if (url.pathname === "/health") {
       res.writeHead(200, { "content-type": "application/json" });
@@ -113,7 +153,13 @@ export function createCloudServer(options: CloudOptions = {}): { server: http.Se
       res.end(JSON.stringify({ error: "A valid DevSpace token is required." }));
       return;
     }
-    const identity = await verifyToken(options, token);
+    let identity: { userId: string } | null;
+    try {
+      identity = await verifyToken(options, token);
+    } catch {
+      sendJson(res, 503, { error: "The DevSpace API is unavailable. Try again later." });
+      return;
+    }
     if (!identity) {
       res.writeHead(401, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: "This DevSpace token is invalid or revoked." }));
@@ -123,7 +169,17 @@ export function createCloudServer(options: CloudOptions = {}): { server: http.Se
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
     const raw = Buffer.concat(chunks).toString("utf8");
-    const parsed = raw ? JSON.parse(raw) : undefined;
+    let parsed: unknown;
+    try {
+      parsed = raw.trim() ? JSON.parse(raw) : undefined;
+    } catch {
+      sendJson(res, 400, { jsonrpc: "2.0", error: { code: -32700, message: "Parse error" }, id: null });
+      return;
+    }
+    if (parsed !== undefined && !isPlainObject(parsed)) {
+      sendJson(res, 400, { jsonrpc: "2.0", error: { code: -32600, message: "Invalid Request" }, id: null });
+      return;
+    }
 
     const mcp = new McpServer({ name: "devspace-cloud", version: "0.1.0" });
     registerCloudTools(mcp, pool, identity.userId);
@@ -134,8 +190,6 @@ export function createCloudServer(options: CloudOptions = {}): { server: http.Se
     });
     await mcp.connect(transport);
     await transport.handleRequest(req, res, parsed);
-  });
-  return { server, pool, ownsPool };
 }
 
 export async function buildCloud(options: CloudOptions = {}) {

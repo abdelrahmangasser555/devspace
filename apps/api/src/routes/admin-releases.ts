@@ -58,8 +58,8 @@ export function registerAdminReleaseRoutes({ app, pool, auth }: AppContext) {
     const { appId } = request.params as { appId: string };
     if (!isAppId(appId)) return reply.code(404).send({ error: "App not found." });
     const body = (request.body ?? {}) as { version?: string; notes?: string; channel?: string };
-    const version = body.version?.trim() ?? "";
-    const notes = body.notes?.trim() ?? "";
+    const version = typeof body.version === "string" ? body.version.trim() : "";
+    const notes = typeof body.notes === "string" ? body.notes.trim() : "";
     const channel = body.channel ?? "stable";
     if (!/^\d+\.\d+\.\d+$/.test(version)) return reply.code(400).send({ error: "version must be dotted numbers." });
     if (!notes) return reply.code(400).send({ error: "notes are required." });

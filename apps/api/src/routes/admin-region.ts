@@ -43,7 +43,7 @@ export function registerAdminRegionRoutes({ app, pool, auth }: AppContext) {
     const existing = await loadAdminUser(pool, id);
     if ((await refuseUnmanagedUser(pool, admin, existing, "devbox.manage", reply)) || !existing) return;
     const body = (request.body ?? {}) as { toRegionId?: string; reason?: string };
-    const toRegionId = body.toRegionId?.trim() ?? "";
+    const toRegionId = typeof body.toRegionId === "string" ? body.toRegionId.trim() : "";
     if (!toRegionId) return reply.code(400).send({ error: "toRegionId is required." });
     if (existing.regionId === toRegionId) {
       return reply.code(409).send({ error: "The user is already assigned to that region." });
@@ -59,7 +59,7 @@ export function registerAdminRegionRoutes({ app, pool, auth }: AppContext) {
       await client.query(
         `INSERT INTO region_migrations (id, user_id, from_region_id, to_region_id, status, reason, actor_user_id)
          VALUES ($1,$2,$3,$4,'completed',$5,$6)`,
-        [migrationId, id, existing.regionId, toRegionId, body.reason?.trim() ?? "", admin.id],
+        [migrationId, id, existing.regionId, toRegionId, typeof body.reason === "string" ? body.reason.trim() : "", admin.id],
       );
       await recordAction(client, {
         actorUserId: admin.id,
@@ -67,7 +67,7 @@ export function registerAdminRegionRoutes({ app, pool, auth }: AppContext) {
         targetUserId: id,
         targetRegionId: toRegionId,
         before: { regionId: existing.regionId },
-        after: { regionId: toRegionId, reason: body.reason?.trim() ?? "" },
+        after: { regionId: toRegionId, reason: typeof body.reason === "string" ? body.reason.trim() : "" },
       });
     });
     const row = await pool.query(`SELECT * FROM region_migrations WHERE id = $1`, [migrationId]);

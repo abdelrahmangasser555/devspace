@@ -4,6 +4,8 @@ DevSpace is a self-hosted devbox. Each user gets a remote box on our Linux PCs. 
 
 Read the nested `AGENTS.md` in the area you are changing. Later dated notes in `docs/architecture.md` override earlier text. Parallel work after this frame is described in `docs/parallel-work.md`.
 
+DevSpace is open source. The license will be decided later by the owner; do not add a license file until then.
+
 ## Keep this guide current
 
 When a change alters architecture, structure, commands, contracts, or conventions, update the affected `AGENTS.md` files and `docs/decisions.md` in the same pull request. Area work after the frame should prefer the area docs listed below, so this map rarely needs an edit.
@@ -15,27 +17,27 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 ## Map
 
 <!-- repo-map -->
-- `apps/api` — sign-in, users, permissions, tokens
+- `apps/api` — sign-in, users, roles, permissions, tokens, admin control, servers, analytics, connections, harness token checks
 - `apps/ai-proxy` — Go AI traffic, limits, usage
 - `apps/admin-desktop` — Tauri 2 admin shell
 - `packages/admin-core` — UI-free admin control logic
 - `crates/admin-core` — UI-free admin control crate for desktop and later mobile
 - `apps/dev-box` — Tauri 2 dev-box shell
 - `crates/dev-box-core` — UI-free dev-box API client, session, tokens, and usage
-- `apps/mcp-gateway` — later tool gateway
-- `apps/cloud` — later cloud app
+- `apps/mcp-gateway` — one MCP address for harnesses, the cloud app, and user connections
+- `apps/cloud` — user files and default cloud MCP tools
 - `packages/contracts` — shared types and platform version
 - `packages/api-client` — typed API client with a pluggable transport
 - `packages/dashboard-core` — UI-free sign-in, permissions, and session state
 - `packages/ui` — shared shell UI
 - `packages/db` — Postgres schema and migrations
-- `packages/mcp-kit` — MCP auth, registry, generated client configs
+- `packages/mcp-kit` — MCP auth through the API, registry, generated client configs, harness HTTP server
 - `harnesses` — registry, template, and harness servers
 - `harnesses/registry.json` — the one place harnesses are registered
 - `harnesses/_template` — generator source
-- `harnesses/test-echo` — working example harness
-- `harnesses/admin-control` — MCP tools for admin control APIs
-- `harnesses/servers-ops` — MCP tools for server health, logs, and analytics
+- `harnesses/test-echo` — working example harness (port 3100)
+- `harnesses/admin-control` — MCP tools for admin control APIs (port 3101)
+- `harnesses/servers-ops` — MCP tools for server health, logs, and analytics (port 3102)
 - `crates/desktop-session` — shared desktop keychain, API address, and API calls
 - `crates/node-agent` — Linux node agent for metrics, heartbeats, and logs
 - `crates/installer` — SSH installer for K3s, Kata, and Longhorn
@@ -50,12 +52,109 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 
 T3 Code and OpenBot stay in their own fork repositories with their own history. This repo documents the contracts, versions, and environment variables. Do not vendor, copy, or fork them here. The forks are public: no secrets or private DevSpace details go into them. In each fork, `main` is an exact mirror of the original project and only fast-forwards to it. DevSpace changes live on `devspace`.
 
+## Current state (2026-12-25)
+
+Everything below is on `main` or in the single combined pull request that lands it on `main`:
+
+| Part | Came from | What it adds |
+|---|---|---|
+| Codebase frame | PR #4 / #9 | Monorepo layout, harness registry, dashboard shells |
+| Identity and permissions | PR #2 | Sign-in, 2FA, roles, region-scoped permissions, tokens |
+| Dev-box desktop | PR #8 | `apps/dev-box` shell and UI-free `crates/dev-box-core` |
+| Admin control | PR #7 | `apps/api/src/routes/admin-*`, `packages/admin-core`, `crates/admin-core`, `harnesses/admin-control` |
+| Servers, node agent, installer, cluster | PR #6 | Servers APIs, analytics, `crates/node-agent`, `crates/installer`, `deploy/cluster`, `harnesses/servers-ops` |
+| Connections, MCP gateway, cloud | PR #5 | `/v1/connections`, `apps/mcp-gateway`, `apps/cloud`, API token checks for harnesses |
+
+Not built yet: the final dashboard UI for the dev-box and admin desktops. Both shells are functional stubs only. See "Dashboard UI rules" below.
+
+`main` is protected: a branch must be up to date with `main` and pass the `lint-types-test` check before it can merge, and force pushes and deletion are blocked.
+
+## Run it locally
+
+Requirements: Node 22, pnpm 10 (`corepack enable`), Go 1.22+, a current stable Rust toolchain with `rustfmt` and `clippy` (Tauri dependencies need rustc 1.92 or newer), and Postgres 16. On Linux the desktop apps also need `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev pkg-config`.
+
+1. Environment:
+
+   ```bash
+   cp .env.example .env
+   # set BETTER_AUTH_SECRET to: openssl rand -base64 32
+   ```
+
+   Local Postgres defaults are in `.env.example` (`postgres://devspace:devspace@127.0.0.1:5432/devspace`). For Neon or another remote Postgres, put the pooled address in `DATABASE_URL` and the direct address in `DATABASE_URL_DIRECT`.
+
+2. Install, migrate, and create the first admin (the first admin becomes the owner):
+
+   ```bash
+   pnpm install
+   pnpm migrate        # applies 001-005, 010-016, 020-024, 030-031
+   pnpm create-admin   # uses ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_NAME from .env
+   ```
+
+3. Start the whole local stack with `pnpm dev`. It writes `.env` if missing, checks local Postgres, migrates, creates the admin, generates MCP configs, and starts:
+
+   | Service | Address | Start alone |
+   |---|---|---|
+   | API | http://127.0.0.1:3001 | `pnpm --filter @devspace/api start` |
+   | AI proxy | http://127.0.0.1:8080 | `cd apps/ai-proxy && go run ./cmd/ai-proxy` |
+   | Mock CLIProxyAPI | http://127.0.0.1:8317 | `pnpm --filter @devspace/mock-cliproxy start` |
+   | MCP gateway | http://127.0.0.1:3200/mcp | `pnpm --filter @devspace/mcp-gateway start` |
+   | Cloud app MCP | http://127.0.0.1:3201/mcp | `pnpm --filter @devspace/cloud start` |
+   | test-echo harness | http://127.0.0.1:3100/mcp | `pnpm --filter @devspace/harness-test-echo start` |
+   | admin-control harness | http://127.0.0.1:3101/mcp | `pnpm --filter @devspace/harness-admin-control start` |
+   | servers-ops harness | http://127.0.0.1:3102/mcp | `pnpm --filter @devspace/harness-servers-ops start` |
+
+   `pnpm dev` also starts every registered harness. Logs go to `tmp/logs/`. `bash scripts/start-harnesses.sh` starts only the harnesses.
+
+4. Desktop apps (need the API running):
+
+   ```bash
+   pnpm admin:dev      # admin desktop, Vite on 1420
+   pnpm dev-box:dev    # dev-box desktop, Vite on 1421
+   ```
+
+   Sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env` (defaults `admin@devspace.local` / `change-me-admin`).
+
+5. Try the MCP side. Create a DevSpace token for a signed-in user with `POST /v1/tokens`, export it as `DEVSPACE_TOKEN`, then:
+
+   ```bash
+   pnpm mcp:config       # writes tmp/mcp-config/{claude-code.json,codex.toml,cursor.json,openbot.json} pointing at the gateway
+   pnpm harness:connect  # connects the way the main agent would
+   curl -s http://127.0.0.1:3200/mcp -H "Authorization: Bearer $DEVSPACE_TOKEN" \
+     -H 'content-type: application/json' \
+     -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+   ```
+
+   Users store MCP connections once with `POST /v1/connections` (session cookie). The gateway then shows them to every client. See `docs/cli-mcp.md`.
+
+6. Check everything the way CI does:
+
+   ```bash
+   pnpm lint
+   pnpm typecheck
+   pnpm test
+   HARNESS_CHECK_SKIP_LIVE=1 pnpm harness:check
+   node scripts/check-deps.mjs
+   ```
+
+   The dev-box live Rust test (`crates/dev-box-core/tests/live.rs`) runs only when something answers on `127.0.0.1:3001`; if an unrelated API is on that port it can fail locally.
+
+### Ports
+
+API 3001, AI proxy 8080, mock CLIProxyAPI 8317, test-echo 3100, admin-control 3101, servers-ops 3102, MCP gateway 3200, cloud 3201, admin desktop Vite 1420, dev-box Vite 1421.
+
+### Secrets and environment
+
+- `CONNECTIONS_ENCRYPTION_KEY` encrypts stored connection secrets. `GATEWAY_INTERNAL_SECRET` lets only the gateway load them. In development they fall back to local defaults; when `NODE_ENV=production` the API and the gateway refuse to start without them.
+- `ALLOW_PRIVATE_MCP_URLS=true` lets connection URLs point at loopback or private addresses. It exists only for local unit tests. Never set it in production.
+- Harnesses need `API_URL` (default `http://127.0.0.1:3001`) and never `DATABASE_URL`.
+
 ## Where new code goes
 
-- HTTP API, sessions, permissions: `apps/api`, in the area route file named by `docs/parallel-work.md`. Devbox-control routes are `apps/api/src/routes/admin-*.ts`. Servers work also uses `src/routes/servers-*.ts` and `src/routes/analytics-*.ts`, registered from `src/routes/servers.ts`.
+- HTTP API, sessions, permissions: `apps/api`, in the area route file named by `docs/parallel-work.md`. Devbox-control routes are `apps/api/src/routes/admin-*.ts`. Servers work also uses `src/routes/servers-*.ts` and `src/routes/analytics-*.ts`, registered from `src/routes/servers.ts`. Connections routes are `src/routes/connections-crud.ts`, `src/routes/connections-internal.ts`, and `src/routes/harness-token.ts`.
 - AI streaming and allowances: `apps/ai-proxy`
 - Admin screens: `apps/admin-desktop`, after the owner approves the design
 - Dev-box screens: `apps/dev-box`, after the owner approves the design
+- MCP aggregation: `apps/mcp-gateway`. User files and cloud tools: `apps/cloud`.
 - Shared types: the area file under `packages/contracts`
 - Dashboard HTTP: the area file under `packages/api-client`
 - Dashboard logic with no UI: `packages/dashboard-core`
@@ -68,13 +167,24 @@ T3 Code and OpenBot stay in their own fork repositories with their own history. 
 - Cluster install logic: `crates/installer`
 - If unsure, add a decision in the area decisions file rather than putting the code in an app that already has another job
 
+## Migrations
+
+| Range | Area | Files now |
+|---|---|---|
+| 001-005 | Base: init, identity, 2FA, usage, rate limits | 001-005 |
+| 010-016 | Admin / devbox control | 010-016 |
+| 020-024 | Servers, node agent, analytics | 020-024 |
+| 030-031 | Connections and cloud files | 030-031 |
+
+Never edit an applied migration. Add a new file in your area's range. See `packages/db/migrations/README.md`.
+
 ## Dependency rules
 
 - Apps never import from each other.
 - Dashboards reach data only through `@devspace/api-client`, except the dev-box shell, which renders `crates/dev-box-core`.
 - Dashboard UI renders state from `@devspace/dashboard-core`. That package has no DOM, React DOM, or Tauri imports. The dev-box shell renders the snapshot from `crates/dev-box-core`.
 - The API client takes a pluggable transport. Desktop apps pass the Tauri transport. A later mobile app can pass its own.
-- Only backend services touch the database. Harnesses check tokens through `apps/api` and do not hold `DATABASE_URL`.
+- Only backend services touch the database: `apps/api`, `apps/cloud`, and `packages/db`. Harnesses check tokens through `apps/api` and do not hold `DATABASE_URL`.
 - Adding or updating a harness must not require changing any app.
 - `pnpm lint` enforces these rules.
 
@@ -86,8 +196,25 @@ T3 Code and OpenBot stay in their own fork repositories with their own history. 
 - Changing the API address clears the stored session, and a cookie is sent only to the address that issued it.
 - The API CORS list does not include the Tauri origin, so the desktop apps must not call the API from the webview.
 - CLIs, the AI proxy, harnesses, the gateway, and the cloud app use a DevSpace bearer token. Only the hash is stored.
-- Harnesses, the gateway, and the cloud app check that token through `POST /internal/harness/token` or the gateway session route on `apps/api`.
-- `pnpm mcp:config` writes Claude Code, Codex, Cursor, and OpenBot configs that point at the MCP gateway. The gateway reads `harnesses/registry.json`.
+- Harnesses, the gateway, and the cloud app check that token through `POST /internal/harness/token` or the gateway session route (`POST /internal/gateway/session`) on `apps/api`.
+- `POST /internal/harness/token` accepts an optional JSON body `{ "requireDevbox": false }`. The default is `true`, so user-facing harnesses require the caller's `devboxEnabled`. `harnesses/admin-control` passes `requireDevbox: false` through `requireDevspaceAuth(req, res, { requireDevbox: false })`, so admins whose own devbox is off can still use it; the API still checks admin permissions on every admin route.
+- `pnpm mcp:config` writes Claude Code, Codex, Cursor, and OpenBot configs that point at the MCP gateway. The gateway reads `harnesses/registry.json`, adds the cloud app, and adds the connections stored for that user. Tool names are prefixed (`harness:<id>:`, `cloud:cloud:`, `conn:<id>:`).
+- Internal harnesses and the cloud app receive the caller's DevSpace token. Third-party MCP servers receive only the credential stored on that connection.
+- Node agents post heartbeats, metrics, and logs to `/v1/nodes/:id/*` with the per-server node token.
+
+## Harness releases
+
+Every harness change is a release. Bump the version in the harness `manifest.json` and `package.json`, add `releases/<version>.md`, and record the version in `harnesses/registry.json`. The previous version stays in git and in `releases/` so the admin rollback screen can restore it. `pnpm harness:check` verifies this. See `.agents/skills/update-harness/SKILL.md`.
+
+## Dashboard UI rules
+
+The owner set these rules for the dev-box dashboard and the admin dashboard:
+
+- Not a sidebar-style dashboard. The app should feel like opening a new operating system.
+- A desktop in the background, gaming-like in style.
+- Everything customizable and configurable.
+- Charts use EvilCharts.
+- Design mockup images must be generated and approved by the owner first, and iterated until approved, before any final dashboard UI is built. Until then keep the current functional shells and stubs.
 
 ## Security
 
@@ -96,6 +223,8 @@ T3 Code and OpenBot stay in their own fork repositories with their own history. 
 - Permissions are checked on the server. Hiding a button is not enough.
 - Never commit secrets or a real database connection string. `.env` stays local.
 - Desktop apps must never talk to Postgres or hold pooled AI credentials.
+- Connection URLs are checked when a connection is created and again before every outbound gateway call to that connection: only `http`/`https`, and the host must resolve only to public addresses (no loopback, RFC1918, link-local or cloud metadata, unique-local, unspecified, or multicast, including IPv4-mapped IPv6). The gateway does not follow redirects for connections, uses a 15 second timeout, and never returns upstream response bodies in errors.
+- MCP endpoints answer malformed JSON with HTTP 400 and JSON-RPC `-32700`, and `null`, array, or primitive bodies with HTTP 400 and `-32600`. The gateway and cloud app answer 503 when the API cannot be reached instead of crashing.
 
 ## Database
 
@@ -112,6 +241,8 @@ Development uses local Postgres or a remote Postgres such as Neon. Production is
 
 <!-- commands -->
 - `pnpm dev` — start the local stack
+- `pnpm migrate` — apply database migrations
+- `pnpm create-admin` — create the first admin (owner)
 - `pnpm lint` — types plus dependency and agent-doc checks
 - `pnpm typecheck` — TypeScript, Go, Rust fmt and clippy
 - `pnpm test` — unit tests for every workspace package and crate. API tests that need Postgres use `apps/api/src/test-harness.ts` so each file gets its own database and a free port.
@@ -139,6 +270,20 @@ Development uses local Postgres or a remote Postgres such as Neon. Production is
 - `update-architecture`
 - `create-skill`
 <!-- /skills -->
+
+## Where to read more
+
+- `docs/architecture.md` — architecture and dated updates
+- `docs/decisions.md` — decisions, including the custom MCP gateway choice
+- `docs/cli-mcp.md` — connecting Claude Code, Codex, Cursor, and OpenBot
+- `docs/cli-connect.md`, `docs/cursor-proxy-test.md` — CLI and proxy checks
+- `docs/api-permissions.md` — API and permission contract
+- `docs/regions-identity.md` — regions and identity
+- `docs/roadmap.md`, `docs/parallel-work.md`
+- `docs/areas/devbox-control`, `docs/areas/servers`, `docs/areas/connections`, `docs/areas/admin-desktop`, `docs/areas/dev-box`, `docs/areas/installer`, `docs/areas/cluster` — area notes and decisions
+- `apps/mcp-gateway/README.md`, `apps/cloud/README.md`, `deploy/README.md`, `deploy/cluster/README.md`, `crates/installer/README.md`
+- Business architecture: https://github.com/abdelrahmangasser555/business/blob/main/devspace/architecture.md
+- Interactive sketchbook: https://evoked-prana-y86f.here.now/
 
 ## Forks
 

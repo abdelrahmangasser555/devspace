@@ -72,3 +72,33 @@ test("API validates harness tokens without giving harnesses a database", async (
   const disabled = await postToken(minted2.token);
   assert.equal(disabled.status, 401);
 });
+
+test("requireDevbox false lets admins without a personal devbox check their token", async () => {
+  const userId = newId("usr");
+  await pool.query(
+    `INSERT INTO "user" (id, name, email, "emailVerified", role, "devboxEnabled")
+     VALUES ($1,'Admin No Devbox','admin-nodevbox-token@devspace.test',TRUE,'admin',FALSE)`,
+    [userId],
+  );
+  const minted = mintDevspaceToken();
+  await pool.query(
+    `INSERT INTO devspace_tokens (id, user_id, name, token_prefix, token_hash) VALUES ($1,$2,'h',$3,$4)`,
+    [newId("tok"), userId, minted.prefix, minted.hash],
+  );
+  const post = async (body?: unknown) => {
+    const response = await fetch(`${base}/internal/harness/token`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${minted.token}`,
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return response.status;
+  };
+  assert.equal(await post(), 401);
+  assert.equal(await post({}), 401);
+  assert.equal(await post({ requireDevbox: true }), 401);
+  assert.equal(await post({ requireDevbox: false }), 200);
+  assert.equal(await post({ requireDevbox: "no" }), 400);
+});

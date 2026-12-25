@@ -27,15 +27,36 @@ function apiBase(): string {
   return (process.env.API_URL ?? process.env.BETTER_AUTH_URL ?? "http://127.0.0.1:3001").replace(/\/$/, "");
 }
 
-export async function verifyDevspaceToken(token: string): Promise<TokenIdentity | null> {
-  const response = await fetch(`${apiBase()}/internal/harness/token`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${token}` },
-  });
+/**
+ * Checks a DevSpace token through `POST /internal/harness/token` on apps/api.
+ * User-facing harnesses require the caller's devbox (`requireDevbox` defaults to true).
+ * The admin-control harness passes `{ requireDevbox: false }`.
+ * Returns null when the token is rejected or the API cannot be reached.
+ */
+export async function verifyDevspaceToken(
+  token: string,
+  options: DevspaceAuthOptions = {},
+): Promise<TokenIdentity | null> {
+  const requireDevbox = options.requireDevbox !== false;
+  let response: Response;
+  try {
+    response = await fetch(`${apiBase()}/internal/harness/token`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ requireDevbox }),
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    return null;
+  }
   if (!response.ok) return null;
-  const body = (await response.json()) as { userId?: string; tokenId?: string };
-  if (!body.userId || !body.tokenId) return null;
-  return { userId: body.userId, tokenId: body.tokenId };
+  try {
+    const body = (await response.json()) as { userId?: string; tokenId?: string } | null;
+    if (!body || typeof body !== "object" || !body.userId || !body.tokenId) return null;
+    return { userId: body.userId, tokenId: body.tokenId };
+  } catch {
+    return null;
+  }
 }
 
 export async function requireDevspaceAuth(

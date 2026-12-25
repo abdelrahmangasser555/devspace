@@ -83,7 +83,8 @@ export function registerAdminFeatureRoutes({ app, pool, auth }: AppContext) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const body = (request.body ?? {}) as { userId?: string; resourceKind?: string };
-    if (!body.resourceKind?.trim()) return reply.code(400).send({ error: "resourceKind is required." });
+    if (typeof body.resourceKind !== "string" || !body.resourceKind.trim()) return reply.code(400).send({ error: "resourceKind is required." });
+    const resourceKind = body.resourceKind.trim();
     const reservationId = newReservationId();
     const outcome = await withTransaction(pool, async (client) => {
       const feature = await client.query(`SELECT id, enabled FROM feature_switches WHERE id = $1 FOR UPDATE`, [id]);
@@ -100,14 +101,14 @@ export function registerAdminFeatureRoutes({ app, pool, auth }: AppContext) {
       await client.query(
         `INSERT INTO feature_reservations (id, feature_id, user_id, region_id, resource_kind, status)
          VALUES ($1,$2,$3,$4,$5,'reserved')`,
-        [reservationId, id, body.userId ?? null, regionId, body.resourceKind!.trim()],
+        [reservationId, id, body.userId ?? null, regionId, resourceKind],
       );
       await recordAction(client, {
         actorUserId: admin.id,
         action: "features.reserve",
         targetUserId: body.userId ?? null,
         targetRegionId: regionId,
-        after: { featureId: id, resourceKind: body.resourceKind!.trim() },
+        after: { featureId: id, resourceKind: resourceKind },
       });
       const row = await client.query(`SELECT * FROM feature_reservations WHERE id = $1`, [reservationId]);
       return { status: 200 as const, reservation: mapReservation(row.rows[0]) };

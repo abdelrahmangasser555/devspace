@@ -5,6 +5,8 @@ import { hashToken, mintDevspaceToken, newId } from "@devspace/db";
 import { localBaseUrl, reserveLocalPort, resetTestDatabase } from "./test-harness.js";
 
 process.env.BETTER_AUTH_SECRET ??= "test-secret-test-secret-test-secret-test";
+// Existing fixtures use local or .example MCP URLs; SSRF rejection is tested separately with this unset.
+process.env.ALLOW_PRIVATE_MCP_URLS = "true";
 process.env.CONNECTIONS_ENCRYPTION_KEY ??= "11".repeat(32);
 process.env.GATEWAY_INTERNAL_SECRET ??= "test-gateway-secret";
 
@@ -164,4 +166,46 @@ test("token hashes stay hashed when a connection is stored", async () => {
     hashToken(user.token),
   ]);
   assert.equal(hashed.rows[0].n, 1);
+});
+
+test("connection URLs to loopback, private, and metadata addresses are rejected", async () => {
+  const user = await createDevboxUser("ssrf@devspace.test", "ssrf-pass-123");
+  const previous = process.env.ALLOW_PRIVATE_MCP_URLS;
+  delete process.env.ALLOW_PRIVATE_MCP_URLS;
+  try {
+    for (const url of [
+      "http://127.0.0.1:3100/mcp",
+      "http://localhost:3201/mcp",
+      "http://[::1]/mcp",
+      "http://[::ffff:127.0.0.1]/mcp",
+      "http://10.1.2.3/mcp",
+      "http://172.16.5.5/mcp",
+      "http://192.168.1.1/mcp",
+      "http://169.254.169.254/latest/meta-data",
+      "http://0.0.0.0/mcp",
+      "ftp://example.com/mcp",
+    ]) {
+      const created = await api("/v1/connections", {
+        method: "POST",
+        cookie: user.cookie,
+        body: { name: `bad-${url}`, kind: "http-mcp", url },
+      });
+      assert.equal(created.status, 400, `${url} -> ${JSON.stringify(created.json)}`);
+    }
+    const ok = await api("/v1/connections", {
+      method: "POST",
+      cookie: user.cookie,
+      body: { name: "public", kind: "http-mcp", url: "https://8.8.8.8/mcp" },
+    });
+    assert.equal(ok.status, 200, JSON.stringify(ok.json));
+    const badName = await api("/v1/connections", {
+      method: "POST",
+      cookie: user.cookie,
+      body: { name: 5, kind: "http-mcp", url: "https://8.8.8.8/mcp" },
+    });
+    assert.equal(badName.status, 400);
+  } finally {
+    if (previous === undefined) delete process.env.ALLOW_PRIVATE_MCP_URLS;
+    else process.env.ALLOW_PRIVATE_MCP_URLS = previous;
+  }
 });

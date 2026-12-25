@@ -15,7 +15,11 @@ export function readBearerToken(header: string | undefined): string | null {
   return null;
 }
 
-export async function verifyDevspaceToken(pool: Pool, token: string): Promise<TokenIdentity | null> {
+export async function verifyDevspaceToken(
+  pool: Pool,
+  token: string,
+  options: { requireDevbox?: boolean } = {},
+): Promise<TokenIdentity | null> {
   const result = await pool.query(
     `SELECT t.id, t.user_id, t.revoked_at, u.disabled, u."devboxEnabled",
             u."twoFactorEnforced", u."twoFactorEnabled"
@@ -25,7 +29,8 @@ export async function verifyDevspaceToken(pool: Pool, token: string): Promise<To
     [hashToken(token)],
   );
   const row = result.rows[0];
-  if (!row || row.revoked_at || row.disabled || !row.devboxEnabled) return null;
+  const requireDevbox = options.requireDevbox !== false;
+  if (!row || row.revoked_at || row.disabled || (requireDevbox && !row.devboxEnabled)) return null;
   if (row.twoFactorEnforced && !row.twoFactorEnabled) return null;
   await pool.query(`UPDATE devspace_tokens SET last_used_at = now() WHERE id = $1`, [row.id]);
   return { userId: row.user_id, tokenId: row.id };

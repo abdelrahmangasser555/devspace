@@ -154,16 +154,17 @@ export function registerAdminAccessRoutes({ app, pool, auth }: AppContext) {
     const existing = await loadAdminUser(pool, id);
     if ((await refuseUnmanagedUser(pool, admin, existing, "quotas.manage", reply)) || !existing) return;
     const body = (request.body ?? {}) as { provider?: string; period?: string; limitUnits?: number };
-    if (!body.provider?.trim() || !body.period || body.limitUnits === undefined) {
+    if (typeof body.provider !== "string" || !body.provider.trim() || !body.period || body.limitUnits === undefined) {
       return reply.code(400).send({ error: "provider, period and limitUnits are required." });
     }
+    const provider = body.provider.trim();
     if (!QUOTA_PERIODS.has(body.period) || !isQuotaLimit(body.limitUnits)) {
       return reply.code(400).send({ error: "Unknown period or invalid limitUnits." });
     }
     const before = await pool.query(
       `SELECT provider, period, limit_units FROM provider_quotas
        WHERE user_id = $1 AND provider = $2 AND period = $3`,
-      [id, body.provider.trim(), body.period],
+      [id, provider, body.period],
     );
     await withTransaction(pool, async (client) => {
       await client.query(
@@ -172,7 +173,7 @@ export function registerAdminAccessRoutes({ app, pool, auth }: AppContext) {
          ON CONFLICT (user_id, provider, period) DO UPDATE SET
            limit_units = EXCLUDED.limit_units,
            updated_at = now()`,
-        [newId("pqa"), id, body.provider!.trim(), body.period, body.limitUnits],
+        [newId("pqa"), id, provider, body.period, body.limitUnits],
       );
       await recordAction(client, {
         actorUserId: admin.id,

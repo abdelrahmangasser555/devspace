@@ -1,20 +1,11 @@
 import { newId } from "@devspace/db";
 import type { ConnectionAuthKind, ConnectionKind, McpConnection } from "@devspace/contracts";
 import { encryptSecret } from "../connections-crypto.js";
+import { checkConnectionUrl } from "../connection-url.js";
 import { requireUser } from "../session.js";
 import type { AppContext } from "../context.js";
 
 const KINDS = new Set<ConnectionKind>(["http-mcp", "google-drive"]);
-
-function parseHttpUrl(value: string): string | null {
-  try {
-    const url = new URL(value);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    return url.toString();
-  } catch {
-    return null;
-  }
-}
 
 function publicConnection(row: {
   id: string;
@@ -57,13 +48,17 @@ export function registerConnectionsCrudRoutes({ app, pool, auth }: AppContext) {
       url?: string;
       secret?: string;
     };
-    const name = (body.name ?? "").trim();
+    const name = typeof body.name === "string" ? body.name.trim() : "";
     const kind = body.kind as ConnectionKind;
-    const url = parseHttpUrl((body.url ?? "").trim());
+    const rawUrl = typeof body.url === "string" ? body.url.trim() : "";
+    const checked = rawUrl ? await checkConnectionUrl(rawUrl) : null;
+    const url = checked?.ok ? checked.url : null;
     const secret = typeof body.secret === "string" ? body.secret.trim() : "";
     if (!name) return reply.code(400).send({ error: "A connection name is required." });
     if (!KINDS.has(kind)) return reply.code(400).send({ error: "Connection kind must be http-mcp or google-drive." });
-    if (!url) return reply.code(400).send({ error: "A valid http or https MCP URL is required." });
+    if (!url) {
+      return reply.code(400).send({ error: checked && !checked.ok ? checked.reason : "A valid http or https MCP URL is required." });
+    }
 
     const authKind: ConnectionAuthKind = secret ? "bearer" : "none";
     const id = newId("mcp");

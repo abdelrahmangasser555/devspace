@@ -398,3 +398,38 @@ test("a DevSpace token with admin access can call control routes", async () => {
   const access = await api(`/v1/admin/users/${created.user.id}/devbox-access`, { token: minted.token });
   assert.equal(access.status, 200, JSON.stringify(access.json));
 });
+
+test("non-string admin inputs return 400 instead of 500", async () => {
+  const cookie = await ownerCookie();
+  const created = await createUser(cookie, {
+    name: "Validation User",
+    emails: ["validation-user@devspace.test"],
+    regionId: "roushdy",
+    devboxEnabled: true,
+  });
+  const id = created.user.id;
+  const quota = await api(`/v1/admin/users/${id}/quotas`, {
+    method: "PUT",
+    cookie,
+    body: { provider: 42, period: "monthly", limitUnits: 10 },
+  });
+  assert.equal(quota.status, 400, JSON.stringify(quota.json));
+  const reservation = await api("/v1/admin/features/build-service/reservations", {
+    method: "POST",
+    cookie,
+    body: { resourceKind: { bad: true } },
+  });
+  assert.equal(reservation.status, 400, JSON.stringify(reservation.json));
+  const release = await api("/v1/admin/apps/t3code/releases", {
+    method: "POST",
+    cookie,
+    body: { version: 100, notes: ["x"] },
+  });
+  assert.equal(release.status, 400, JSON.stringify(release.json));
+  const migration = await api(`/v1/admin/users/${id}/region-migrations`, {
+    method: "POST",
+    cookie,
+    body: { toRegionId: 7 },
+  });
+  assert.equal(migration.status, 400, JSON.stringify(migration.json));
+});

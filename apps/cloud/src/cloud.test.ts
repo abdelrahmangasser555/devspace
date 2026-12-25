@@ -146,3 +146,45 @@ test("cloud MCP tools stay scoped to the token user", async () => {
   await cleanup.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
   await cleanup.end();
 });
+
+async function rawPost(url: string, token: string, body: string) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` },
+    body,
+  });
+  const text = await response.text();
+  return { status: response.status, json: text ? JSON.parse(text) : null };
+}
+
+test("cloud rejects malformed, null, array, and primitive JSON bodies with 400", async () => {
+  const pool = new pg.Pool({ connectionString: configuredDatabaseUrl() });
+  const api = await startStubApi({ dsp_cloud_a: "usr_a" });
+  const cloud = await buildCloud({ apiUrl: api.url, pool });
+  const base = await cloud.listen(0);
+  const bad = await rawPost(`${base}/mcp`, "dsp_cloud_a", "{not-json");
+  assert.equal(bad.status, 400);
+  assert.equal(bad.json.error.code, -32700);
+  for (const body of ["null", "[]", "7", "\"x\""]) {
+    const result = await rawPost(`${base}/mcp`, "dsp_cloud_a", body);
+    assert.equal(result.status, 400, body);
+    assert.equal(result.json.error.code, -32600, body);
+  }
+  const health = await fetch(`${base}/health`);
+  assert.equal(health.status, 200);
+  await cloud.close();
+  await api.close();
+  await pool.end();
+});
+
+test("cloud returns 503 instead of crashing when the API is unreachable", async () => {
+  const pool = new pg.Pool({ connectionString: configuredDatabaseUrl() });
+  const cloud = await buildCloud({ apiUrl: "http://127.0.0.1:9", pool });
+  const base = await cloud.listen(0);
+  const result = await rawPost(`${base}/mcp`, "dsp_cloud_a", JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }));
+  assert.equal(result.status, 503);
+  const health = await fetch(`${base}/health`);
+  assert.equal(health.status, 200);
+  await cloud.close();
+  await pool.end();
+});
