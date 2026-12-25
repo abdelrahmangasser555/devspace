@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "cursor/**"]
+  pull_request:
+
+jobs:
+  lint-types-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: devspace
+          POSTGRES_PASSWORD: devspace
+          POSTGRES_DB: devspace
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U devspace -d devspace"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://devspace:devspace@127.0.0.1:5432/devspace
+      TEST_DATABASE_URL: postgres://devspace:devspace@127.0.0.1:5432/devspace
+      BETTER_AUTH_SECRET: ci-secret-ci-secret-ci-secret-ci-secret
+      BETTER_AUTH_URL: http://127.0.0.1:3001
+      CLIPROXY_URL: http://127.0.0.1:8317
+      CLIPROXY_API_KEY: local-cliproxy-dev-key
+      MOCK_CLIPROXY_PORT: 8317
+      API_PORT: 3001
+      AI_PROXY_PORT: 8080
+      MCP_HARNESS_PORT: 3100
+      ADMIN_EMAIL: admin@devspace.local
+      ADMIN_PASSWORD: change-me-admin
+      ADMIN_NAME: DevSpace Admin
+      MOCK_UPSTREAM_SECRET: mock-pooled-oauth-token-do-not-leak
+      MOCK_UPSTREAM_EMAIL: pooled-account@example.invalid
+    steps:
+      - uses: actions/checkout@v4
+      - name: jq
+        run: sudo apt-get update && sudo apt-get install -y jq
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+      - name: Install
+        run: pnpm install
+      - name: Lint and typecheck
+        run: pnpm lint && pnpm typecheck
+      - name: Unit tests
+        run: pnpm test
+      - name: Migrate and create admin
+        run: |
+          pnpm --filter @devspace/db migrate
+          pnpm --filter @devspace/api create-admin
+      - name: End-to-end slice
+        run: |
+          pnpm --filter @devspace/mock-cliproxy start >/tmp/mock.log 2>&1 &
+          pnpm --filter @devspace/api start >/tmp/api.log 2>&1 &
+          (cd apps/ai-proxy && go run ./cmd/ai-proxy) >/tmp/proxy.log 2>&1 &
+          pnpm --filter @devspace/harness-test-echo start >/tmp/mcp.log 2>&1 &
+          for i in $(seq 1 40); do
+            curl -fsS http://127.0.0.1:3001/health && curl -fsS http://127.0.0.1:8080/health && curl -fsS http://127.0.0.1:3100/health && break
+            sleep 1
+          done
+          bash scripts/e2e.sh
