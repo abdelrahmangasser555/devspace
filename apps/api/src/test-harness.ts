@@ -41,7 +41,7 @@ export async function resetTestDatabase(fileUrl: string): Promise<string> {
       [dbName],
     );
     await admin.query(`DROP DATABASE IF EXISTS ${dbName}`);
-    await admin.query(`CREATE DATABASE ${dbName} OWNER devspace`);
+    await admin.query(`CREATE DATABASE ${dbName}`);
   } finally {
     await admin.end();
   }
