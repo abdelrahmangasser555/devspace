@@ -18,6 +18,14 @@ export const PERMISSIONS = [
   "servers.add",
   "servers.remove",
   "servers.health",
+  "features.view",
+  "features.manage",
+  "releases.view",
+  "releases.manage",
+  "defaults.view",
+  "defaults.manage",
+  "quotas.view",
+  "quotas.manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

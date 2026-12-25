@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Dev-box shell: window chrome and the three session commands.",
+  "description": "Dev-box shell: window chrome and UI-free core commands.",
   "windows": ["main"],
   "permissions": [
     "core:window:allow-close",
@@ -13,6 +13,19 @@
     "core:window:allow-set-title",
     "allow-get-api-base",
     "allow-set-api-base",
-    "allow-api-request"
+    "allow-get-proxy-base",
+    "allow-set-proxy-base",
+    "allow-api-request",
+    "allow-core-snapshot",
+    "allow-core-load",
+    "allow-core-sign-in",
+    "allow-core-verify-two-factor",
+    "allow-core-start-two-factor-setup",
+    "allow-core-confirm-two-factor-setup",
+    "allow-core-sign-out",
+    "allow-core-refresh-dashboard",
+    "allow-core-create-token",
+    "allow-core-revoke-token",
+    "allow-core-load-proxy-usage"
   ]
 }
