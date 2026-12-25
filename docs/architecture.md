@@ -36,6 +36,10 @@ The layout in the root `AGENTS.md` is the working structure. Harness versions ar
 
 This replaces any earlier note that DevSpace changes live on a fork's `main`. To update a fork: fast-forward `main` to upstream, merge `main` into a new branch taken from `devspace`, fix conflicts there, run the fork's tests, and open a pull request into `devspace`. Never rebase or force-push `devspace`. A token without GitHub's workflow permission cannot push upstream changes to workflow files; in that case the owner presses Sync fork on GitHub.
 
+## Update 2026-12-25 — servers, installer, and cluster
+
+Each region is a group of Linux PCs. An admin registers a PC in a region; the node agent on that PC reports CPU, RAM, disk, GPU, network, heartbeats, and logs. The API stores those reports and serves live health, historical logs, and usage analytics, scoped by region. The SSH installer installs K3s, Kata Containers, and Longhorn V1. User work is two on-demand pods, OpenBot and T3 Code, pinned together on one PC. Image builds and separate user-container pods stay deferred.
+
 ## Update 2026-12-25 — development database
 
 Development can use local Postgres or a remote Postgres such as Neon. Production is not chosen yet, so the code stays standard Postgres. Apps keep `DATABASE_URL`, which is the pooled address on a remote host that offers a pooler. Migrations and create-admin use `DATABASE_URL_DIRECT` when it is set. The pooled address is PgBouncer in transaction mode, so session advisory locks, session `SET`, temp tables, and `LISTEN`/`NOTIFY` are not used there. Unit tests in CI stay on local Postgres.

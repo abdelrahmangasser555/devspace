@@ -1,6 +1,6 @@
 # API and permissions reference
 
-This is the contract for the dashboards. Every admin route checks the signed-in session and the caller's effective permissions on the server. A missing session is `401`. A signed-in user without the needed permission is `403`. A region-scoped admin who asks for a user outside their regions gets `404`, so they cannot tell whether that user exists.
+This is the contract for the dashboards. Every admin route checks the signed-in session and the caller's effective permissions on the server. A missing session is `401`. A signed-in user without the needed permission is `403`. A region-scoped admin who asks for a user or a PC outside their regions gets `404`, so they cannot tell whether that record exists.
 
 Dashboards should call `GET /v1/me/permissions` after sign-in and hide actions the user does not hold. Hiding a button is not enough; the API still enforces the same rules.
 
@@ -25,10 +25,10 @@ Each permission is granted for one region or for every region (`regionId: null`)
 | `allowances.manage` | Set allowance meters |
 | `usage.view` | See usage records |
 | `history.view` | Read the admin action history |
-| `servers.view` | Reserved for listing servers. No server API exists yet. |
-| `servers.add` | Reserved for adding servers. No server API exists yet. |
-| `servers.remove` | Reserved for removing servers. No server API exists yet. |
-| `servers.health` | Reserved for server health. No server API exists yet. |
+| `servers.view` | List PCs in the granted regions |
+| `servers.add` | Register a PC in a granted region and pin a user to a PC |
+| `servers.remove` | Remove a PC in a granted region |
+| `servers.health` | Read live health, device metrics, and logs |
 
 The owner holds every permission in every region. Nobody except the owner can change the owner. A caller cannot put a permission or region on a role, or assign a role, unless they already hold that same grant.
 
@@ -93,6 +93,18 @@ Assigning or removing a role writes the membership change and the history row in
 | PUT | `/v1/admin/roles/:id/permissions` | `roles.manage` |
 | DELETE | `/v1/admin/roles/:id` | `roles.manage` |
 | GET | `/v1/admin/usage` | `usage.view` |
+| GET | `/v1/admin/analytics/usage` | `usage.view` |
+| GET | `/v1/admin/analytics/users/:id` | `usage.view` |
+| GET | `/v1/admin/servers` | `servers.view` |
+| POST | `/v1/admin/servers` | `servers.add` |
+| DELETE | `/v1/admin/servers/:id` | `servers.remove` |
+| PUT | `/v1/admin/servers/pins` | `servers.add` |
+| GET | `/v1/admin/servers/pins/:userId` | `servers.view` |
+| GET | `/v1/admin/servers/health` | `servers.health` |
+| GET | `/v1/admin/servers/:id/health` | `servers.health` |
+| GET | `/v1/admin/servers/:id/metrics` | `servers.health` |
+| GET | `/v1/admin/servers/:id/logs` | `servers.health` |
+| GET | `/v1/admin/servers/:id/logs/live` | `servers.health` |
 | GET | `/v1/admin/history` | `history.view` |
 | GET | `/v1/admin/permissions` | any admin access |
 | GET | `/v1/admin/regions` | any admin access, filtered to regions the caller can act in |

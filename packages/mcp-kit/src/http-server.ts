@@ -4,8 +4,9 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import pg from "pg";
 import { requireDevspaceAuth } from "./index.js";
 
+export { McpServer, StreamableHTTPServerTransport };
+
 export type HarnessToolRegistrar = (server: McpServer, userId: string) => void;
-export type { McpServer };
 
 export function createHarnessMcpServer(name: string, version: string): McpServer {
   return new McpServer({ name, version });
