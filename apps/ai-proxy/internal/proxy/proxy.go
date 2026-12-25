@@ -22,7 +22,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const reservationTTL = 10 * time.Minute
+const (
+	reservationTTL     = 10 * time.Minute
+	defaultMaxOutput   = 8192
+	maxOutputCap       = 128000
+	bytesPerInputToken = 3
+)
 
 var hopHeaders = []string{
 	"Connection", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization",
@@ -123,7 +128,7 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 			writeAuthError(w, err)
 			return
 		}
-		reservationIDs, err := s.reserve(r.Context(), id, provider)
+		reservationIDs, err := s.reserve(r.Context(), id, provider, reservationEstimate(body))
 		if err != nil {
 			if errors.Is(err, errAllowanceExhausted) {
 				writeJSON(w, http.StatusTooManyRequests, map[string]any{
@@ -349,7 +354,39 @@ func (s *Server) tokenStillAllowed(ctx context.Context, tokenID string) bool {
 	return revoked == nil && !disabled && devboxEnabled && !(twoFactorEnforced && !twoFactorEnabled)
 }
 
-func (s *Server) reserve(ctx context.Context, id *identity, provider string) ([]string, error) {
+func reservationEstimate(body []byte) int64 {
+	input := int64((len(body) + bytesPerInputToken - 1) / bytesPerInputToken)
+	if input < 1 {
+		input = 1
+	}
+	return input + requestedMaxOutput(body)
+}
+
+func requestedMaxOutput(body []byte) int64 {
+	var payload struct {
+		MaxTokens       *int64 `json:"max_tokens"`
+		MaxOutputTokens *int64 `json:"max_output_tokens"`
+	}
+	_ = json.Unmarshal(body, &payload)
+	var n int64
+	switch {
+	case payload.MaxTokens != nil:
+		n = *payload.MaxTokens
+	case payload.MaxOutputTokens != nil:
+		n = *payload.MaxOutputTokens
+	default:
+		n = defaultMaxOutput
+	}
+	if n < 1 {
+		n = 1
+	}
+	if n > maxOutputCap {
+		n = maxOutputCap
+	}
+	return n
+}
+
+func (s *Server) reserve(ctx context.Context, id *identity, provider string, estimate int64) ([]string, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -375,7 +412,6 @@ func (s *Server) reserve(ctx context.Context, id *identity, provider string) ([]
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 
 	type meter struct {
 		id                    string
@@ -385,15 +421,21 @@ func (s *Server) reserve(ctx context.Context, id *identity, provider string) ([]
 	for rows.Next() {
 		var m meter
 		if err := rows.Scan(&m.id, &m.limit, &m.used, &m.reserved); err != nil {
+			rows.Close()
 			return nil, err
 		}
 		meters = append(meters, m)
 	}
 	if err := rows.Err(); err != nil {
+		rows.Close()
 		return nil, err
 	}
+	rows.Close()
 	if len(meters) == 0 {
 		return nil, errNoAllowance
+	}
+	if estimate < 1 {
+		estimate = 1
 	}
 	for _, m := range meters {
 		if m.used+m.reserved >= m.limit {
@@ -408,16 +450,20 @@ func (s *Server) reserve(ctx context.Context, id *identity, provider string) ([]
 		if remain <= 0 {
 			return nil, errAllowanceExhausted
 		}
+		hold := estimate
+		if hold > remain {
+			hold = remain
+		}
 		rid := newID("rsv")
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO allowance_reservations (id, allowance_id, user_id, units, expires_at)
 			VALUES ($1,$2,$3,$4,$5)
-		`, rid, m.id, id.UserID, remain, expires); err != nil {
+		`, rid, m.id, id.UserID, hold, expires); err != nil {
 			return nil, err
 		}
 		if _, err := tx.Exec(ctx, `
 			UPDATE allowances SET reserved_units = reserved_units + $2, updated_at = now() WHERE id = $1
-		`, m.id, remain); err != nil {
+		`, m.id, hold); err != nil {
 			return nil, err
 		}
 		ids = append(ids, rid)

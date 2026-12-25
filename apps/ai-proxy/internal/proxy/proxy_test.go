@@ -70,6 +70,24 @@ func TestModelMustMatchProvider(t *testing.T) {
 	}
 }
 
+func TestReservationEstimateUsesInputAndMaxOutput(t *testing.T) {
+	body := []byte(`{"model":"claude-mock","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`)
+	got := reservationEstimate(body)
+	wantInput := int64((len(body) + bytesPerInputToken - 1) / bytesPerInputToken)
+	if got != wantInput+16 {
+		t.Fatalf("estimate=%d want %d", got, wantInput+16)
+	}
+	if reservationEstimate([]byte(`{"model":"codex-mock","max_output_tokens":32}`)) < 32 {
+		t.Fatal("codex max_output_tokens should be reserved")
+	}
+	if requestedMaxOutput([]byte(`{"model":"claude-mock"}`)) != defaultMaxOutput {
+		t.Fatal("missing max tokens should use the default output cap")
+	}
+	if requestedMaxOutput([]byte(`{"max_tokens":999999}`)) != maxOutputCap {
+		t.Fatal("requested max tokens should be capped")
+	}
+}
+
 func TestStreamingUsageSurvivesLongResponses(t *testing.T) {
 	var scanner usageScanner
 	padding := bytes.Repeat([]byte("event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}}\n\n"), 40000)

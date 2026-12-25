@@ -137,7 +137,7 @@ A session without admin permissions that calls `/v1/admin/*` gets `403`. No sess
 
 One account per provider. Several windows/meters per provider are allowed. Pooled account emails and ids are never included.
 
-When the allowance is used up the proxy returns `429` with `allowance_exhausted`. A revoked token returns `401` with `token_revoked`. Other paths under `/anthropic/` or `/codex/` return `404`. The model must belong to the provider being charged.
+When the allowance is used up the proxy returns `429` with `allowance_exhausted`. Several requests for the same user and provider can run at once; each holds a bounded estimate rather than every remaining unit. A revoked token returns `401` with `token_revoked`. Other paths under `/anthropic/` or `/codex/` return `404`. The model must belong to the provider being charged.
 
 ## Connect a CLI
 
