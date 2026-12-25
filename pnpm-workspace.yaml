@@ -2,4 +2,5 @@ packages:
   - "apps/*"
   - "packages/*"
   - "harnesses/*"
+  - "!harnesses/_template"
   - "deploy/*"

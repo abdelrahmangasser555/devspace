@@ -1,48 +1,34 @@
-# Connect Codex and Claude Code to the test harness
+# Connect Codex, Claude Code, Cursor, and OpenBot
 
-The harness listens at `http://127.0.0.1:3100/mcp` and requires a DevSpace token.
+Harnesses are registered in `harnesses/registry.json`. Generate the client configs with:
 
 ```bash
-export DEVSPACE_TOKEN=dsp_your_token_here
+pnpm mcp:config
 ```
+
+That writes `tmp/mcp-config/claude-code.json`, `codex.toml`, `cursor.json`, and `openbot.json`. Each entry uses a DevSpace token from `DEVSPACE_TOKEN`. Never put a pooled AI credential in those files.
+
+The example harness listens at `http://127.0.0.1:3100/mcp`.
 
 ## Claude Code
 
+Use the generated JSON, or:
+
 ```bash
-claude mcp add --transport http devspace-test http://127.0.0.1:3100/mcp \
+claude mcp add --transport http devspace-test-echo http://127.0.0.1:3100/mcp \
   --header "Authorization: Bearer $DEVSPACE_TOKEN"
-```
-
-Or in Claude Code MCP JSON:
-
-```json
-{
-  "mcpServers": {
-    "devspace-test": {
-      "type": "http",
-      "url": "http://127.0.0.1:3100/mcp",
-      "headers": {
-        "Authorization": "Bearer ${DEVSPACE_TOKEN}"
-      }
-    }
-  }
-}
 ```
 
 ## Codex
 
-Add to `~/.codex/config.toml`:
+Copy the generated TOML into `~/.codex/config.toml`.
 
-```toml
-[mcp_servers.devspace-test]
-url = "http://127.0.0.1:3100/mcp"
-bearer_token_env_var = "DEVSPACE_TOKEN"
-```
+## Cursor
 
-Then:
+Copy the generated JSON into `.cursor/mcp.json`. Cursor interpolates `${env:DEVSPACE_TOKEN}`.
 
-```bash
-codex mcp list
-```
+## OpenBot
 
-If the real CLIs are not installed, `scripts/e2e.sh` talks to the same HTTP MCP endpoint with a DevSpace token.
+OpenBot stores MCP servers in its own database, not in a shared file. The OpenBot fork should load `tmp/mcp-config/openbot.json` (or the later gateway address) and register each Streamable HTTP server with the user's DevSpace token.
+
+If the real CLIs are not installed, `scripts/e2e.sh` talks to the same HTTP MCP endpoints with a DevSpace token.

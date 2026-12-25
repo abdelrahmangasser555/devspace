@@ -40,8 +40,10 @@ jobs:
       MOCK_UPSTREAM_EMAIL: pooled-account@example.invalid
     steps:
       - uses: actions/checkout@v4
-      - name: jq
-        run: sudo apt-get update && sudo apt-get install -y jq
+        with:
+          fetch-depth: 0
+      - name: Linux desktop libraries
+        run: sudo apt-get update && sudo apt-get install -y jq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
       - uses: pnpm/action-setup@v4
         with:
           version: 10.15.0
@@ -52,12 +54,17 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.22"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Lint and typecheck
         run: pnpm lint && pnpm typecheck
       - name: Unit tests
         run: pnpm test
+      - name: Structural harness check
+        run: HARNESS_CHECK_SKIP_LIVE=1 pnpm harness:check
       - name: Migrate and create admin
         run: |
           pnpm --filter @devspace/db migrate
@@ -67,7 +74,8 @@ jobs:
           pnpm --filter @devspace/mock-cliproxy start >/tmp/mock.log 2>&1 &
           pnpm --filter @devspace/api start >/tmp/api.log 2>&1 &
           (cd apps/ai-proxy && go run ./cmd/ai-proxy) >/tmp/proxy.log 2>&1 &
-          pnpm --filter @devspace/harness-test-echo start >/tmp/mcp.log 2>&1 &
+          mkdir -p tmp/logs
+          bash scripts/start-harnesses.sh
           for i in $(seq 1 40); do
             if curl -fsS http://127.0.0.1:8317/health && curl -fsS http://127.0.0.1:3001/health && curl -fsS http://127.0.0.1:8080/health && curl -fsS http://127.0.0.1:3100/health; then
               break
@@ -76,3 +84,5 @@ jobs:
           done
           curl -fsS http://127.0.0.1:3001/health
           bash scripts/e2e.sh
+      - name: Build admin desktop on Linux
+        run: pnpm --filter @devspace/admin-desktop build && cargo build -p devspace-admin

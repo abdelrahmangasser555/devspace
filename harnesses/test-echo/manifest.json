@@ -1,0 +1,19 @@
+{
+  "id": "test-echo",
+  "name": "Test Echo",
+  "version": "0.1.0",
+  "minPlatformVersion": "0.1.0",
+  "requiredPermissions": [],
+  "features": [
+    {
+      "id": "echo",
+      "name": "Echo",
+      "tools": ["echo"]
+    },
+    {
+      "id": "ping",
+      "name": "Ping",
+      "tools": ["ping"]
+    }
+  ]
+}

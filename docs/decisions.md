@@ -62,3 +62,20 @@ See [api-permissions.md](api-permissions.md) for the dashboard contract.
 ## MCP
 
 Harnesses authenticate with the same DevSpace token as the proxy. A user will later store Google Drive or public MCP connections in `mcp_connections` once, for every app.
+
+## Codebase frame (2026-12-25)
+
+The owner asked for this layout. Choices made while building it:
+
+- Admin dashboard is a Tauri 2 desktop app. Rust owns the session. The webview never stores the API cookie.
+- The API CORS list allows the developer origin `http://127.0.0.1:3003` and does not allow the Tauri origin. Changing CORS would be an API edit, which this change does not make. The desktop app therefore calls the API from Rust.
+- Session cookies are `SameSite=Lax` and `HttpOnly`. That is enough for the developer web app on the reserved origin. It is not a safe store for a desktop webview, so Rust keeps the cookie and writes it to the OS keychain when a keychain is available. If the keychain is missing, the process keeps the cookie in memory for that run.
+- A later API change could add a desktop token or allow the Tauri origin. That is not required for the shell.
+- Dashboards use Vite and React, not the unused Next.js placeholders from `cursor/dashboards-hold-4a91`. Those placeholders had no screens.
+- `crates/installer` is a README only, as requested for this frame. Installer code starts in M8.
+- Harness token checks still open Postgres through `packages/mcp-kit`. That keeps the current harness working. It should move behind an API token-check endpoint later, so harnesses do not need `DATABASE_URL`. Until then, only `apps/api`, `packages/db`, `packages/mcp-kit`, and harnesses may touch the database.
+- Harness rollback records every version and its release notes in `harnesses/registry.json`. The previous version stays in git and in `releases/`. The later admin rollback screen reads that history.
+- OpenBot does not read a shared MCP file. The generator still writes `tmp/mcp-config/openbot.json` so the OpenBot fork can load the same registry.
+- Claude Code reads `.claude/skills/`. Each skill there is a symlink to `.agents/skills/`, which stays the only source.
+- `CLAUDE.md` only imports `AGENTS.md`, so Claude Code sessions that prefer `CLAUDE.md` still see the same guide.
+- Company dashboard is later and is not a folder yet.

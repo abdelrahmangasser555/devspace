@@ -1,0 +1,13 @@
+# Harnesses
+
+Each harness is a versioned MCP server. Register it in `harnesses/registry.json`. Do not change any app when adding or updating a harness.
+
+Required files: `manifest.json`, `src/`, `tests/`, and `releases/<version>.md`.
+
+- Create: `pnpm harness:create <id> [name]` and `.agents/skills/create-harness/SKILL.md`
+- Update: treat every change as a release. See `.agents/skills/update-harness/SKILL.md`
+- Check: `pnpm harness:check`
+
+`harnesses/_template` is the generator source, not a running harness.
+
+Harness token checks currently go through `packages/mcp-kit` and Postgres. That is recorded in `docs/decisions.md`.

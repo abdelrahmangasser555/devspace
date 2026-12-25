@@ -9,10 +9,19 @@
     "dev": "bash scripts/dev.sh",
     "migrate": "pnpm --filter @devspace/db migrate",
     "create-admin": "pnpm --filter @devspace/api create-admin",
-    "lint": "pnpm -r --if-present lint",
-    "typecheck": "pnpm -r --if-present typecheck && (cd apps/ai-proxy && go test ./...)",
-    "test": "pnpm -r --if-present test && (cd apps/ai-proxy && go test ./...)",
+    "lint": "pnpm -r --if-present lint && node scripts/check-deps.mjs && node scripts/check-agent-docs.mjs",
+    "typecheck": "pnpm -r --if-present typecheck && (cd apps/ai-proxy && go test ./...) && cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings",
+    "test": "pnpm -r --if-present test && (cd apps/ai-proxy && go test ./...) && cargo test --workspace",
     "e2e": "bash scripts/e2e.sh",
-    "build": "pnpm -r --if-present build && (cd apps/ai-proxy && go build -o bin/ai-proxy ./cmd/ai-proxy)"
+    "build": "pnpm -r --if-present build && (cd apps/ai-proxy && go build -o bin/ai-proxy ./cmd/ai-proxy)",
+    "harness:create": "node scripts/create-harness.mjs",
+    "harness:check": "pnpm exec tsx scripts/check-harnesses.mjs",
+    "mcp:config": "pnpm exec tsx scripts/generate-mcp-config.mjs",
+    "harness:connect": "pnpm exec tsx scripts/harness-connect.mjs",
+    "admin:dev": "pnpm --filter @devspace/admin-desktop tauri:dev",
+    "developer:dev": "pnpm --filter @devspace/developer-web dev"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.3"
   }
 }

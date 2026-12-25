@@ -148,6 +148,7 @@ revoked_code="$(curl -s -o /tmp/revoked.json -w '%{http_code}' -H "Authorization
 grep -q "revoked" /tmp/revoked.json || fail "revoked error was not clear: $(cat /tmp/revoked.json)"
 
 echo "== MCP harness =="
+
 # Issue a fresh token because the previous one was revoked.
 token_json="$(curl -fsS -b "$COOKIE_USER" -H 'content-type: application/json' \
   -d '{"name":"mcp"}' "$API/v1/tokens")"
@@ -162,6 +163,10 @@ mcp_init="$(curl -fsS -H "Authorization: Bearer $MCP_TOKEN" -H 'content-type: ap
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"e2e","version":"0"}}}' \
   "$MCP/mcp")"
 echo "$mcp_init" | grep -q "devspace-test-echo" || fail "MCP initialize failed: $mcp_init"
+
+echo "== generated MCP config lists and calls every registered tool =="
+DEVSPACE_TOKEN="$MCP_TOKEN" pnpm harness:check
+DEVSPACE_TOKEN="$MCP_TOKEN" pnpm harness:connect
 
 echo "== disable locks the user out everywhere =="
 curl -fsS -b "$COOKIE_ADMIN" -H 'content-type: application/json' \
