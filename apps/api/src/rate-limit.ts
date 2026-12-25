@@ -4,6 +4,7 @@ import type { Pool, PoolClient } from "pg";
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_FAILURES = 5;
 const LOCK_MS = 15 * 60 * 1000;
+const PENDING_MS = 2 * 60 * 1000;
 const PER_KEY_RUNNING = 2;
 const GLOBAL_RUNNING = 8;
 const PER_KEY_QUEUED = 24;
@@ -134,67 +135,148 @@ export async function holdRateLimitOrReply(
   }
 }
 
+async function withClient<T>(pool: Pool, fn: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  try {
+    return await fn(client);
+  } finally {
+    client.release();
+  }
+}
+
+async function lockSpecs(client: PoolClient, specs: RateLimitSpec[]): Promise<void> {
+  for (const spec of specs) {
+    const ids = lockIds(spec);
+    await client.query("SELECT pg_advisory_xact_lock($1, $2)", ids);
+  }
+}
+
+async function reserveAttempt(client: PoolClient, spec: RateLimitSpec): Promise<boolean> {
+  const max = spec.max ?? MAX_FAILURES;
+  const now = new Date();
+  await client.query(
+    `INSERT INTO auth_rate_limits (key, kind, failures, pending, window_started_at)
+     VALUES ($1, $2, 0, 0, $3)
+     ON CONFLICT (key, kind) DO NOTHING`,
+    [spec.key, spec.kind, now],
+  );
+  const current = await client.query(
+    `SELECT failures, pending, window_started_at, locked_until, pending_expires_at
+     FROM auth_rate_limits WHERE key = $1 AND kind = $2 FOR UPDATE`,
+    [spec.key, spec.kind],
+  );
+  const row = current.rows[0] as {
+    failures: number;
+    pending: number;
+    window_started_at: Date;
+    locked_until: Date | null;
+    pending_expires_at: Date | null;
+  };
+  let failures = row.failures;
+  let pending = row.pending;
+  if (!row.pending_expires_at || new Date(row.pending_expires_at).getTime() <= now.getTime()) pending = 0;
+  if (row.locked_until && new Date(row.locked_until).getTime() > now.getTime()) {
+    await client.query(`UPDATE auth_rate_limits SET pending = $3 WHERE key = $1 AND kind = $2`, [spec.key, spec.kind, pending]);
+    return false;
+  }
+  if (new Date(row.window_started_at).getTime() <= now.getTime() - WINDOW_MS) failures = 0;
+  if (failures + pending >= max) {
+    await client.query(
+      `UPDATE auth_rate_limits SET failures = $3, pending = $4 WHERE key = $1 AND kind = $2`,
+      [spec.key, spec.kind, failures, pending],
+    );
+    return false;
+  }
+  await client.query(
+    `UPDATE auth_rate_limits
+     SET failures = $3, pending = $4, pending_expires_at = $5,
+         window_started_at = CASE WHEN $6 THEN $7 ELSE window_started_at END
+     WHERE key = $1 AND kind = $2`,
+    [spec.key, spec.kind, failures, pending + 1, new Date(now.getTime() + PENDING_MS), failures === 0, now],
+  );
+  return true;
+}
+
+async function finishAttempt(pool: Pool, specs: RateLimitSpec[], outcome: "fail" | "succeed" | "drop"): Promise<void> {
+  await withClient(pool, async (client) => {
+    await client.query("BEGIN");
+    try {
+      await lockSpecs(client, specs);
+      const now = new Date();
+      for (const spec of specs) {
+        await client.query(
+          `UPDATE auth_rate_limits
+           SET pending = GREATEST(pending - 1, 0)
+           WHERE key = $1 AND kind = $2`,
+          [spec.key, spec.kind],
+        );
+        if (outcome === "fail") {
+          await recordFailure(client, spec.key, spec.kind, spec.max ?? MAX_FAILURES);
+        } else if (outcome === "succeed") {
+          await client.query(
+            `UPDATE auth_rate_limits
+             SET failures = 0, locked_until = NULL, window_started_at = $3
+             WHERE key = $1 AND kind = $2`,
+            [spec.key, spec.kind, now],
+          );
+        }
+      }
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    }
+  });
+}
+
 export async function holdRateLimit(pool: Pool, specs: RateLimitSpec[]): Promise<RateLimitHold> {
   const releaseGate = await acquire(specs);
   const ordered = sortSpecs(specs);
-  let client: PoolClient;
+  let reserved = false;
   try {
-    client = await pool.connect();
-  } catch (error) {
-    releaseGate();
-    throw error;
-  }
-  try {
-    await client.query("BEGIN");
-    for (const spec of ordered) {
-      const ids = lockIds(spec);
-      await client.query("SELECT pg_advisory_xact_lock($1, $2)", ids);
-    }
-    let locked = false;
-    for (const spec of ordered) {
-      if (!(await assertNotLocked(client, spec.key, spec.kind))) {
-        locked = true;
-        break;
-      }
-    }
-    let released = false;
-    const release = async () => {
-      if (released) return;
-      released = true;
+    const locked = await withClient(pool, async (client) => {
+      await client.query("BEGIN");
       try {
-        await client.query("COMMIT");
-      } catch {
-        try {
-          await client.query("ROLLBACK");
-        } catch {
-          // The connection is released below even if rollback fails.
+        await lockSpecs(client, ordered);
+        for (const spec of ordered) {
+          if (!(await reserveAttempt(client, spec))) {
+            await client.query("ROLLBACK");
+            return true;
+          }
         }
-      } finally {
-        client.release();
-        releaseGate();
+        await client.query("COMMIT");
+        return false;
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
       }
-    };
+    });
+    reserved = !locked;
+    let settled = false;
+    let released = false;
     return {
       locked,
       fail: async () => {
-        for (const spec of ordered) {
-          await recordFailure(client, spec.key, spec.kind, spec.max ?? MAX_FAILURES);
-        }
+        if (!reserved || settled) return;
+        settled = true;
+        await finishAttempt(pool, ordered, "fail");
       },
       succeed: async () => {
-        for (const spec of ordered) {
-          await clearFailures(client, spec.key, spec.kind);
+        if (!reserved || settled) return;
+        settled = true;
+        await finishAttempt(pool, ordered, "succeed");
+      },
+      release: async () => {
+        if (released) return;
+        released = true;
+        try {
+          if (reserved && !settled) await finishAttempt(pool, ordered, "drop");
+        } finally {
+          releaseGate();
         }
       },
-      release,
     };
   } catch (error) {
-    try {
-      await client.query("ROLLBACK");
-    } catch {
-      // The connection is released below even if rollback fails.
-    }
-    client.release();
     releaseGate();
     throw error;
   }
