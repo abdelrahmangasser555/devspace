@@ -1,4 +1,4 @@
-# Decisions for the first slice
+# Decisions
 
 Where the task and the architecture notes differed, the task won. These are the choices made without stopping to ask.
 
@@ -10,8 +10,8 @@ The owner asked to approve dashboard design before any UI is built. `apps/admin`
 
 - **API:** TypeScript + Fastify. Sign-in and dashboards can change without restarting the AI proxy.
 - **AI proxy:** Go, as proposed. Streaming SSE is straightforward with `net/http` reverse proxy and `FlushInterval = -1`.
-- **Auth:** Better Auth with email and password. Identity links live in `identity_links` so another IdP can join later. Public sign-up is off; admins create users; `pnpm create-admin` creates the first admin.
-- **Database access:** SQL migrations in `packages/db`, `pg` in Node, `pgx` in Go.
+- **Auth:** Better Auth still stores sessions and password hashes. DevSpace owns sign-in policy: several emails, per-user password/GitHub switches, and 2FA after every method. Public sign-up is off. Admins create users and receive a one-time setup link. `pnpm create-admin` creates the first owner.
+- **Database access:** SQL migrations in `packages/db`, `pg` in Node, `pgx` in Go. Application queries must work through a transaction-mode pooler such as PgBouncer. Do not use session advisory locks, session `SET`, temporary tables, or `LISTEN`/`NOTIFY`. A transaction may hold a pooled connection only for the statements inside that transaction.
 
 ## Tokens
 
@@ -23,8 +23,14 @@ The owner asked to approve dashboard design before any UI is built. `apps/admin`
 
 - A user has one visible account per provider and one or more meters (`session`, `weekly`, `monthly`, `other`).
 - Units are input tokens plus output tokens from the upstream usage fields.
-- Before forwarding, the proxy locks the user's meters and reserves 50 units. Concurrent requests near the limit cannot both pass if the reservation would exhaust the meter. After the stream, the reservation is replaced with actual usage.
-- If usage cannot be parsed, a successful request still counts 1 unit so a silent stream cannot be free.
+- Before forwarding, the proxy estimates input tokens as `ceil(request bytes / 3)` and refuses the request when that estimate does not fit in the remaining allowance. Claude Messages accepts `max_tokens`; when the client sends it, the proxy lowers it to the units left after the input estimate and reserves that total. Codex CLI does not send `max_output_tokens`, and the ChatGPT Codex backend rejects that field, so the proxy does not add it. When the client does send `max_output_tokens`, the proxy lowers it the same way, except the public Responses API minimum is 16, so a smaller remainder is counted while the reply streams. When the client omits an output limit, the proxy reserves the input estimate, counts generated text as the reply streams, and ends the reply with `allowance_exhausted` when the allowance is reached. Once the provider reports usage, that reported total is the count. Several requests for the same user and provider run in parallel while the remaining units cover those reservations. After the stream, the reservation is replaced with actual usage.
+- Charged usage stays within the allowance. When a reply reports more tokens than the reservation, the proxy grows that reservation if the remaining units cover the extra, and otherwise ends the reply with `allowance_exhausted` and charges no more than the units already reserved. A measured example: two parallel Claude requests each reserved 49 units against a limit of 103, and each reply reported 63 input tokens where the body estimate was 33. Charged usage was 98, inside the limit. If the provider reports no usage, input is charged as `ceil(request bytes / 3)` and output as `ceil(received bytes / 4)`. That estimate can be lower than the provider's own token count; a measured reply with no usage field charged 28 of 80 units.
+- Reservations last 10 minutes and are refreshed every 2 seconds while the stream is open. A request, including one whose upstream never answers, is cancelled after `AI_PROXY_REQUEST_TIMEOUT` (default 10 minutes), so a silent upstream cannot hold its reservation forever. If a reservation row is already gone at settle time, usage is still added to the meters.
+- Usage is parsed as the stream passes, so a long response is not capped by a 2 MB capture buffer. If the client disconnects, the deferred handler still settles from the usage seen so far.
+- If final usage is missing, the proxy charges a fair estimate from what was sent and received: input tokens as `ceil(request bytes / 3)`, output tokens as `ceil(received bytes / 4)`, each raised to any usage already parsed. The usage row is marked `estimated`. A silent stream is not billed as 1 unit.
+- Only `POST /anthropic/v1/messages` and `POST /codex/v1/responses` are forwarded. The model name must match the provider being charged.
+- The proxy checks the DevSpace token before reading the body. Request bodies may be up to 32 MB so a coding request with images can pass. A larger body returns `413` with `request_too_large`. After the token check, the proxy admits at most `AI_PROXY_MAX_INFLIGHT_PER_USER` requests per user (default 2) and `AI_PROXY_MAX_INFLIGHT` requests in total (default 64). A further request gets `429` with `in_flight_limit`. The proxy reads and discards that request body so the client still receives the error, and it does not keep the bytes.
+- Compressed upstream replies are unpacked as they stream and capped at 32 MB. A reply that passes that cap is rejected and is not charged from the unpacked size.
 
 ## Local upstream
 
@@ -38,7 +44,33 @@ The owner asked to approve dashboard design before any UI is built. `apps/admin`
 
 ## Regions
 
-A `local` region row exists. One cluster per region and one admin for all regions stay a later installer concern.
+A `local` region row exists for the first slice. Migration 002 also adds `roushdy`. Identities are written only in the central database. The regional check proposal is in [regions-identity.md](regions-identity.md).
+
+## Identity and permissions
+
+Choices made without stopping to ask:
+
+- User ids stay permanent when the current region changes. Region move itself is a later feature.
+- One `regionId` is both the user's current region for admin scoping and the devbox region.
+- Users with no region are visible only to callers who hold the relevant permission for every region.
+- Existing users keep password sign-in and devbox access so the first-slice data still works. New users get devbox only when an admin turns it on.
+- The first existing admin becomes the owner. Other existing admins receive the built-in Administrator role, which is every permission in every region.
+- GitHub is a DevSpace OAuth flow, not Better Auth social sign-up, so a GitHub login can never create a user.
+- Better Auth's 2FA plugin is not used. It challenges password sign-in only. DevSpace challenges TOTP after password and GitHub, and blocks the rest of the API until enforced 2FA is set up.
+- `/internal/token-hash-check` was used only by `scripts/e2e.sh`. It is removed. The e2e script now checks hashes in Postgres.
+- Setup mail is not sent. `sendSetupEmail` is the empty hook for a later sender.
+- Server permissions exist now. Server management endpoints do not.
+- Allowances are unchanged. App, release, and quota controls stay for the next stage.
+- Role names are global. A caller can list, edit, delete, assign, or unassign a role only when every grant on that role is within the caller's own permissions and regions. A role with no permissions is visible only to the owner. Creating or changing a role and its permissions is one transaction, including the history row. Assigning or unassigning a role writes the membership change and the history row in one transaction.
+- A non-owner admin cannot change the owner or anyone who holds a permission or region the caller does not hold. That check lives in `apps/api/src/manage.ts` and is used by every route that acts on another user.
+- `/api/auth/*` forwards only password sign-in and get-session. Other Better Auth routes stay closed so they cannot skip 2FA, disabled accounts, or DevSpace history.
+- GitHub OAuth state is bound to an HttpOnly cookie set when sign-in starts.
+- Replacing confirmed 2FA requires the current factor. The live secret stays in place until the new secret is confirmed.
+- Password and 2FA failures are limited per user as well as per IP. The per-user limits are higher so one address cannot lock a real user out as easily as the per-IP limit locks that address. Each guess reserves the attempt with one atomic upsert in a short transaction before the password, code, or setup secret is checked, then clears that reservation on success, so simultaneous password, 2FA, recovery-code, and setup-link attempts cannot slip past the limit. The transaction ends and the pooled connection is released before hashing or a GitHub call. A correct password is not stored as a failure. Rate-limit checks use the request pool and do not open a connection per attempt. At most 2 attempts for the same key, and 8 attempts in total, hash at once. Up to 24 attempts for one key may wait for a slot so a short burst still reaches the lockout. A further attempt gets `503` immediately, so a sign-in flood cannot open a database connection per guess.
+- Ownership transfer updates both users and writes the history row in one database transaction.
+- `apps/api/src/app.ts` only builds the Fastify app and registers route modules. Shared owner, region, and scope checks stay in `manage.ts` and `access.ts`.
+
+See [api-permissions.md](api-permissions.md) for the dashboard contract.
 
 ## MCP
 

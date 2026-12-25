@@ -41,18 +41,27 @@ code="$(curl -s -o /tmp/admin-unauth.json -w '%{http_code}' "$API/v1/admin/users
 
 echo "== admin creates user =="
 create="$(curl -fsS -b "$COOKIE_ADMIN" -H 'content-type: application/json' \
-  -d "{\"email\":\"$USER_EMAIL\",\"password\":\"$USER_PASSWORD\",\"name\":\"Dev User\"}" \
+  -d "{\"email\":\"$USER_EMAIL\",\"name\":\"Dev User\",\"regionId\":\"local\",\"devboxEnabled\":true}" \
   "$API/v1/admin/users")"
 USER_ID="$(echo "$create" | jq -r '.user.id')"
+SETUP_URL="$(echo "$create" | jq -r '.setupUrl')"
 [[ -n "$USER_ID" && "$USER_ID" != "null" ]] || fail "user id missing: $create"
+[[ "$SETUP_URL" == "$API"/v1/setup/* ]] || fail "setup link missing: $create"
+SETUP_TOKEN="${SETUP_URL##*/}"
+curl -fsS -H 'content-type: application/json' \
+  -d "{\"password\":\"$USER_PASSWORD\"}" \
+  "$API/v1/setup/$SETUP_TOKEN" >/dev/null
+curl -fsS -b "$COOKIE_ADMIN" -H 'content-type: application/json' \
+  -X PUT "$API/v1/admin/users/$USER_ID/devbox" \
+  -d '{"enabled":true,"regionId":"local"}' >/dev/null
 
 echo "== admin sets allowances =="
 curl -fsS -b "$COOKIE_ADMIN" -H 'content-type: application/json' \
   -X PUT "$API/v1/admin/users/$USER_ID/allowances" \
-  -d '{"provider":"claude","meterId":"claude-monthly","kind":"monthly","label":"Monthly","limitUnits":40}' >/dev/null
+  -d '{"provider":"claude","meterId":"claude-monthly","kind":"monthly","label":"Monthly","limitUnits":80}' >/dev/null
 curl -fsS -b "$COOKIE_ADMIN" -H 'content-type: application/json' \
   -X PUT "$API/v1/admin/users/$USER_ID/allowances" \
-  -d '{"provider":"codex","meterId":"codex-monthly","kind":"monthly","label":"Monthly","limitUnits":40}' >/dev/null
+  -d '{"provider":"codex","meterId":"codex-monthly","kind":"monthly","label":"Monthly","limitUnits":80}' >/dev/null
 
 echo "== user signs in and creates token =="
 curl -fsS -c "$COOKIE_USER" -H 'content-type: application/json' \
@@ -68,9 +77,20 @@ TOKEN="$(echo "$token_json" | jq -r '.token.secret')"
 TOKEN_ID="$(echo "$token_json" | jq -r '.token.id')"
 [[ "$TOKEN" == dsp_* ]] || fail "token was not issued"
 
-hash_check="$(curl -fsS "$API/internal/token-hash-check?token=$TOKEN")"
-echo "$hash_check" | jq -e '.hashedMatch == true and .plaintextStored == false' >/dev/null \
-  || fail "token plaintext was stored or hash missing: $hash_check"
+hash_gone="$(curl -s -o /tmp/hash-gone.json -w '%{http_code}' "$API/internal/token-hash-check?token=$TOKEN")"
+[[ "$hash_gone" == "404" ]] || fail "unauthenticated token-hash-check should be gone, got $hash_gone"
+hash_rows="$(cd "$ROOT/apps/api" && TOKEN="$TOKEN" node --input-type=module -e '
+import pg from "pg";
+import { createHash } from "node:crypto";
+const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const token = process.env.TOKEN;
+const hash = createHash("sha256").update(token).digest("hex");
+const plain = await pool.query("SELECT COUNT(*)::int AS n FROM devspace_tokens WHERE token_hash = $1", [token]);
+const hashed = await pool.query("SELECT COUNT(*)::int AS n FROM devspace_tokens WHERE token_hash = $1", [hash]);
+console.log(`${plain.rows[0].n} ${hashed.rows[0].n}`);
+await pool.end();
+')"
+[[ "$hash_rows" == "0 1" ]] || fail "token plaintext was stored or hash missing: $hash_rows"
 
 echo "== stream mocked Claude and Codex =="
 claude_out="$(curl -fsS -N -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
@@ -103,7 +123,7 @@ admin_usage="$(curl -fsS -b "$COOKIE_ADMIN" "$API/v1/admin/usage")"
 echo "$admin_usage" | jq -e '.records | length >= 2' >/dev/null || fail "admin usage records missing"
 
 echo "== exhaust allowance =="
-# 40 unit limit; each mock call is about 20 units. Keep calling until refused.
+# 80 unit limit; each mock call is about 20 units. Keep calling until refused.
 refused=0
 for i in 1 2 3 4 5 6; do
   code="$(curl -s -o /tmp/quota-body.json -w '%{http_code}' -H "Authorization: Bearer $TOKEN" \
@@ -142,6 +162,20 @@ mcp_init="$(curl -fsS -H "Authorization: Bearer $MCP_TOKEN" -H 'content-type: ap
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"e2e","version":"0"}}}' \
   "$MCP/mcp")"
 echo "$mcp_init" | grep -q "devspace-test-echo" || fail "MCP initialize failed: $mcp_init"
+
+echo "== disable locks the user out everywhere =="
+curl -fsS -b "$COOKIE_ADMIN" -H 'content-type: application/json' \
+  -d '{"disabled":true}' "$API/v1/admin/users/$USER_ID/disable" >/dev/null
+disabled_proxy="$(curl -s -o /tmp/disabled-proxy.json -w '%{http_code}' -H "Authorization: Bearer $MCP_TOKEN" \
+  "$PROXY/v1/usage")"
+[[ "$disabled_proxy" == "401" || "$disabled_proxy" == "403" ]] || fail "disabled user proxy token should fail, got $disabled_proxy"
+disabled_mcp="$(curl -s -o /tmp/disabled-mcp.json -w '%{http_code}' -H "Authorization: Bearer $MCP_TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"e2e","version":"0"}}}' \
+  "$MCP/mcp")"
+[[ "$disabled_mcp" == "401" ]] || fail "disabled user MCP token should fail, got $disabled_mcp"
+disabled_me="$(curl -s -o /tmp/disabled-me.json -w '%{http_code}' -b "$COOKIE_USER" "$API/v1/me")"
+[[ "$disabled_me" == "401" || "$disabled_me" == "403" ]] || fail "disabled user session should fail, got $disabled_me"
 
 echo
 echo "E2E PASS"

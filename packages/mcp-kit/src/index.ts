@@ -21,14 +21,16 @@ export function readBearer(req: IncomingMessage): string | null {
 
 export async function verifyDevspaceToken(pool: pg.Pool, token: string): Promise<TokenIdentity | null> {
   const result = await pool.query(
-    `SELECT t.id, t.user_id, t.revoked_at, u.disabled
+    `SELECT t.id, t.user_id, t.revoked_at, u.disabled, u."devboxEnabled",
+            u."twoFactorEnforced", u."twoFactorEnabled"
      FROM devspace_tokens t
      JOIN "user" u ON u.id = t.user_id
      WHERE t.token_hash = $1`,
     [hashToken(token)],
   );
   const row = result.rows[0];
-  if (!row || row.revoked_at || row.disabled) return null;
+  if (!row || row.revoked_at || row.disabled || !row.devboxEnabled) return null;
+  if (row.twoFactorEnforced && !row.twoFactorEnabled) return null;
   await pool.query(`UPDATE devspace_tokens SET last_used_at = now() WHERE id = $1`, [row.id]);
   return { userId: row.user_id, tokenId: row.id };
 }

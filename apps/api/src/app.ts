@@ -1,0 +1,43 @@
+import Fastify from "fastify";
+import cors from "@fastify/cors";
+import { createPool, type DbPool } from "@devspace/db";
+import { createAuth, type Auth } from "./auth.js";
+import { env } from "./env.js";
+import { registerSignInRoutes } from "./routes/signin.js";
+import { registerUserRoutes } from "./routes/users.js";
+import { registerRoleRoutes } from "./routes/roles.js";
+import { registerTokenRoutes } from "./routes/tokens.js";
+import { registerUsageRoutes } from "./routes/usage.js";
+import { registerHistoryRoutes } from "./routes/history.js";
+import { registerOwnerRoutes } from "./routes/owner.js";
+
+export type AppDeps = {
+  pool?: DbPool;
+  auth?: Auth;
+};
+
+export async function buildApp(deps: AppDeps = {}) {
+  const pool = deps.pool ?? createPool(env.databaseUrl);
+  const auth = deps.auth ?? createAuth(pool);
+  const app = Fastify({ logger: process.env.NODE_ENV !== "test" });
+
+  await app.register(cors, {
+    origin: [env.adminOrigin, env.developerOrigin, "http://localhost:3002", "http://localhost:3003"],
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
+  });
+
+  registerSignInRoutes({ app, pool, auth });
+
+  app.get("/health", async () => ({ ok: true, service: "api" }));
+
+  registerTokenRoutes({ app, pool, auth });
+  registerUsageRoutes({ app, pool, auth });
+  registerUserRoutes({ app, pool, auth });
+  registerRoleRoutes({ app, pool, auth });
+  registerHistoryRoutes({ app, pool, auth });
+  registerOwnerRoutes({ app, pool, auth });
+
+  return { app, pool, auth };
+}

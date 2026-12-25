@@ -26,6 +26,9 @@ importers:
         specifier: ^8.16.3
         version: 8.23.1
     devDependencies:
+      '@devspace/mcp-kit':
+        specifier: workspace:*
+        version: link:../../packages/mcp-kit
       '@types/node':
         specifier: ^22.15.30
         version: 22.20.8

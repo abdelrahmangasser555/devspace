@@ -1,5 +1,7 @@
+import { hashPassword } from "better-auth/crypto";
 import { createPool, newId } from "@devspace/db";
-import { createAuth } from "./auth.js";
+import { ensureAuthMethods, normalizeEmail, ownerCount } from "./identity.js";
+import { ADMINISTRATOR_ROLE_ID } from "./permissions.js";
 
 const email = process.env.ADMIN_EMAIL;
 const password = process.env.ADMIN_PASSWORD;
@@ -15,27 +17,67 @@ if (!process.env.BETTER_AUTH_SECRET || !process.env.DATABASE_URL) {
 }
 
 const pool = createPool();
-const auth = createAuth(pool, { allowSignUp: true });
+const normalized = normalizeEmail(email);
+const existing = await pool.query(
+  `SELECT u.id FROM user_emails e JOIN "user" u ON u.id = e.user_id WHERE e.email = $1`,
+  [normalized],
+);
 
-const existing = await pool.query(`SELECT id, role FROM "user" WHERE email = $1`, [email]);
-if (existing.rowCount) {
-  await pool.query(`UPDATE "user" SET role = 'admin', disabled = FALSE, "updatedAt" = now() WHERE email = $1`, [email]);
-  console.log(`admin already exists: ${email}`);
+let userId = existing.rows[0]?.id as string | undefined;
+if (!userId) {
+  userId = newId("usr");
+  await pool.query(
+    `INSERT INTO "user" (id, name, email, "emailVerified", role, disabled, "regionId", "devboxEnabled")
+     VALUES ($1,$2,$3,TRUE,'admin',FALSE,'local',TRUE)`,
+    [userId, name, normalized],
+  );
+  await pool.query(
+    `INSERT INTO user_emails (id, user_id, email, is_primary) VALUES ($1,$2,$3,TRUE)`,
+    [newId("eml"), userId, normalized],
+  );
+}
+
+const hashed = await hashPassword(password);
+const account = await pool.query(
+  `SELECT id FROM account WHERE "userId" = $1 AND "providerId" = 'credential' LIMIT 1`,
+  [userId],
+);
+if (account.rowCount) {
+  await pool.query(`UPDATE account SET password = $2, "updatedAt" = now() WHERE id = $1`, [account.rows[0].id, hashed]);
 } else {
-  const created = await auth.api.signUpEmail({
-    body: { email, password, name },
-  });
   await pool.query(
-    `UPDATE "user" SET role = 'admin', "regionId" = COALESCE("regionId", 'local'), "updatedAt" = now() WHERE id = $1`,
-    [created.user.id],
+    `INSERT INTO account (id, "accountId", "providerId", "userId", password)
+     VALUES ($1,$2,'credential',$3,$4)`,
+    [newId("acc"), userId, userId, hashed],
   );
-  await pool.query(
-    `INSERT INTO identity_links (id, user_id, provider, subject)
-     VALUES ($1, $2, 'credential', $3)
-     ON CONFLICT (provider, subject) DO NOTHING`,
-    [newId("idn"), created.user.id, created.user.id],
-  );
-  console.log(`created admin ${email}`);
+}
+
+await pool.query(
+  `UPDATE "user" SET disabled = FALSE, "devboxEnabled" = TRUE, "regionId" = COALESCE("regionId", 'local'), "updatedAt" = now()
+   WHERE id = $1`,
+  [userId],
+);
+await ensureAuthMethods(pool, userId, true, false);
+await pool.query(
+  `INSERT INTO identity_links (id, user_id, provider, subject)
+   VALUES ($1, $2, 'credential', $3)
+   ON CONFLICT (provider, subject) DO NOTHING`,
+  [newId("idn"), userId, userId],
+);
+
+if ((await ownerCount(pool)) === 0) {
+  await pool.query(`UPDATE "user" SET "isOwner" = TRUE, role = 'owner', "updatedAt" = now() WHERE id = $1`, [userId]);
+  console.log(`created owner ${normalized}`);
+} else {
+  const owner = await pool.query(`SELECT "isOwner" FROM "user" WHERE id = $1`, [userId]);
+  if (!owner.rows[0]?.isOwner) {
+    await pool.query(
+      `INSERT INTO user_roles (user_id, role_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`,
+      [userId, ADMINISTRATOR_ROLE_ID],
+    );
+    await pool.query(`UPDATE "user" SET role = 'admin', "updatedAt" = now() WHERE id = $1`, [userId]);
+  }
+  console.log(`admin already exists: ${normalized}`);
 }
 
 await pool.end();

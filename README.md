@@ -1,6 +1,6 @@
 # DevSpace
 
-First working slice of the DevSpace backend: sign-in, hashed DevSpace tokens, a Go AI proxy in front of CLIProxyAPI, usage metering, and a token-authenticated MCP test harness.
+DevSpace backend: managed identity for every region, hashed DevSpace tokens, a Go AI proxy in front of CLIProxyAPI, usage metering, and a token-authenticated MCP test harness.
 
 Dashboards (`apps/admin`, `apps/developer`) are **not** in this slice. The owner asked to approve dashboard design before any UI is built. The API already covers what those dashboards will need. See [docs/decisions.md](docs/decisions.md).
 
@@ -66,7 +66,7 @@ With the stack running:
 bash scripts/e2e.sh
 ```
 
-The script signs in as admin, creates a user, sets allowances, signs in as that user, issues a token, streams mocked Claude and Codex, checks usage, exhausts the allowance, revokes the token, and calls the MCP harness.
+The script signs in as the owner, creates a user with a setup link, sets allowances, signs in as that user, issues a token, streams mocked Claude and Codex, checks usage, exhausts the allowance, revokes the token, calls the MCP harness, and checks that a disabled user is locked out.
 
 ## API endpoints
 
@@ -77,12 +77,15 @@ Session cookies come from Better Auth. Browser dashboards will send those cookie
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | POST | `/api/auth/sign-in/email` | none | Email and password sign-in |
-| POST | `/api/auth/sign-out` | session | End the session |
+| GET | `/v1/auth/github/start` | none | Start GitHub sign-in |
+| POST | `/v1/auth/2fa/verify` | challenge | Finish sign-in with TOTP or a recovery code |
+| POST | `/v1/auth/sign-out` | session | End the session |
 | GET | `/api/auth/get-session` | session | Current Better Auth session |
 | GET | `/health` | none | Liveness |
-| GET | `/v1/me` | session | Signed-in user, role, disabled flag |
+| GET | `/v1/me` | session | Signed-in user |
+| GET | `/v1/me/permissions` | session | Effective permissions for the dashboards |
 
-Public email sign-up is disabled. Admins create users. The first admin is created by script.
+Public email sign-up is disabled. Admins create users and receive a one-time setup link. The first admin created by script becomes the owner. Full route and permission lists are in [docs/api-permissions.md](docs/api-permissions.md).
 
 ### Developer (session)
 
@@ -93,18 +96,11 @@ Public email sign-up is disabled. Admins create users. The first admin is create
 | POST | `/v1/tokens/:id/revoke` | Revoke a token |
 | GET | `/v1/usage-summary` | Percentage used and left per meter |
 
-### Admin (session, role checked on the server)
+### Admin (session, permission and region checked on the server)
 
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/v1/admin/users` | Users, allowances, usage totals |
-| POST | `/v1/admin/users` | Create a user |
-| GET | `/v1/admin/users/:id` | One user with allowances, usage, tokens |
-| POST | `/v1/admin/users/:id/disable` | Disable or re-enable; disabling revokes tokens |
-| PUT | `/v1/admin/users/:id/allowances` | Set one meter for a provider |
-| GET | `/v1/admin/usage` | Recent usage records |
+Admin routes cover users, emails, sign-in methods, 2FA, setup links, roles, devbox access, allowances, usage, and action history. See [docs/api-permissions.md](docs/api-permissions.md).
 
-A developer session that calls `/v1/admin/*` gets `403`. No session gets `401`.
+A session without admin permissions that calls `/v1/admin/*` gets `403`. No session gets `401`. A region-scoped admin asking for another region's user gets `404`. A non-owner admin cannot change the owner or anyone with wider permissions or regions. `/api/auth/*` exposes only password sign-in and get-session.
 
 ### AI proxy (DevSpace token)
 
@@ -141,7 +137,7 @@ A developer session that calls `/v1/admin/*` gets `403`. No session gets `401`.
 
 One account per provider. Several windows/meters per provider are allowed. Pooled account emails and ids are never included.
 
-When the allowance is used up the proxy returns `429` with `allowance_exhausted`. A revoked token returns `401` with `token_revoked`.
+When the allowance is used up the proxy returns `429` with `allowance_exhausted`. A request whose estimated input does not fit is refused. Claude `max_tokens` is lowered to what remains. Codex `max_output_tokens` is lowered only when the client sent it. If the client omits an output limit, the proxy counts generated text as the reply streams and ends the reply with `allowance_exhausted`. Several requests for the same user and provider can run at once while remaining units cover those reservations. A revoked token returns `401` with `token_revoked`. Other paths under `/anthropic/` or `/codex/` return `404`. The model must belong to the provider being charged. The token is checked first. Bodies larger than 32 MB return `413` with `request_too_large`. Extra requests past the in-flight limit return `429` with `in_flight_limit`.
 
 ## Connect a CLI
 
@@ -186,7 +182,7 @@ Exact copies also live in [docs/cli-mcp.md](docs/cli-mcp.md).
 ## Layout
 
 ```
-apps/api          TypeScript sign-in, users, plans, tokens
+apps/api          TypeScript sign-in, users, roles, tokens, usage, history
 apps/ai-proxy     Go AI traffic, limits, usage, in front of CLIProxyAPI
 packages/db       Postgres schema and migrations
 packages/mcp-kit  Shared MCP auth and CLI config helpers
