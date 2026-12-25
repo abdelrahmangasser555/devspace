@@ -269,6 +269,85 @@ func TestSingleRequestSettlesReservation(t *testing.T) {
 	}
 }
 
+func TestClientDisconnectMidStreamChargesEstimate(t *testing.T) {
+	pool := liveDB(t)
+	user := seedLiveUser(t, pool, "codex", 1_000_000)
+	started := make(chan struct{})
+	upstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		flusher, _ := w.(http.Flusher)
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_live\"}}\n\n"))
+		if flusher != nil {
+			flusher.Flush()
+		}
+		close(started)
+		time.Sleep(250 * time.Millisecond)
+		_, _ = w.Write([]byte("event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"partial Codex output before the client left\"}\n\n"))
+		if flusher != nil {
+			flusher.Flush()
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(800 * time.Millisecond):
+		}
+		_, _ = w.Write([]byte("event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":10,\"output_tokens\":9}}}\n\n"))
+	})
+	proxy := startProxy(t, pool, upstream)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, proxy.URL+"/codex/v1/responses", bytes.NewReader([]byte(`{"model":"codex-mock","stream":true,"input":"disconnect me mid stream please"}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+user.token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("upstream did not start streaming")
+	}
+	buf := make([]byte, 64)
+	_, _ = resp.Body.Read(buf)
+	cancel()
+	_ = resp.Body.Close()
+
+	deadline := time.Now().Add(3 * time.Second)
+	var units int64
+	var estimated bool
+	var status string
+	for {
+		err := pool.QueryRow(context.Background(), `
+			SELECT units, estimated, status FROM usage_records WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1
+		`, user.userID).Scan(&units, &estimated, &status)
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("usage record missing after disconnect: %v", err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if status != "interrupted" {
+		t.Fatalf("status=%s want interrupted", status)
+	}
+	if !estimated {
+		t.Fatal("disconnected stream must be marked estimated")
+	}
+	if units <= 1 {
+		t.Fatalf("units=%d, a Codex reply stopped before the last event must not cost 1", units)
+	}
+	_, reserved, _ := waitSettled(t, pool, user.userID, "codex")
+	if reserved != 0 {
+		t.Fatalf("reserved leftover %d", reserved)
+	}
+}
+
 func TestParallelRequestsWithPlentyOfAllowance(t *testing.T) {
 	pool := liveDB(t)
 	user := seedLiveUser(t, pool, "claude", 1_000_000)

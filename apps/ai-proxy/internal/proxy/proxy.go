@@ -165,15 +165,14 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 				}
 			}
 			if !settled {
-				units, inTok, outTok := rec.usage()
+				units, inTok, outTok, estimated := rec.charge(len(body), true)
 				status := "interrupted"
 				if rec.status >= 400 {
 					status = "error"
 					units = 0
-				} else if units <= 0 && rec.wrote {
-					units = 1
+					estimated = false
 				}
-				if err := s.settle(context.Background(), id, provider, reservationIDs, units, inTok, outTok, status); err != nil {
+				if err := s.settle(context.Background(), id, provider, reservationIDs, units, inTok, outTok, status, estimated); err != nil {
 					log.Printf("settle failed: %v", err)
 					if !released {
 						_ = s.release(context.Background(), reservationIDs)
@@ -239,16 +238,14 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 		}()
 		proxy.ServeHTTP(rec, r.WithContext(ctx))
 
-		units, inTok, outTok := rec.usage()
-		if units <= 0 {
-			units = 1
-		}
+		units, inTok, outTok, estimated := rec.charge(len(body), false)
 		status := "complete"
 		if rec.status >= 400 {
 			status = "error"
 			units = 0
+			estimated = false
 		}
-		if err := s.settle(context.Background(), id, provider, reservationIDs, units, inTok, outTok, status); err != nil {
+		if err := s.settle(context.Background(), id, provider, reservationIDs, units, inTok, outTok, status, estimated); err != nil {
 			log.Printf("settle failed: %v", err)
 		} else {
 			released = true
@@ -259,10 +256,11 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 
 type captureWriter struct {
 	http.ResponseWriter
-	status  int
-	wrote   bool
-	scanner usageScanner
-	mu      sync.Mutex
+	status   int
+	wrote    bool
+	received int
+	scanner  usageScanner
+	mu       sync.Mutex
 }
 
 func (c *captureWriter) WriteHeader(status int) {
@@ -273,6 +271,7 @@ func (c *captureWriter) WriteHeader(status int) {
 func (c *captureWriter) Write(p []byte) (int, error) {
 	c.mu.Lock()
 	c.wrote = true
+	c.received += len(p)
 	c.scanner.Write(p)
 	c.mu.Unlock()
 	if f, ok := c.ResponseWriter.(http.Flusher); ok {
@@ -287,6 +286,36 @@ func (c *captureWriter) usage() (int64, int64, int64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.scanner.Usage()
+}
+
+func (c *captureWriter) charge(requestBytes int, interrupted bool) (int64, int64, int64, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	units, inTok, outTok := c.scanner.Usage()
+	if !interrupted && c.scanner.final && units > 0 {
+		return units, inTok, outTok, false
+	}
+	inTok = max64(inTok, estimateTokens(requestBytes, bytesPerInputToken))
+	outTok = max64(outTok, estimateTokens(c.received, 4))
+	units = inTok + outTok
+	if units < 1 && (c.wrote || requestBytes > 0) {
+		units = 1
+	}
+	return units, inTok, outTok, true
+}
+
+func estimateTokens(n, per int) int64 {
+	if n <= 0 || per <= 0 {
+		return 0
+	}
+	return int64((n + per - 1) / per)
+}
+
+func max64(a, b int64) int64 {
+	if a > b {
+		return a
+	}
+	return b
 }
 
 func (c *captureWriter) Flush() {
@@ -511,7 +540,7 @@ func (s *Server) release(ctx context.Context, reservationIDs []string) error {
 	return tx.Commit(ctx)
 }
 
-func (s *Server) settle(ctx context.Context, id *identity, provider string, reservationIDs []string, units, inTok, outTok int64, status string) error {
+func (s *Server) settle(ctx context.Context, id *identity, provider string, reservationIDs []string, units, inTok, outTok int64, status string, estimated bool) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -554,9 +583,9 @@ func (s *Server) settle(ctx context.Context, id *identity, provider string, rese
 	}
 
 	_, err = tx.Exec(ctx, `
-		INSERT INTO usage_records (id, user_id, company_id, token_id, provider, units, input_tokens, output_tokens, request_id, status)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-	`, newID("use"), id.UserID, id.CompanyID, id.TokenID, provider, units, inTok, outTok, newID("req"), status)
+		INSERT INTO usage_records (id, user_id, company_id, token_id, provider, units, input_tokens, output_tokens, request_id, status, estimated)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+	`, newID("use"), id.UserID, id.CompanyID, id.TokenID, provider, units, inTok, outTok, newID("req"), status, estimated)
 	if err != nil {
 		return err
 	}
@@ -645,6 +674,7 @@ type usageScanner struct {
 	jsonBuf []byte
 	asJSON  bool
 	started bool
+	final   bool
 	inTok   int64
 	outTok  int64
 }
@@ -701,6 +731,10 @@ func (s *usageScanner) consumeLine(line []byte) {
 	if o > s.outTok {
 		s.outTok = o
 	}
+	typ, _ := chunk["type"].(string)
+	if (typ == "message_delta" || typ == "response.completed") && (i > 0 || o > 0 || s.inTok > 0 || s.outTok > 0) {
+		s.final = true
+	}
 }
 
 func (s *usageScanner) Usage() (int64, int64, int64) {
@@ -713,6 +747,9 @@ func (s *usageScanner) Usage() (int64, int64, int64) {
 			}
 			if outTok > s.outTok {
 				s.outTok = outTok
+			}
+			if inTok > 0 || outTok > 0 {
+				s.final = true
 			}
 		}
 	} else if len(s.pending) > 0 {

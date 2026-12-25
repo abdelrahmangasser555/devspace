@@ -70,6 +70,58 @@ func TestModelMustMatchProvider(t *testing.T) {
 	}
 }
 
+func TestInterruptedCodexEstimatesFromSentAndReceived(t *testing.T) {
+	var rec captureWriter
+	body := []byte(`{"model":"codex-mock","stream":true,"input":"write a long function"}`)
+	_, _ = rec.scanner.Write([]byte("event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_mock\"}}\n\n"))
+	_, _ = rec.scanner.Write([]byte("event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"partial output from the model\"}\n\n"))
+	rec.wrote = true
+	rec.received = 180
+	units, inTok, outTok, estimated := rec.charge(len(body), true)
+	if !estimated {
+		t.Fatal("missing final Codex usage must be marked estimated")
+	}
+	if units <= 1 {
+		t.Fatalf("estimated units=%d, a stopped Codex reply must not cost 1", units)
+	}
+	if inTok < 1 || outTok < 1 {
+		t.Fatalf("estimate should cover sent and received tokens, in=%d out=%d", inTok, outTok)
+	}
+}
+
+func TestStoppedClaudeAddsEstimatedOutput(t *testing.T) {
+	var rec captureWriter
+	body := []byte(`{"model":"claude-mock","stream":true,"messages":[{"role":"user","content":"hello there"}]}`)
+	_, _ = rec.scanner.Write([]byte("event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":11,\"output_tokens\":0}}}\n\n"))
+	_, _ = rec.scanner.Write([]byte("event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"partial\"}}\n\n"))
+	rec.wrote = true
+	rec.received = 220
+	units, inTok, outTok, estimated := rec.charge(len(body), true)
+	if !estimated {
+		t.Fatal("stopped Claude reply must be marked estimated")
+	}
+	if inTok < 11 {
+		t.Fatalf("input=%d", inTok)
+	}
+	if outTok < 1 {
+		t.Fatal("stopped Claude reply counted mostly input; output must be estimated from received bytes")
+	}
+	if units <= inTok {
+		t.Fatalf("units=%d should include estimated output", units)
+	}
+}
+
+func TestCompleteUsageIsNotEstimated(t *testing.T) {
+	var rec captureWriter
+	_, _ = rec.scanner.Write([]byte(`{"usage":{"input_tokens":12,"output_tokens":8}}`))
+	rec.wrote = true
+	rec.received = 40
+	units, inTok, outTok, estimated := rec.charge(80, false)
+	if estimated || units != 20 || inTok != 12 || outTok != 8 {
+		t.Fatalf("complete usage units=%d in=%d out=%d estimated=%v", units, inTok, outTok, estimated)
+	}
+}
+
 func TestReservationEstimateUsesInputAndMaxOutput(t *testing.T) {
 	body := []byte(`{"model":"claude-mock","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`)
 	got := reservationEstimate(body)

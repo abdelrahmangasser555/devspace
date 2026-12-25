@@ -103,7 +103,7 @@ export function registerUsageRoutes({ app, pool, auth }: AppContext) {
       where = `WHERE u."regionId" = ANY($1)`;
     }
     const result = await pool.query(
-      `SELECT u.email, r.user_id, r.provider, r.units, r.input_tokens, r.output_tokens, r.status, r.created_at, u."regionId"
+      `SELECT u.email, r.user_id, r.provider, r.units, r.input_tokens, r.output_tokens, r.status, r.estimated, r.created_at, u."regionId"
        FROM usage_records r JOIN "user" u ON u.id = r.user_id
        ${where}
        ORDER BY r.created_at DESC LIMIT 200`,

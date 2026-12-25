@@ -27,7 +27,7 @@ The owner asked to approve dashboard design before any UI is built. `apps/admin`
 - Remaining overshoot is bounded per in-flight request by `max(0, actual units - reserved units)`. That happens when actual input exceeds `ceil(bytes / 3)`, when the client omits a max and the model writes more than 8192 output tokens, when the client asks for more than 128000 output tokens, or when the request was allowed to reserve only the leftover units. Parallel requests cannot each hold the whole remaining allowance, so they cannot multiply that leftover into a large overrun.
 - Reservations last 10 minutes and are refreshed every 2 seconds while the stream is open. If a reservation row is already gone at settle time, usage is still added to the meters.
 - Usage is parsed as the stream passes, so a long response is not capped by a 2 MB capture buffer. If the client disconnects, the deferred handler still settles from the usage seen so far.
-- If usage cannot be parsed, a successful request still counts 1 unit so a silent stream cannot be free.
+- If final usage is missing, the proxy charges a fair estimate from what was sent and received: input tokens as `ceil(request bytes / 3)`, output tokens as `ceil(received bytes / 4)`, each raised to any usage already parsed. The usage row is marked `estimated`. A silent stream is not billed as 1 unit.
 - Only `POST /anthropic/v1/messages` and `POST /codex/v1/responses` are forwarded. The model name must match the provider being charged.
 
 ## Local upstream
