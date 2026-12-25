@@ -85,8 +85,19 @@ T3 Code and OpenBot stay in their own fork repositories with their own history. 
 - No real AI credentials in a user pod. Pods get a DevSpace token only.
 - Tokens are stored only as hashes.
 - Permissions are checked on the server. Hiding a button is not enough.
-- Never commit secrets. `.env` stays local.
+- Never commit secrets or a real database connection string. `.env` stays local.
 - Desktop apps must never talk to Postgres or hold pooled AI credentials.
+
+## Database
+
+Development uses local Postgres or a remote Postgres such as Neon. Production is not chosen yet, so stay on standard Postgres.
+
+- `DATABASE_URL` is the address for the API, the AI proxy, and other apps. On a pooled remote host this is the pooled address.
+- `DATABASE_URL_DIRECT` is the direct address. `pnpm migrate` and `pnpm create-admin` use it when it is set, and fall back to `DATABASE_URL`.
+- Remote connection examples use `sslmode=verify-full`.
+- The pooled address is PgBouncer in transaction mode. Do not use session advisory locks, session `SET`, temp tables, or `LISTEN`/`NOTIFY`. Use transaction-scoped locks.
+- `pnpm dev` checks local Postgres only when `DATABASE_URL` points at this machine.
+- Unit tests in CI stay on local Postgres. API tests create a database owned by the connecting role.
 
 ## Commands
 

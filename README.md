@@ -14,7 +14,7 @@ Read [AGENTS.md](AGENTS.md) before changing the repo. The plan is in [docs/roadm
 | `apps/ai-proxy` | 8080 | Token check, allowance, Claude/Codex streaming, `GET /v1/usage` |
 | `deploy/mock-cliproxy` | 8317 | Stand-in for CLIProxyAPI. No real AI account. |
 | `harnesses/test-echo` | 3100 | Example MCP harness |
-| Postgres | 5432 | Users, token hashes, allowances, usage |
+| Postgres | 5432 | Users, token hashes, allowances, usage. Local Postgres, or a remote Postgres such as Neon for development. |
 
 The admin desktop app starts with `pnpm admin:dev`. The dev-box desktop app starts with `pnpm dev-box:dev`. Both talk to a configurable API address from Rust.
 
@@ -38,6 +38,19 @@ cp .env.example .env
 ```
 
 `scripts/dev.sh` copies `.env` and generates `BETTER_AUTH_SECRET` when `.env` is missing. No real secrets belong in the repo.
+
+### Local Postgres or a remote database
+
+Local development can use the Postgres on this machine, with the URLs in `.env.example`. `pnpm dev` checks that Postgres is ready on `127.0.0.1:5432` when `DATABASE_URL` points at this machine.
+
+Development can also use a remote Postgres, including Neon. Production is not chosen yet, so the code stays standard Postgres. Put the real connection strings only in `.env`, never in the repo.
+
+- `DATABASE_URL` is the address the API, the AI proxy, and harness token checks use. On a remote host that offers a pooler, this is the pooled address.
+- `DATABASE_URL_DIRECT` is the direct address. Migrations and `pnpm create-admin` use it when it is set, and fall back to `DATABASE_URL`.
+- Remote examples use `sslmode=verify-full`.
+- The pooled address is PgBouncer in transaction mode. Do not use session advisory locks, session `SET`, temp tables, or `LISTEN`/`NOTIFY` on that connection. Use transaction-scoped locks.
+
+When `DATABASE_URL` points at another host, `pnpm dev` skips the local Postgres check. Unit tests in CI stay on local Postgres.
 
 ## One command to start everything
 
@@ -172,7 +185,7 @@ pnpm test
 bash scripts/e2e.sh
 ```
 
-CI checks TypeScript, Go, and Rust on Linux, including both desktop builds. Area tests are discovered by `bash scripts/ci-areas.sh`. Windows and macOS bundles run only from the manual Desktop bundles workflow. Later parallel branches are listed in [docs/parallel-work.md](docs/parallel-work.md).
+CI checks TypeScript, Go, and Rust on Linux, including both desktop builds. Unit tests in CI stay on local Postgres. Area tests are discovered by `bash scripts/ci-areas.sh`. Windows and macOS bundles run only from the manual Desktop bundles workflow. Later parallel branches are listed in [docs/parallel-work.md](docs/parallel-work.md).
 
 ## Cursor proxy test
 

@@ -13,7 +13,7 @@ description: Add a numbered Postgres migration and keep schema tests current. Us
 2. Write forward SQL only. Do not edit a migration that has already been applied.
 3. Store secrets only as hashes. Never add a column for a raw token or pooled credential.
 4. Update schema tests in `packages/db`.
-5. Run `pnpm migrate` against the local database and `pnpm --filter @devspace/db test`.
+5. Run `pnpm migrate` and `pnpm --filter @devspace/db test`. Migrations use `DATABASE_URL_DIRECT` when it is set, and `DATABASE_URL` otherwise. Keep the SQL valid on standard Postgres. Do not use session advisory locks, session `SET`, temp tables, or `LISTEN`/`NOTIFY` on the pooled address.
 6. Update `packages/db/AGENTS.md` if the migration rules changed.
 
 ## Done when
