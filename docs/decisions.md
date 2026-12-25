@@ -4,7 +4,7 @@ Where the task and the architecture notes differed, the task won. These are the 
 
 ## Dashboards held for design approval
 
-The owner asked to approve dashboard design before any UI is built. `apps/admin` and `apps/developer` are not in this pull request. Started Next.js placeholders live on branch `cursor/dashboards-hold-4a91`. The API in this slice is the contract those dashboards will use.
+The owner asked to approve dashboard design before any UI is built. This frame adds sign-in shells only: `apps/admin-desktop` and `apps/developer-web`. Started Next.js placeholders live on branch `cursor/dashboards-hold-4a91` and were not reused. The API is the contract those dashboards will use.
 
 ## Languages and libraries
 
@@ -23,8 +23,11 @@ The owner asked to approve dashboard design before any UI is built. `apps/admin`
 
 - A user has one visible account per provider and one or more meters (`session`, `weekly`, `monthly`, `other`).
 - Units are input tokens plus output tokens from the upstream usage fields.
-- Before forwarding, the proxy locks the user's meters and reserves 50 units. Concurrent requests near the limit cannot both pass if the reservation would exhaust the meter. After the stream, the reservation is replaced with actual usage.
+- Before forwarding, the proxy locks the user's meters and reserves every remaining unit on those meters. A second request for the same user and provider cannot start until the first settles, so concurrent large requests cannot overshoot the limit. After the stream, the reservation is replaced with actual usage.
+- Reservations last 10 minutes and are refreshed every 2 seconds while the stream is open. If a reservation row is already gone at settle time, usage is still added to the meters.
+- Usage is parsed as the stream passes, so a long response is not capped by a 2 MB capture buffer. If the client disconnects, the deferred handler still settles from the usage seen so far.
 - If usage cannot be parsed, a successful request still counts 1 unit so a silent stream cannot be free.
+- Only `POST /anthropic/v1/messages` and `POST /codex/v1/responses` are forwarded. The model name must match the provider being charged.
 
 ## Local upstream
 
@@ -55,7 +58,14 @@ Choices made without stopping to ask:
 - Setup mail is not sent. `sendSetupEmail` is the empty hook for a later sender.
 - Server permissions exist now. Server management endpoints do not.
 - Allowances are unchanged. App, release, and quota controls stay for the next stage.
-- Role names are global. A region-scoped admin can see role definitions if they have `roles.view`, but they still cannot see users or usage outside their regions, and they cannot grant a permission or region they do not hold.
+- Role names are global. A caller can list, edit, delete, assign, or unassign a role only when every grant on that role is within the caller's own permissions and regions.
+- A non-owner admin cannot change the owner or anyone who holds a permission or region the caller does not hold. That check lives in `apps/api/src/manage.ts` and is used by every route that acts on another user.
+- `/api/auth/*` forwards only password sign-in and get-session. Other Better Auth routes stay closed so they cannot skip 2FA, disabled accounts, or DevSpace history.
+- GitHub OAuth state is bound to an HttpOnly cookie set when sign-in starts.
+- Replacing confirmed 2FA requires the current factor. The live secret stays in place until the new secret is confirmed.
+- Password and 2FA failures are limited per user as well as per IP. The per-user limits are higher so one address cannot lock a real user out as easily as the per-IP limit locks that address.
+- Ownership transfer updates both users in one database transaction.
+- `apps/api/src/app.ts` only builds the Fastify app and registers route modules. Shared owner, region, and scope checks stay in `manage.ts` and `access.ts`.
 
 See [api-permissions.md](api-permissions.md) for the dashboard contract.
 

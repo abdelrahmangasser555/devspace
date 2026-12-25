@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"path"
 	"strings"
 	"sync"
 	"time"
@@ -21,7 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const reserveEstimate int64 = 50
+const reservationTTL = 10 * time.Minute
 
 var hopHeaders = []string{
 	"Connection", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization",
@@ -90,6 +91,33 @@ func (s *Server) usage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		cleaned, ok := cleanProxyPath(r.URL.Path, r.URL.RawPath)
+		upstreamPath, allowed := allowedProxyRoute(r.Method, cleaned, provider, prefix)
+		if !ok || !allowed {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found."})
+			return
+		}
+		body, err := io.ReadAll(io.LimitReader(r.Body, 8<<20))
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Could not read request."})
+			return
+		}
+		_ = r.Body.Close()
+		model := requestModel(body)
+		if !modelAllowed(provider, model) {
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"type": "error",
+				"error": map[string]any{
+					"type":    "model_not_allowed",
+					"message": "That model is not available on this provider.",
+				},
+			})
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		r.URL.Path = cleaned
+		r.URL.RawPath = ""
+
 		id, err := s.authenticate(r)
 		if err != nil {
 			writeAuthError(w, err)
@@ -123,7 +151,33 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 		}
 
 		released := false
+		settled := false
+		rec := &captureWriter{ResponseWriter: w, status: 200}
 		defer func() {
+			if recovered := recover(); recovered != nil {
+				if recovered != http.ErrAbortHandler {
+					panic(recovered)
+				}
+			}
+			if !settled {
+				units, inTok, outTok := rec.usage()
+				status := "interrupted"
+				if rec.status >= 400 {
+					status = "error"
+					units = 0
+				} else if units <= 0 && rec.wrote {
+					units = 1
+				}
+				if err := s.settle(context.Background(), id, provider, reservationIDs, units, inTok, outTok, status); err != nil {
+					log.Printf("settle failed: %v", err)
+					if !released {
+						_ = s.release(context.Background(), reservationIDs)
+					}
+				} else {
+					released = true
+				}
+				settled = true
+			}
 			if !released {
 				_ = s.release(context.Background(), reservationIDs)
 			}
@@ -133,10 +187,8 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 		originalDirector := proxy.Director
 		proxy.Director = func(req *http.Request) {
 			originalDirector(req)
-			req.URL.Path = strings.TrimPrefix(r.URL.Path, prefix)
-			if req.URL.Path == "" {
-				req.URL.Path = "/"
-			}
+			req.URL.Path = upstreamPath
+			req.URL.RawPath = ""
 			req.Host = s.upstream.Host
 			req.Header.Del("Authorization")
 			req.Header.Del("X-Api-Key")
@@ -149,7 +201,6 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 			writeJSON(rw, http.StatusBadGateway, map[string]string{"error": "The AI upstream is unavailable."})
 		}
 
-		rec := &captureWriter{ResponseWriter: w, status: 200}
 		proxy.ModifyResponse = func(resp *http.Response) error {
 			for _, h := range hopHeaders {
 				resp.Header.Del(h)
@@ -173,6 +224,7 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 				case <-stopWatch:
 					return
 				case <-ticker.C:
+					_ = s.refreshReservations(context.Background(), reservationIDs)
 					if !s.tokenStillAllowed(context.Background(), id.TokenID) {
 						cancel()
 						return
@@ -182,7 +234,7 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 		}()
 		proxy.ServeHTTP(rec, r.WithContext(ctx))
 
-		units, inTok, outTok := parseUsage(rec.body.Bytes(), provider)
+		units, inTok, outTok := rec.usage()
 		if units <= 0 {
 			units = 1
 		}
@@ -193,16 +245,19 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 		}
 		if err := s.settle(context.Background(), id, provider, reservationIDs, units, inTok, outTok, status); err != nil {
 			log.Printf("settle failed: %v", err)
+		} else {
+			released = true
 		}
-		released = true
+		settled = true
 	}
 }
 
 type captureWriter struct {
 	http.ResponseWriter
-	status int
-	body   bytes.Buffer
-	mu     sync.Mutex
+	status  int
+	wrote   bool
+	scanner usageScanner
+	mu      sync.Mutex
 }
 
 func (c *captureWriter) WriteHeader(status int) {
@@ -212,9 +267,8 @@ func (c *captureWriter) WriteHeader(status int) {
 
 func (c *captureWriter) Write(p []byte) (int, error) {
 	c.mu.Lock()
-	if c.body.Len() < 2_000_000 {
-		_, _ = c.body.Write(p)
-	}
+	c.wrote = true
+	c.scanner.Write(p)
 	c.mu.Unlock()
 	if f, ok := c.ResponseWriter.(http.Flusher); ok {
 		n, err := c.ResponseWriter.Write(p)
@@ -222,6 +276,12 @@ func (c *captureWriter) Write(p []byte) (int, error) {
 		return n, err
 	}
 	return c.ResponseWriter.Write(p)
+}
+
+func (c *captureWriter) usage() (int64, int64, int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.scanner.Usage()
 }
 
 func (c *captureWriter) Flush() {
@@ -304,7 +364,7 @@ func (s *Server) reserve(ctx context.Context, id *identity, provider string) ([]
 		), 0))
 		WHERE a.user_id = $1 AND a.provider = $2
 	`, id.UserID, provider)
-	_, _ = tx.Exec(ctx, `DELETE FROM allowance_reservations WHERE expires_at < now()`)
+	_, _ = tx.Exec(ctx, `DELETE FROM allowance_reservations WHERE user_id = $1 AND expires_at < now()`, id.UserID)
 
 	rows, err := tx.Query(ctx, `
 		SELECT id, limit_units, used_units, reserved_units
@@ -318,7 +378,7 @@ func (s *Server) reserve(ctx context.Context, id *identity, provider string) ([]
 	defer rows.Close()
 
 	type meter struct {
-		id                         string
+		id                    string
 		limit, used, reserved int64
 	}
 	var meters []meter
@@ -342,18 +402,22 @@ func (s *Server) reserve(ctx context.Context, id *identity, provider string) ([]
 	}
 
 	var ids []string
-	expires := time.Now().Add(10 * time.Minute)
+	expires := time.Now().Add(reservationTTL)
 	for _, m := range meters {
+		remain := m.limit - m.used - m.reserved
+		if remain <= 0 {
+			return nil, errAllowanceExhausted
+		}
 		rid := newID("rsv")
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO allowance_reservations (id, allowance_id, user_id, units, expires_at)
 			VALUES ($1,$2,$3,$4,$5)
-		`, rid, m.id, id.UserID, reserveEstimate, expires); err != nil {
+		`, rid, m.id, id.UserID, remain, expires); err != nil {
 			return nil, err
 		}
 		if _, err := tx.Exec(ctx, `
 			UPDATE allowances SET reserved_units = reserved_units + $2, updated_at = now() WHERE id = $1
-		`, m.id, reserveEstimate); err != nil {
+		`, m.id, remain); err != nil {
 			return nil, err
 		}
 		ids = append(ids, rid)
@@ -362,6 +426,18 @@ func (s *Server) reserve(ctx context.Context, id *identity, provider string) ([]
 		return nil, err
 	}
 	return ids, nil
+}
+
+func (s *Server) refreshReservations(ctx context.Context, reservationIDs []string) error {
+	if len(reservationIDs) == 0 {
+		return nil
+	}
+	_, err := s.pool.Exec(ctx, `
+		UPDATE allowance_reservations
+		SET expires_at = now() + interval '10 minutes'
+		WHERE id = ANY($1)
+	`, reservationIDs)
+	return err
 }
 
 func (s *Server) release(ctx context.Context, reservationIDs []string) error {
@@ -396,6 +472,7 @@ func (s *Server) settle(ctx context.Context, id *identity, provider string, rese
 	}
 	defer tx.Rollback(ctx)
 
+	found := 0
 	for _, rid := range reservationIDs {
 		var allowanceID string
 		var reserved int64
@@ -406,6 +483,7 @@ func (s *Server) settle(ctx context.Context, id *identity, provider string, rese
 		if err != nil {
 			return err
 		}
+		found++
 		_, err = tx.Exec(ctx, `
 			UPDATE allowances
 			SET reserved_units = GREATEST(0, reserved_units - $2),
@@ -417,6 +495,16 @@ func (s *Server) settle(ctx context.Context, id *identity, provider string, rese
 			return err
 		}
 		_, _ = tx.Exec(ctx, `DELETE FROM allowance_reservations WHERE id = $1`, rid)
+	}
+	if found == 0 && len(reservationIDs) > 0 {
+		_, err = tx.Exec(ctx, `
+			UPDATE allowances
+			SET used_units = used_units + $3, updated_at = now()
+			WHERE user_id = $1 AND provider = $2
+		`, id.UserID, provider, units)
+		if err != nil {
+			return err
+		}
 	}
 
 	_, err = tx.Exec(ctx, `
@@ -497,39 +585,154 @@ func (s *Server) quotaAccounts(ctx context.Context, userID string) ([]quotaAccou
 }
 
 func parseUsage(body []byte, provider string) (units, inTok, outTok int64) {
-	text := string(body)
-	// JSON body
-	var generic map[string]any
-	if json.Unmarshal(body, &generic) == nil {
-		inTok, outTok = usageFromMap(generic)
-	}
-	// SSE chunks
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
-		if !strings.HasPrefix(line, "data:") {
-			continue
-		}
-		payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-		if payload == "" || payload == "[DONE]" {
-			continue
-		}
-		var chunk map[string]any
-		if json.Unmarshal([]byte(payload), &chunk) != nil {
-			continue
-		}
-		i, o := usageFromMap(chunk)
-		if i > inTok {
-			inTok = i
-		}
-		if o > outTok {
-			outTok = o
-		}
-	}
-	units = inTok + outTok
+	var scanner usageScanner
+	_, _ = scanner.Write(body)
+	units, inTok, outTok = scanner.Usage()
 	if units == 0 && provider != "" {
 		units = 0
 	}
 	return units, inTok, outTok
+}
+
+type usageScanner struct {
+	pending []byte
+	jsonBuf []byte
+	asJSON  bool
+	started bool
+	inTok   int64
+	outTok  int64
+}
+
+func (s *usageScanner) Write(p []byte) (int, error) {
+	if !s.started {
+		s.started = true
+		trimmed := bytes.TrimSpace(p)
+		s.asJSON = len(trimmed) > 0 && (trimmed[0] == '{' || trimmed[0] == '[')
+	}
+	if s.asJSON {
+		if len(s.jsonBuf) < 8<<20 {
+			remain := (8 << 20) - len(s.jsonBuf)
+			if len(p) > remain {
+				s.jsonBuf = append(s.jsonBuf, p[:remain]...)
+			} else {
+				s.jsonBuf = append(s.jsonBuf, p...)
+			}
+		}
+		return len(p), nil
+	}
+	s.pending = append(s.pending, p...)
+	for {
+		i := bytes.IndexByte(s.pending, '\n')
+		if i < 0 {
+			break
+		}
+		s.consumeLine(s.pending[:i])
+		s.pending = s.pending[i+1:]
+	}
+	if len(s.pending) > 1<<20 {
+		s.pending = s.pending[len(s.pending)-(1<<20):]
+	}
+	return len(p), nil
+}
+
+func (s *usageScanner) consumeLine(line []byte) {
+	text := strings.TrimSpace(string(line))
+	if !strings.HasPrefix(text, "data:") {
+		return
+	}
+	payload := strings.TrimSpace(strings.TrimPrefix(text, "data:"))
+	if payload == "" || payload == "[DONE]" {
+		return
+	}
+	var chunk map[string]any
+	if json.Unmarshal([]byte(payload), &chunk) != nil {
+		return
+	}
+	i, o := usageFromMap(chunk)
+	if i > s.inTok {
+		s.inTok = i
+	}
+	if o > s.outTok {
+		s.outTok = o
+	}
+}
+
+func (s *usageScanner) Usage() (int64, int64, int64) {
+	if s.asJSON {
+		var generic map[string]any
+		if json.Unmarshal(s.jsonBuf, &generic) == nil {
+			inTok, outTok := usageFromMap(generic)
+			if inTok > s.inTok {
+				s.inTok = inTok
+			}
+			if outTok > s.outTok {
+				s.outTok = outTok
+			}
+		}
+	} else if len(s.pending) > 0 {
+		s.consumeLine(s.pending)
+		s.pending = nil
+	}
+	return s.inTok + s.outTok, s.inTok, s.outTok
+}
+
+func cleanProxyPath(rawPath, escapedPath string) (string, bool) {
+	pathValue := rawPath
+	if escapedPath != "" {
+		decoded, err := url.PathUnescape(escapedPath)
+		if err != nil {
+			return "", false
+		}
+		pathValue = decoded
+	}
+	if pathValue == "" || strings.Contains(pathValue, "\\") || strings.Contains(pathValue, "\x00") || strings.Contains(pathValue, "..") {
+		return "", false
+	}
+	cleaned := path.Clean("/" + strings.TrimPrefix(pathValue, "/"))
+	if cleaned != pathValue && cleaned+"/" != pathValue {
+		return "", false
+	}
+	return cleaned, true
+}
+
+func allowedProxyRoute(method, cleaned, provider, prefix string) (string, bool) {
+	if method != http.MethodPost {
+		return "", false
+	}
+	switch {
+	case provider == "claude" && cleaned == prefix+"/v1/messages":
+		return "/v1/messages", true
+	case provider == "codex" && cleaned == prefix+"/v1/responses":
+		return "/v1/responses", true
+	default:
+		return "", false
+	}
+}
+
+func requestModel(body []byte) string {
+	var payload struct {
+		Model string `json:"model"`
+	}
+	if json.Unmarshal(body, &payload) != nil {
+		return ""
+	}
+	return payload.Model
+}
+
+func modelAllowed(provider, model string) bool {
+	name := strings.ToLower(strings.TrimSpace(model))
+	if name == "" {
+		return false
+	}
+	if provider == "claude" {
+		return strings.HasPrefix(name, "claude")
+	}
+	return strings.HasPrefix(name, "codex") ||
+		strings.HasPrefix(name, "gpt-") ||
+		strings.HasPrefix(name, "o1") ||
+		strings.HasPrefix(name, "o3") ||
+		strings.HasPrefix(name, "o4") ||
+		strings.HasPrefix(name, "chatgpt")
 }
 
 func usageFromMap(m map[string]any) (int64, int64) {
@@ -614,6 +817,3 @@ func newID(prefix string) string {
 	_, _ = rand.Read(b[:])
 	return prefix + "_" + hex.EncodeToString(b[:])
 }
-
-// silence unused import if io is needed later
-var _ = io.Discard

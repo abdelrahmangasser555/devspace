@@ -5,6 +5,8 @@ import { env } from "./env.js";
 import { finishPrimarySignIn } from "./signin.js";
 import { findUserIdByEmail, hashSecret, loadUserAuth, normalizeEmail, randomToken } from "./identity.js";
 import { assertNotLocked, clearFailures, rateKey, recordFailure } from "./rate-limit.js";
+import { clearOauthStateCookie, readCookie, setOauthStateCookie } from "./cookies.js";
+import { timingSafeEqual } from "node:crypto";
 
 const GENERIC_SIGN_IN = { error: "Sign-in failed." };
 
@@ -28,7 +30,14 @@ export async function startGithubSignIn(pool: Pool, request: FastifyRequest, rep
   url.searchParams.set("redirect_uri", `${env.authUrl}/v1/auth/github/callback`);
   url.searchParams.set("scope", "read:user user:email");
   url.searchParams.set("state", state);
+  setOauthStateCookie(reply, state);
   return reply.redirect(url.toString());
+}
+
+function statesMatch(left: string, right: string): boolean {
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 export async function finishGithubSignIn(pool: Pool, request: FastifyRequest, reply: FastifyReply) {
@@ -38,8 +47,10 @@ export async function finishGithubSignIn(pool: Pool, request: FastifyRequest, re
   if (!(await assertNotLocked(pool, key, "sign_in"))) {
     return reply.code(429).send({ error: "Too many attempts. Try again later." });
   }
-  if (!query.code || !query.state || !env.githubClientId || !env.githubClientSecret) {
+  const cookieState = readCookie(request.headers.cookie, "devspace.oauth_state");
+  if (!query.code || !query.state || !cookieState || !statesMatch(cookieState, query.state) || !env.githubClientId || !env.githubClientSecret) {
     await recordFailure(pool, key, "sign_in");
+    clearOauthStateCookie(reply);
     return reply.code(401).send(GENERIC_SIGN_IN);
   }
   const stored = await pool.query(
@@ -106,6 +117,7 @@ export async function finishGithubSignIn(pool: Pool, request: FastifyRequest, re
   }
 
   await clearFailures(pool, key, "sign_in");
+  clearOauthStateCookie(reply);
   return finishPrimarySignIn(pool, request, reply, matchedUserId, "github");
 }
 

@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import { roleInScope, type EffectiveAccess } from "./access.js";
 
 export async function loadAdminUser(pool: Pool, userId: string) {
   const user = await pool.query(
@@ -28,6 +29,17 @@ export async function loadAdminUser(pool: Pool, userId: string) {
     signInMethods: Object.fromEntries(methods.rows.map((row) => [row.provider_id, row.enabled])),
     roles: roles.rows,
   };
+}
+
+export async function loadVisibleAdminUser(pool: Pool, access: EffectiveAccess, userId: string) {
+  const user = await loadAdminUser(pool, userId);
+  if (!user) return null;
+  if (access.isOwner) return user;
+  const roles = [];
+  for (const role of user.roles) {
+    if (await roleInScope(pool, access, role.id)) roles.push(role);
+  }
+  return { ...user, roles };
 }
 
 export function publicUser(row: Record<string, unknown>) {

@@ -76,3 +76,35 @@ export function visibleRegionFilter(
   if (scope.length === 0) return { sql: "FALSE", params: [] };
   return { sql: `${column} = ANY($SCOPE)`, params: [scope] };
 }
+
+export function grantsWithinScope(
+  access: EffectiveAccess,
+  grants: { permission: string; regionId: string | null }[],
+): boolean {
+  return grants.every((grant) => isGrantHeld(access, grant.permission, grant.regionId));
+}
+
+function isGrantHeld(access: EffectiveAccess, permission: string, regionId: string | null): boolean {
+  return (PERMISSIONS as readonly string[]).includes(permission) && holdsGrant(access, permission as Permission, regionId);
+}
+
+export async function loadRoleGrants(
+  pool: Pool,
+  roleId: string,
+): Promise<{ permission: string; regionId: string | null }[]> {
+  const rows = await pool.query(`SELECT permission, region_id FROM role_permissions WHERE role_id = $1`, [roleId]);
+  return rows.rows.map((row) => ({ permission: row.permission as string, regionId: (row.region_id as string | null) ?? null }));
+}
+
+export async function roleInScope(pool: Pool, access: EffectiveAccess, roleId: string): Promise<boolean> {
+  if (access.isOwner) return true;
+  return grantsWithinScope(access, await loadRoleGrants(pool, roleId));
+}
+
+export async function canManageUser(pool: Pool, access: EffectiveAccess, targetUserId: string): Promise<boolean> {
+  if (access.isOwner) return true;
+  const target = await pool.query(`SELECT "isOwner" FROM "user" WHERE id = $1`, [targetUserId]);
+  if (!target.rowCount || target.rows[0].isOwner) return false;
+  const targetAccess = await loadEffectiveAccess(pool, targetUserId);
+  return grantsWithinScope(access, targetAccess.grants);
+}

@@ -13,17 +13,20 @@ Read [AGENTS.md](AGENTS.md) before changing the repo. The plan is in [docs/roadm
 | `apps/api` | 3001 | Sign-in, users, allowances, tokens |
 | `apps/ai-proxy` | 8080 | Token check, allowance, Claude/Codex streaming, `GET /v1/usage` |
 | `apps/developer-web` | 3003 | Developer sign-in shell |
-| `deploy/mock-cliproxy` | 8317 | Stand-in for CLIProxyAPI |
+| `deploy/mock-cliproxy` | 8317 | Stand-in for CLIProxyAPI. No real AI account. |
 | `harnesses/test-echo` | 3100 | Example MCP harness |
 | Postgres | 5432 | Users, token hashes, allowances, usage |
 
 The admin desktop app is started separately with `pnpm admin:dev`. It talks to a configurable API address.
+
+Real pooled credentials never enter a user pod. Locally, the mock upstream returns fake credential headers; the proxy strips them.
 
 ## Setup
 
 Requirements: Node 22, pnpm 10, Go 1.22, Rust stable, PostgreSQL 16, `curl`, `jq`. The admin app also needs the [Tauri Linux libraries](https://v2.tauri.app/start/prerequisites/).
 
 ```bash
+# Ubuntu example
 sudo apt-get install -y postgresql postgresql-contrib jq
 sudo pg_ctlcluster 16 main start
 sudo -u postgres psql -c "CREATE USER devspace WITH PASSWORD 'devspace' SUPERUSER;"
@@ -58,6 +61,13 @@ Admin desktop:
 pnpm admin:dev
 ```
 
+Create the first admin yourself:
+
+```bash
+pnpm migrate
+ADMIN_EMAIL=admin@devspace.local ADMIN_PASSWORD=change-me-admin pnpm create-admin
+```
+
 ## Prove the slice
 
 With the stack running:
@@ -65,6 +75,8 @@ With the stack running:
 ```bash
 bash scripts/e2e.sh
 ```
+
+The script signs in as the owner, creates a user with a setup link, sets allowances, signs in as that user, issues a token, streams mocked Claude and Codex, checks usage, exhausts the allowance, revokes the token, calls every registered harness tool, and checks that a disabled user is locked out.
 
 ## Harnesses
 
@@ -76,6 +88,78 @@ pnpm mcp:config
 
 A registered harness is added to the generated Claude Code, Codex, Cursor, and OpenBot configs. Apps do not change.
 
+## API endpoints
+
+Session cookies come from the API. The developer web app sends those cookies. The admin desktop app keeps the cookie in Rust. CLI / proxy / MCP use a DevSpace bearer token.
+
+### Auth
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| POST | `/api/auth/sign-in/email` | none | Email and password sign-in |
+| GET | `/v1/auth/github/start` | none | Start GitHub sign-in |
+| POST | `/v1/auth/2fa/verify` | challenge | Finish sign-in with TOTP or a recovery code |
+| POST | `/v1/auth/sign-out` | session | End the session |
+| GET | `/api/auth/get-session` | session | Current Better Auth session |
+| GET | `/health` | none | Liveness |
+| GET | `/v1/me` | session | Signed-in user |
+| GET | `/v1/me/permissions` | session | Effective permissions for the dashboards |
+
+Public email sign-up is disabled. Admins create users and receive a one-time setup link. The first admin created by script becomes the owner. Full route and permission lists are in [docs/api-permissions.md](docs/api-permissions.md).
+
+### Developer (session)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/v1/tokens` | List tokens (prefix only, never the secret) |
+| POST | `/v1/tokens` | Issue a token; secret is returned once |
+| POST | `/v1/tokens/:id/revoke` | Revoke a token |
+| GET | `/v1/usage-summary` | Percentage used and left per meter |
+
+### Admin (session, permission and region checked on the server)
+
+Admin routes cover users, emails, sign-in methods, 2FA, setup links, roles, devbox access, allowances, usage, and action history. See [docs/api-permissions.md](docs/api-permissions.md).
+
+A session without admin permissions that calls `/v1/admin/*` gets `403`. No session gets `401`. A region-scoped admin asking for another region's user gets `404`. A non-owner admin cannot change the owner or anyone with wider permissions or regions. `/api/auth/*` exposes only password sign-in and get-session.
+
+### AI proxy (DevSpace token)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/health` | Liveness |
+| GET | `/v1/usage` | T3 Code `HttpQuotaResponse` v1 |
+| POST | `/anthropic/v1/messages` | Claude Messages, streamed through CLIProxyAPI |
+| POST | `/codex/v1/responses` | Codex Responses, streamed through CLIProxyAPI |
+
+`GET /v1/usage` matches T3 Code upstream `HttpQuotaResponse` v1. One account per provider. Several windows/meters per provider are allowed. Pooled account emails and ids are never included.
+
+When the allowance is used up the proxy returns `429` with `allowance_exhausted`. A revoked token returns `401` with `token_revoked`. Other paths under `/anthropic/` or `/codex/` return `404`. The model must belong to the provider being charged.
+
+## Connect a CLI
+
+Issue a token from `POST /v1/tokens` after signing in. Put only that token in the pod or shell.
+
+Claude Code:
+
+```bash
+export ANTHROPIC_BASE_URL=http://127.0.0.1:8080/anthropic
+export ANTHROPIC_AUTH_TOKEN="$DEVSPACE_TOKEN"
+```
+
+Codex (`~/.codex/config.toml`):
+
+```toml
+model_provider = "devspace"
+
+[model_providers.devspace]
+name = "DevSpace"
+base_url = "http://127.0.0.1:8080/codex"
+wire_api = "responses"
+env_key = "DEVSPACE_TOKEN"
+```
+
+MCP configs for Claude Code, Codex, Cursor, and OpenBot come from `pnpm mcp:config`. See [docs/cli-mcp.md](docs/cli-mcp.md).
+
 ## Tests and CI
 
 ```bash
@@ -86,6 +170,10 @@ bash scripts/e2e.sh
 ```
 
 CI checks TypeScript, Go, and Rust on Linux, including a desktop build. Windows and macOS bundles run only from the manual Desktop bundles workflow.
+
+## Cursor proxy test
+
+CLIProxyAPI has no Cursor account support. Findings from pointing `@cursor/sdk` 1.7.0 at a local stub are in [docs/cursor-proxy-test.md](docs/cursor-proxy-test.md).
 
 ## Layout
 
