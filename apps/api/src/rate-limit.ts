@@ -51,17 +51,8 @@ export function rateKey(parts: string[]): string {
   return createHash("sha256").update(parts.join("|").toLowerCase()).digest("hex");
 }
 
-function lockIds(spec: RateLimitSpec): [number, number] {
-  const digest = createHash("sha256").update(`${spec.kind}\0${spec.key}`).digest();
-  return [digest.readInt32BE(0), digest.readInt32BE(4)];
-}
-
 function sortSpecs(specs: RateLimitSpec[]): RateLimitSpec[] {
-  return [...specs].sort((left, right) => {
-    const [leftA, leftB] = lockIds(left);
-    const [rightA, rightB] = lockIds(right);
-    return leftA - rightA || leftB - rightB || left.kind.localeCompare(right.kind) || left.key.localeCompare(right.key);
-  });
+  return [...specs].sort((left, right) => left.kind.localeCompare(right.kind) || left.key.localeCompare(right.key));
 }
 
 function gateKeys(specs: RateLimitSpec[]): string[] {
@@ -144,64 +135,47 @@ async function withClient<T>(pool: Pool, fn: (client: PoolClient) => Promise<T>)
   }
 }
 
-async function lockSpecs(client: PoolClient, specs: RateLimitSpec[]): Promise<void> {
-  for (const spec of specs) {
-    const ids = lockIds(spec);
-    await client.query("SELECT pg_advisory_xact_lock($1, $2)", ids);
-  }
-}
-
 async function reserveAttempt(client: PoolClient, spec: RateLimitSpec): Promise<boolean> {
   const max = spec.max ?? MAX_FAILURES;
   const now = new Date();
-  await client.query(
-    `INSERT INTO auth_rate_limits (key, kind, failures, pending, window_started_at)
-     VALUES ($1, $2, 0, 0, $3)
-     ON CONFLICT (key, kind) DO NOTHING`,
-    [spec.key, spec.kind, now],
+  const reserved = await client.query(
+    `INSERT INTO auth_rate_limits (key, kind, failures, pending, window_started_at, pending_expires_at)
+     VALUES ($1, $2, 0, 1, $3, $4)
+     ON CONFLICT (key, kind) DO UPDATE SET
+       failures = CASE
+         WHEN auth_rate_limits.window_started_at <= $3::timestamptz - ($5 * interval '1 millisecond') THEN 0
+         ELSE auth_rate_limits.failures
+       END,
+       window_started_at = CASE
+         WHEN auth_rate_limits.window_started_at <= $3::timestamptz - ($5 * interval '1 millisecond') THEN $3
+         ELSE auth_rate_limits.window_started_at
+       END,
+       pending = CASE
+         WHEN auth_rate_limits.pending_expires_at IS NULL OR auth_rate_limits.pending_expires_at <= $3 THEN 1
+         ELSE auth_rate_limits.pending + 1
+       END,
+       pending_expires_at = $4
+     WHERE (auth_rate_limits.locked_until IS NULL OR auth_rate_limits.locked_until <= $3)
+       AND (
+         CASE
+           WHEN auth_rate_limits.window_started_at <= $3::timestamptz - ($5 * interval '1 millisecond') THEN 0
+           ELSE auth_rate_limits.failures
+         END
+         + CASE
+           WHEN auth_rate_limits.pending_expires_at IS NULL OR auth_rate_limits.pending_expires_at <= $3 THEN 0
+           ELSE auth_rate_limits.pending
+         END
+       ) < $6
+     RETURNING key`,
+    [spec.key, spec.kind, now, new Date(now.getTime() + PENDING_MS), WINDOW_MS, max],
   );
-  const current = await client.query(
-    `SELECT failures, pending, window_started_at, locked_until, pending_expires_at
-     FROM auth_rate_limits WHERE key = $1 AND kind = $2 FOR UPDATE`,
-    [spec.key, spec.kind],
-  );
-  const row = current.rows[0] as {
-    failures: number;
-    pending: number;
-    window_started_at: Date;
-    locked_until: Date | null;
-    pending_expires_at: Date | null;
-  };
-  let failures = row.failures;
-  let pending = row.pending;
-  if (!row.pending_expires_at || new Date(row.pending_expires_at).getTime() <= now.getTime()) pending = 0;
-  if (row.locked_until && new Date(row.locked_until).getTime() > now.getTime()) {
-    await client.query(`UPDATE auth_rate_limits SET pending = $3 WHERE key = $1 AND kind = $2`, [spec.key, spec.kind, pending]);
-    return false;
-  }
-  if (new Date(row.window_started_at).getTime() <= now.getTime() - WINDOW_MS) failures = 0;
-  if (failures + pending >= max) {
-    await client.query(
-      `UPDATE auth_rate_limits SET failures = $3, pending = $4 WHERE key = $1 AND kind = $2`,
-      [spec.key, spec.kind, failures, pending],
-    );
-    return false;
-  }
-  await client.query(
-    `UPDATE auth_rate_limits
-     SET failures = $3, pending = $4, pending_expires_at = $5,
-         window_started_at = CASE WHEN $6 THEN $7 ELSE window_started_at END
-     WHERE key = $1 AND kind = $2`,
-    [spec.key, spec.kind, failures, pending + 1, new Date(now.getTime() + PENDING_MS), failures === 0, now],
-  );
-  return true;
+  return Boolean(reserved.rowCount);
 }
 
 async function finishAttempt(pool: Pool, specs: RateLimitSpec[], outcome: "fail" | "succeed" | "drop"): Promise<void> {
   await withClient(pool, async (client) => {
     await client.query("BEGIN");
     try {
-      await lockSpecs(client, specs);
       const now = new Date();
       for (const spec of specs) {
         await client.query(
@@ -234,10 +208,11 @@ export async function holdRateLimit(pool: Pool, specs: RateLimitSpec[]): Promise
   const ordered = sortSpecs(specs);
   let reserved = false;
   try {
+    // One short transaction on a pooled client. The row update is atomic, and
+    // the client is released before the password, code, or GitHub call.
     const locked = await withClient(pool, async (client) => {
       await client.query("BEGIN");
       try {
-        await lockSpecs(client, ordered);
         for (const spec of ordered) {
           if (!(await reserveAttempt(client, spec))) {
             await client.query("ROLLBACK");

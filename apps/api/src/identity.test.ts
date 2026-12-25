@@ -1083,8 +1083,17 @@ test("correct password is not counted as a failure and guesses still lock", asyn
   let heldSince = 0;
   const started = Date.now();
   while (Date.now() - started < 400) {
-    const advisory = await pool.query(`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory'`);
-    if ((advisory.rows[0].n as number) > 0) {
+    const held = await pool.query(
+      `SELECT count(*)::int AS n
+       FROM pg_stat_activity
+       WHERE datname = current_database()
+         AND pid <> pg_backend_pid()
+         AND (
+           state = 'idle in transaction'
+           OR pid IN (SELECT pid FROM pg_locks WHERE locktype = 'advisory')
+         )`,
+    );
+    if ((held.rows[0].n as number) > 0) {
       if (!heldSince) heldSince = Date.now();
       longestHoldMs = Math.max(longestHoldMs, Date.now() - heldSince);
     } else {
@@ -1094,7 +1103,7 @@ test("correct password is not counted as a failure and guesses still lock", asyn
   const guessResults = await guesses;
   const unauthorized = guessResults.filter((result) => result.status === 401).length;
   assert.ok(unauthorized <= 5, `expected at most 5 password guesses, got ${unauthorized}`);
-  assert.ok(longestHoldMs < 80, `password hashing held an advisory lock for ${longestHoldMs} ms`);
+  assert.ok(longestHoldMs < 80, `password hashing held a database lock or open transaction for ${longestHoldMs} ms`);
 });
 
 test("role assign and unassign roll back when history cannot be written", async () => {

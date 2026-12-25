@@ -752,11 +752,12 @@ func (s *Server) authenticate(r *http.Request) (*identity, error) {
 	var twoFactorEnforced bool
 	var twoFactorEnabled bool
 	err := s.pool.QueryRow(r.Context(), `
-		SELECT t.id, t.user_id, t.revoked_at, u.disabled, u."devboxEnabled",
-		       u."twoFactorEnforced", u."twoFactorEnabled", u."companyId"
-		FROM devspace_tokens t
-		JOIN "user" u ON u.id = t.user_id
-		WHERE t.token_hash = $1
+		UPDATE devspace_tokens t
+		SET last_used_at = now()
+		FROM "user" u
+		WHERE t.token_hash = $1 AND u.id = t.user_id
+		RETURNING t.id, t.user_id, t.revoked_at, u.disabled, u."devboxEnabled",
+		          u."twoFactorEnforced", u."twoFactorEnabled", u."companyId"
 	`, hash).Scan(&id.TokenID, &id.UserID, &revoked, &disabled, &devboxEnabled, &twoFactorEnforced, &twoFactorEnabled, &id.CompanyID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errUnauthorized
@@ -770,7 +771,6 @@ func (s *Server) authenticate(r *http.Request) (*identity, error) {
 	if disabled || !devboxEnabled || (twoFactorEnforced && !twoFactorEnabled) {
 		return nil, errDisabled
 	}
-	_, _ = s.pool.Exec(r.Context(), `UPDATE devspace_tokens SET last_used_at = now() WHERE id = $1`, id.TokenID)
 	return &id, nil
 }
 
@@ -901,14 +901,17 @@ func (s *Server) reserve(ctx context.Context, id *identity, provider string, est
 	defer tx.Rollback(ctx)
 
 	_, _ = tx.Exec(ctx, `
+		WITH expired AS (
+			DELETE FROM allowance_reservations
+			WHERE user_id = $1 AND expires_at < now()
+			RETURNING allowance_id, units
+		)
 		UPDATE allowances a
 		SET reserved_units = GREATEST(0, reserved_units - COALESCE((
-			SELECT SUM(units) FROM allowance_reservations r
-			WHERE r.allowance_id = a.id AND r.expires_at < now()
+			SELECT SUM(units) FROM expired WHERE allowance_id = a.id
 		), 0))
 		WHERE a.user_id = $1 AND a.provider = $2
 	`, id.UserID, provider)
-	_, _ = tx.Exec(ctx, `DELETE FROM allowance_reservations WHERE user_id = $1 AND expires_at < now()`, id.UserID)
 
 	rows, err := tx.Query(ctx, `
 		SELECT id, limit_units, used_units, reserved_units

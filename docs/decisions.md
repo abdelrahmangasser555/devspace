@@ -11,7 +11,7 @@ The owner asked to approve dashboard design before any UI is built. `apps/admin`
 - **API:** TypeScript + Fastify. Sign-in and dashboards can change without restarting the AI proxy.
 - **AI proxy:** Go, as proposed. Streaming SSE is straightforward with `net/http` reverse proxy and `FlushInterval = -1`.
 - **Auth:** Better Auth still stores sessions and password hashes. DevSpace owns sign-in policy: several emails, per-user password/GitHub switches, and 2FA after every method. Public sign-up is off. Admins create users and receive a one-time setup link. `pnpm create-admin` creates the first owner.
-- **Database access:** SQL migrations in `packages/db`, `pg` in Node, `pgx` in Go.
+- **Database access:** SQL migrations in `packages/db`, `pg` in Node, `pgx` in Go. Application queries must work through a transaction-mode pooler such as PgBouncer. Do not use session advisory locks, session `SET`, temporary tables, or `LISTEN`/`NOTIFY`. A transaction may hold a pooled connection only for the statements inside that transaction.
 
 ## Tokens
 
@@ -66,7 +66,7 @@ Choices made without stopping to ask:
 - `/api/auth/*` forwards only password sign-in and get-session. Other Better Auth routes stay closed so they cannot skip 2FA, disabled accounts, or DevSpace history.
 - GitHub OAuth state is bound to an HttpOnly cookie set when sign-in starts.
 - Replacing confirmed 2FA requires the current factor. The live secret stays in place until the new secret is confirmed.
-- Password and 2FA failures are limited per user as well as per IP. The per-user limits are higher so one address cannot lock a real user out as easily as the per-IP limit locks that address. Each guess reserves the attempt in one short transaction before the password, code, or setup secret is checked, then clears that reservation on success, so simultaneous password, 2FA, recovery-code, and setup-link attempts cannot slip past the limit. The database lock is released before hashing. A correct password is not stored as a failure. Rate-limit checks use the request pool. At most 2 attempts for the same key, and 8 attempts in total, hash at once. Up to 24 attempts for one key may wait for a slot so a short burst still reaches the lockout. A further attempt gets `503` immediately, so a sign-in flood cannot open a database connection per guess.
+- Password and 2FA failures are limited per user as well as per IP. The per-user limits are higher so one address cannot lock a real user out as easily as the per-IP limit locks that address. Each guess reserves the attempt with one atomic upsert in a short transaction before the password, code, or setup secret is checked, then clears that reservation on success, so simultaneous password, 2FA, recovery-code, and setup-link attempts cannot slip past the limit. The transaction ends and the pooled connection is released before hashing or a GitHub call. A correct password is not stored as a failure. Rate-limit checks use the request pool and do not open a connection per attempt. At most 2 attempts for the same key, and 8 attempts in total, hash at once. Up to 24 attempts for one key may wait for a slot so a short burst still reaches the lockout. A further attempt gets `503` immediately, so a sign-in flood cannot open a database connection per guess.
 - Ownership transfer updates both users and writes the history row in one database transaction.
 - `apps/api/src/app.ts` only builds the Fastify app and registers route modules. Shared owner, region, and scope checks stay in `manage.ts` and `access.ts`.
 
