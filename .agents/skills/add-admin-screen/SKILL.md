@@ -11,8 +11,8 @@ The owner must approve the design first. If there is no written approval, stop a
 
 1. Confirm design approval in the task or in `docs/areas/admin-desktop/decisions.md`. If it is missing, stop.
 2. Read `apps/admin-desktop/AGENTS.md`.
-3. Add shared pieces to `packages/ui` only when both dashboards need them. Keep sign-in and data-loading logic in `@devspace/dashboard-core`.
-4. Load data through `@devspace/api-client` and the Tauri transport. Do not `fetch` the API from the webview. Do not open Postgres. Do not copy session code out of `crates/desktop-session`.
+3. Add shared pieces to `packages/ui` only when both dashboards need them. Keep sign-in and data-loading logic in `@devspace/dashboard-core`. Keep admin control logic in `@devspace/admin-core` and `crates/admin-core`.
+4. Load data through `@devspace/api-client` and the Tauri transport, or through the Rust admin commands. Do not `fetch` the API from the webview. Do not open Postgres. Do not copy session code out of `crates/desktop-session`.
 5. Hide actions the user cannot perform, and still rely on the server permission check.
 6. Keep Tauri capabilities limited to the commands the screen uses.
 7. Run the desktop app and check the screen. Also check sign-in and sign-out still work.

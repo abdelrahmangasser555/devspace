@@ -29,6 +29,14 @@ Each permission is granted for one region or for every region (`regionId: null`)
 | `servers.add` | Reserved for adding servers. No server API exists yet. |
 | `servers.remove` | Reserved for removing servers. No server API exists yet. |
 | `servers.health` | Reserved for server health. No server API exists yet. |
+| `features.view` | List global feature switches and their reservations |
+| `features.manage` | Enable or disable a feature for every user. Requires an all-region grant. Disabling releases reserved resources. |
+| `releases.view` | List app releases, including the previous version |
+| `releases.manage` | Register a release or roll back. Requires an all-region grant. |
+| `defaults.view` | Read default devbox setup |
+| `defaults.manage` | Change default setup. Global defaults need an all-region grant. A region admin may change that region's defaults. |
+| `quotas.view` | See provider quota scaffolding |
+| `quotas.manage` | Set provider quota scaffolding |
 
 The owner holds every permission in every region. Nobody except the owner can change the owner. A caller cannot put a permission or region on a role, or assign a role, unless they already hold that same grant.
 
@@ -81,6 +89,20 @@ Public sign-up is disabled.
 | POST | `/v1/admin/users/:id/2fa-reset` | `users.2fa` |
 | POST | `/v1/admin/users/:id/setup-link` | `users.setup_links` |
 | PUT | `/v1/admin/users/:id/devbox` | `devbox.manage` |
+| GET | `/v1/admin/users/:id/devbox-access` | `devbox.view` |
+| PUT | `/v1/admin/users/:id/apps` | `devbox.manage` |
+| PUT | `/v1/admin/users/:id/channels` | `devbox.manage` |
+| PUT | `/v1/admin/users/:id/devbox-region` | `devbox.manage` |
+| PUT | `/v1/admin/users/:id/quotas` | `quotas.manage` |
+| GET | `/v1/admin/features` | `features.view` |
+| PUT | `/v1/admin/features/:id` | `features.manage`, all regions |
+| GET | `/v1/admin/apps/:appId/releases` | `releases.view` |
+| POST | `/v1/admin/apps/:appId/releases` | `releases.manage`, all regions |
+| POST | `/v1/admin/apps/:appId/rollback` | `releases.manage`, all regions |
+| GET | `/v1/admin/devbox-defaults` | `defaults.view` |
+| PUT | `/v1/admin/devbox-defaults` | `defaults.manage` |
+| GET | `/v1/admin/users/:id/region-migrations` | `devbox.view` |
+| POST | `/v1/admin/users/:id/region-migrations` | `devbox.manage` on both regions |
 | PUT | `/v1/admin/users/:id/allowances` | `allowances.manage` |
 | POST | `/v1/admin/users/:id/roles` | `roles.assign` |
 | DELETE | `/v1/admin/users/:id/roles/:roleId` | `roles.assign` |
