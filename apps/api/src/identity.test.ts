@@ -833,6 +833,95 @@ test("GitHub callback requires the browser that started sign-in", async () => {
   assert.equal(signed.status, 200);
 });
 
+test("simultaneous password guesses cannot pass the lockout", async () => {
+  const owner = await ownerCookie();
+  const created = await createUser(owner, {
+    name: "Burst Password",
+    emails: ["burst-password@devspace.test"],
+    regionId: "roushdy",
+  });
+  await setupPassword(created.setupUrl!, "burst-password-pass");
+  const results = await Promise.all(Array.from({ length: 20 }, () => signIn("burst-password@devspace.test", "wrong-password")));
+  const unauthorized = results.filter((result) => result.status === 401).length;
+  const locked = results.filter((result) => result.status === 429).length;
+  assert.equal(unauthorized + locked, 20);
+  assert.ok(unauthorized <= 5, `expected at most 5 password guesses, got ${unauthorized}`);
+  assert.ok(locked >= 15, `expected the extra guesses to be locked, got ${locked} locks`);
+  const after = await signIn("burst-password@devspace.test", "burst-password-pass");
+  assert.equal(after.status, 429);
+});
+
+test("simultaneous 2FA and recovery guesses cannot pass the lockout", async () => {
+  const owner = await ownerCookie();
+  const created = await createUser(owner, {
+    name: "Burst 2FA",
+    emails: ["burst-2fa@devspace.test"],
+    regionId: "roushdy",
+    twoFactorEnforced: true,
+  });
+  await setupPassword(created.setupUrl!, "burst-2fa-pass");
+  const first = await signIn("burst-2fa@devspace.test", "burst-2fa-pass");
+  const setup = await api("/v1/2fa/setup", { method: "POST", cookie: first.cookie });
+  const secret = String(setup.json?.secret);
+  await api("/v1/2fa/confirm", { method: "POST", cookie: first.cookie, body: { code: totpAt(secret) } });
+
+  const challenged = await signIn("burst-2fa@devspace.test", "burst-2fa-pass");
+  const totpGuesses = await Promise.all(
+    Array.from({ length: 20 }, () =>
+      api("/v1/auth/2fa/verify", {
+        method: "POST",
+        body: { challengeToken: challenged.json?.challengeToken, code: "000000" },
+      }),
+    ),
+  );
+  const totpRejected = totpGuesses.filter((result) => result.status === 401).length;
+  const totpLocked = totpGuesses.filter((result) => result.status === 429).length;
+  assert.equal(totpRejected + totpLocked, 20);
+  assert.ok(totpRejected <= 5, `expected at most 5 TOTP guesses, got ${totpRejected}`);
+  assert.ok(totpLocked >= 1);
+
+  const recoveryUser = await createUser(owner, {
+    name: "Burst Recovery",
+    emails: ["burst-recovery@devspace.test"],
+    regionId: "roushdy",
+    twoFactorEnforced: true,
+  });
+  await setupPassword(recoveryUser.setupUrl!, "burst-recovery-pass");
+  const recoveryFirst = await signIn("burst-recovery@devspace.test", "burst-recovery-pass");
+  const recoverySetup = await api("/v1/2fa/setup", { method: "POST", cookie: recoveryFirst.cookie });
+  await api("/v1/2fa/confirm", {
+    method: "POST",
+    cookie: recoveryFirst.cookie,
+    body: { code: totpAt(String(recoverySetup.json?.secret)) },
+  });
+  const recoveryChallenge = await signIn("burst-recovery@devspace.test", "burst-recovery-pass");
+  const recoveryGuesses = await Promise.all(
+    Array.from({ length: 20 }, () =>
+      api("/v1/auth/2fa/verify", {
+        method: "POST",
+        body: { challengeToken: recoveryChallenge.json?.challengeToken, recoveryCode: "NOT-A-REAL-CODE" },
+      }),
+    ),
+  );
+  const recoveryRejected = recoveryGuesses.filter((result) => result.status === 401).length;
+  const recoveryLocked = recoveryGuesses.filter((result) => result.status === 429).length;
+  assert.equal(recoveryRejected + recoveryLocked, 20);
+  assert.ok(recoveryRejected <= 5, `expected at most 5 recovery guesses, got ${recoveryRejected}`);
+  assert.ok(recoveryLocked >= 1);
+});
+
+test("simultaneous setup-link guesses cannot pass the lockout", async () => {
+  const token = "burst-setup-token-not-real";
+  const results = await Promise.all(
+    Array.from({ length: 20 }, () => api(`/v1/setup/${token}`, { method: "POST", body: { password: "password12" } })),
+  );
+  const rejected = results.filter((result) => result.status === 400).length;
+  const locked = results.filter((result) => result.status === 429).length;
+  assert.equal(rejected + locked, 20);
+  assert.ok(rejected <= 8, `expected at most 8 setup-link guesses, got ${rejected}`);
+  assert.ok(locked >= 12, `expected the extra setup guesses to be locked, got ${locked}`);
+});
+
 test("Better Auth passthrough exposes only needed endpoints", async () => {
   const paths = [
     "/api/auth/sign-up/email",

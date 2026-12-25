@@ -60,7 +60,7 @@ Replacing confirmed 2FA keeps the current secret until the new one is confirmed,
 
 `/api/auth/*` exposes only `POST /api/auth/sign-in/email` and `GET /api/auth/get-session`. Other Better Auth routes, including sign-up, password change, and session listing, return `403`. Paths are decoded and normalised before that check.
 
-Password failures are limited per email and IP, per email, and per user. 2FA guesses are limited per challenge and IP, and per user across new challenges. The per-user limits are higher than the per-IP limits so a single address cannot lock a real user out as easily as it can lock itself.
+Password failures are limited per email and IP, per email, and per user. 2FA guesses are limited per challenge and IP, and per user across new challenges. Setup-link guesses are limited per token and IP, and per token. The per-user limits are higher than the per-IP limits so a single address cannot lock a real user out as easily as it can lock itself. Simultaneous guesses are counted under a lock, so a burst cannot pass those limits.
 
 Public sign-up is disabled.
 

@@ -64,7 +64,7 @@ Choices made without stopping to ask:
 - `/api/auth/*` forwards only password sign-in and get-session. Other Better Auth routes stay closed so they cannot skip 2FA, disabled accounts, or DevSpace history.
 - GitHub OAuth state is bound to an HttpOnly cookie set when sign-in starts.
 - Replacing confirmed 2FA requires the current factor. The live secret stays in place until the new secret is confirmed.
-- Password and 2FA failures are limited per user as well as per IP. The per-user limits are higher so one address cannot lock a real user out as easily as the per-IP limit locks that address.
+- Password and 2FA failures are limited per user as well as per IP. The per-user limits are higher so one address cannot lock a real user out as easily as the per-IP limit locks that address. Each guess takes a lock for its keys, then records the failure in one upsert, so simultaneous password, 2FA, recovery-code, and setup-link attempts cannot slip past the limit.
 - Ownership transfer updates both users in one database transaction.
 - `apps/api/src/app.ts` only builds the Fastify app and registers route modules. Shared owner, region, and scope checks stay in `manage.ts` and `access.ts`.
 
