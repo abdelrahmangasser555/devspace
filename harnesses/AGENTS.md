@@ -10,4 +10,4 @@ Required files: `manifest.json`, `src/`, `tests/`, and `releases/<version>.md`.
 
 `harnesses/_template` is the generator source, not a running harness.
 
-Harness token checks currently go through `packages/mcp-kit` and Postgres. That is recorded in `docs/decisions.md`.
+Harness token checks go through `POST /internal/harness/token` on `apps/api`. Harnesses need `API_URL` and must not hold `DATABASE_URL`.

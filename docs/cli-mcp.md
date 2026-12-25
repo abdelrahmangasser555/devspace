@@ -6,16 +6,16 @@ Harnesses are registered in `harnesses/registry.json`. Generate the client confi
 pnpm mcp:config
 ```
 
-That writes `tmp/mcp-config/claude-code.json`, `codex.toml`, `cursor.json`, and `openbot.json`. Each entry uses a DevSpace token from `DEVSPACE_TOKEN`. Never put a pooled AI credential in those files.
+That writes `tmp/mcp-config/claude-code.json`, `codex.toml`, `cursor.json`, and `openbot.json`. Each file points at the MCP gateway, `http://127.0.0.1:3200/mcp` by default. The gateway lists registered harnesses, the cloud app, and the connections stored for that user. Each entry uses a DevSpace token from `DEVSPACE_TOKEN`. Never put a pooled AI credential in those files.
 
-The example harness listens at `http://127.0.0.1:3100/mcp`.
+The example harness still listens at `http://127.0.0.1:3100/mcp` for direct checks. Clients should use the gateway.
 
 ## Claude Code
 
 Use the generated JSON, or:
 
 ```bash
-claude mcp add --transport http devspace-test-echo http://127.0.0.1:3100/mcp \
+claude mcp add --transport http devspace http://127.0.0.1:3200/mcp \
   --header "Authorization: Bearer $DEVSPACE_TOKEN"
 ```
 
@@ -29,6 +29,6 @@ Copy the generated JSON into `.cursor/mcp.json`. Cursor interpolates `${env:DEVS
 
 ## OpenBot
 
-OpenBot stores MCP servers in its own database, not in a shared file. The OpenBot fork should load `tmp/mcp-config/openbot.json` (or the later gateway address) and register each Streamable HTTP server with the user's DevSpace token.
+OpenBot stores MCP servers in its own database, not in a shared file. The OpenBot fork should load `tmp/mcp-config/openbot.json` and register the gateway Streamable HTTP server with the user's DevSpace token.
 
-If the real CLIs are not installed, `scripts/e2e.sh` talks to the same HTTP MCP endpoints with a DevSpace token.
+If the real CLIs are not installed, `scripts/e2e.sh` talks to the harness HTTP MCP endpoints with a DevSpace token. Gateway tests cover the aggregated address.

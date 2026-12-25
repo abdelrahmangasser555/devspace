@@ -13,6 +13,8 @@ Read [AGENTS.md](AGENTS.md) before changing the repo. The plan is in [docs/roadm
 | `apps/api` | 3001 | Sign-in, users, allowances, tokens |
 | `apps/ai-proxy` | 8080 | Token check, allowance, Claude/Codex streaming, `GET /v1/usage` |
 | `deploy/mock-cliproxy` | 8317 | Stand-in for CLIProxyAPI. No real AI account. |
+| `apps/mcp-gateway` | 3200 | One MCP address for harnesses, cloud tools, and user connections |
+| `apps/cloud` | 3201 | User files and default cloud MCP tools |
 | `harnesses/test-echo` | 3100 | Example MCP harness |
 | Postgres | 5432 | Users, token hashes, allowances, usage. Local Postgres, or a remote Postgres such as Neon for development. |
 
@@ -45,7 +47,7 @@ Local development can use the Postgres on this machine, with the URLs in `.env.e
 
 Development can also use a remote Postgres, including Neon. Production is not chosen yet, so the code stays standard Postgres. Put the real connection strings only in `.env`, never in the repo.
 
-- `DATABASE_URL` is the address the API, the AI proxy, and harness token checks use. On a remote host that offers a pooler, this is the pooled address.
+- `DATABASE_URL` is the address the API, the AI proxy, and the cloud app use. On a remote host that offers a pooler, this is the pooled address. Harnesses check tokens through the API and do not use this address.
 - `DATABASE_URL_DIRECT` is the direct address. Migrations and `pnpm create-admin` use it when it is set, and fall back to `DATABASE_URL`.
 - Remote examples use `sslmode=verify-full`.
 - The pooled address is PgBouncer in transaction mode. Do not use session advisory locks, session `SET`, temp tables, or `LISTEN`/`NOTIFY` on that connection. Use transaction-scoped locks.
@@ -58,7 +60,7 @@ When `DATABASE_URL` points at another host, `pnpm dev` skips the local Postgres 
 pnpm dev
 ```
 
-That installs dependencies, migrates Postgres, creates the first admin, writes MCP configs, and starts the mock CLIProxyAPI, API, proxy, and every registered harness.
+That installs dependencies, migrates Postgres, creates the first admin, writes MCP configs, and starts the mock CLIProxyAPI, API, proxy, cloud app, MCP gateway, and every registered harness.
 
 Default admin (local only):
 

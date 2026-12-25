@@ -19,8 +19,8 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `apps/ai-proxy` — Go AI traffic, limits, usage
 - `apps/admin-desktop` — Tauri 2 admin shell
 - `apps/dev-box` — Tauri 2 dev-box shell
-- `apps/mcp-gateway` — later tool gateway
-- `apps/cloud` — later cloud app
+- `apps/mcp-gateway` — one MCP address for harnesses, the cloud app, and user connections
+- `apps/cloud` — user files and default cloud MCP tools
 - `packages/contracts` — shared types and platform version
 - `packages/api-client` — typed API client with a pluggable transport
 - `packages/dashboard-core` — UI-free sign-in, permissions, and session state
@@ -67,7 +67,7 @@ T3 Code and OpenBot stay in their own fork repositories with their own history. 
 - Dashboards reach data only through `@devspace/api-client`.
 - Dashboard UI renders state from `@devspace/dashboard-core`. That package has no DOM, React DOM, or Tauri imports.
 - The API client takes a pluggable transport. Desktop apps pass the Tauri transport. A later mobile app can pass its own.
-- Only backend services touch the database. Harness token checks currently use `packages/mcp-kit` and Postgres; see `docs/decisions.md`.
+- Only backend services touch the database. Harnesses check tokens through `apps/api` and do not hold `DATABASE_URL`.
 - Adding or updating a harness must not require changing any app.
 - `pnpm lint` enforces these rules.
 
@@ -77,8 +77,9 @@ T3 Code and OpenBot stay in their own fork repositories with their own history. 
 - Both desktop apps keep the cookie in Rust and the OS keychain through `crates/desktop-session`. Admin uses service `devspace-admin`. Dev-box uses service `devspace-dev-box`. The webview never sees the cookie.
 - Changing the API address clears the stored session, and a cookie is sent only to the address that issued it.
 - The API CORS list does not include the Tauri origin, so the desktop apps must not call the API from the webview.
-- CLIs, the AI proxy, and harnesses use a DevSpace bearer token. Only the hash is stored.
-- `pnpm mcp:config` writes Claude Code, Codex, Cursor, and OpenBot configs from `harnesses/registry.json`.
+- CLIs, the AI proxy, harnesses, the gateway, and the cloud app use a DevSpace bearer token. Only the hash is stored.
+- Harnesses, the gateway, and the cloud app check that token through `POST /internal/harness/token` or the gateway session route on `apps/api`.
+- `pnpm mcp:config` writes Claude Code, Codex, Cursor, and OpenBot configs that point at the MCP gateway. The gateway reads `harnesses/registry.json`.
 
 ## Security
 

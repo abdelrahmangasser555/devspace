@@ -57,6 +57,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@devspace/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@devspace/db':
         specifier: workspace:*
         version: link:../../packages/db
