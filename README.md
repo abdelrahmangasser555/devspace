@@ -2,7 +2,7 @@
 
 Self-hosted devbox: one identity, a Go AI proxy, MCP harnesses, an admin desktop shell, and a dev-box desktop shell.
 
-T3 Code and OpenBot stay in their own repos. Dashboard screens wait for design approval. The shells only sign in and show an empty frame.
+T3 Code and OpenBot stay in their own public forks. In each fork, `main` mirrors upstream and DevSpace changes live on `devspace`. Dashboard screens wait for design approval. The shells only sign in and show an empty frame.
 
 Read [AGENTS.md](AGENTS.md) before changing the repo. The plan is in [docs/roadmap.md](docs/roadmap.md).
 

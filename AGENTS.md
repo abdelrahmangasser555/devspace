@@ -43,7 +43,7 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `.agents/skills` — repo skills
 <!-- /repo-map -->
 
-T3 Code and OpenBot stay in their own fork repositories with their own history. This repo documents the contracts, versions, and environment variables. Do not vendor, copy, or fork them here.
+T3 Code and OpenBot stay in their own fork repositories with their own history. This repo documents the contracts, versions, and environment variables. Do not vendor, copy, or fork them here. The forks are public: no secrets or private DevSpace details go into them. In each fork, `main` is an exact mirror of the original project and only fast-forwards to it. DevSpace changes live on `devspace`.
 
 ## Where new code goes
 
@@ -122,4 +122,4 @@ T3 Code and OpenBot stay in their own fork repositories with their own history. 
 
 ## Forks
 
-T3 Code upstream: `pingdotgg/t3code`. OpenBot upstream: `openbot-hub/openbot`. Sync with `.agents/skills/sync-upstream-fork/SKILL.md`. Usage for T3 Code is `GET /v1/usage` on the AI proxy. MCP configs for both come from the harness registry. Nothing from those forks is copied into this repo.
+T3 Code upstream: `pingdotgg/t3code`. OpenBot upstream: `openbot-hub/openbot`. Forks: `abdelrahmangasser555/t3code` and `abdelrahmangasser555/openbot`. Sync with `.agents/skills/sync-upstream-fork/SKILL.md`: fast-forward `main` to upstream, merge `main` into a new branch from `devspace`, and open a pull request into `devspace`. Never rebase or force-push `devspace`. Usage for T3 Code is `GET /v1/usage` on the AI proxy. MCP configs for both come from the harness registry. Nothing from those forks is copied into this repo.

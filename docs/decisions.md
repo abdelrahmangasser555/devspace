@@ -88,6 +88,7 @@ The owner asked for this layout. Choices made while building it:
 - `crates/installer`, `crates/node-agent`, `apps/mcp-gateway`, and `apps/cloud` are skeletons so later branches do not need to reshape the lockfiles first.
 - Area routes, contracts, and client methods are already split and registered. Later branches edit those owned files. See `docs/parallel-work.md`.
 - After this frame, four branches share one pull request each. Dependent areas stay on the same branch and are committed in order.
+- T3 Code and OpenBot forks keep `main` as an exact upstream mirror. DevSpace changes live on `devspace`. A sync fast-forwards `main`, merges `main` into a new branch from `devspace`, and opens a pull request into `devspace`. Never rebase or force-push `devspace`. The forks are public, so they hold no secrets or private DevSpace details.
 - Harness token checks still open Postgres through `packages/mcp-kit`. That keeps the current harness working. It should move behind an API token-check endpoint later, so harnesses do not need `DATABASE_URL`. Until then, only `apps/api`, `packages/db`, `packages/mcp-kit`, and harnesses may touch the database.
 - Harness rollback records every version and its release notes in `harnesses/registry.json`. The previous version stays in git and in `releases/`. The later admin rollback screen reads that history.
 - OpenBot does not read a shared MCP file. The generator still writes `tmp/mcp-config/openbot.json` so the OpenBot fork can load the same registry.

@@ -70,3 +70,7 @@ How to change a shared file if you must:
 - CI runs every workspace `test` script and `cargo test --workspace`.
 
 Frontends on the admin branch start after that branch's own area (a) commits. The installer and cluster start after that branch's own area (b) commits. The cloud app starts after the gateway commits on the connections branch.
+
+## Forks
+
+T3 Code and OpenBot are not part of these four branches. They stay in `abdelrahmangasser555/t3code` and `abdelrahmangasser555/openbot`. In both forks, `main` is an exact mirror of the original project and only fast-forwards to it. DevSpace changes live on `devspace`, and pull requests in the forks target `devspace`. Update a fork with `.agents/skills/sync-upstream-fork/SKILL.md`. Never rebase or force-push `devspace`. The forks are public, so no secrets or private DevSpace details go into them.

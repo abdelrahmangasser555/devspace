@@ -15,8 +15,10 @@ Harnesses are our tools. Each harness exposes MCP tools. A registered harness is
 ## Repositories
 
 - This monorepo: API, AI proxy, dashboards, harnesses, deploy files
-- T3 Code fork: separate repo
-- OpenBot fork: separate repo
+- T3 Code fork: `abdelrahmangasser555/t3code`
+- OpenBot fork: `abdelrahmangasser555/openbot`
+
+In both forks, `main` is an exact mirror of the original project and only fast-forwards to it. DevSpace changes live on `devspace`. Pull requests in the forks target `devspace`. The forks are public, so they hold no secrets and no private DevSpace details. Update them with `.agents/skills/sync-upstream-fork/SKILL.md`.
 
 ## Identity and dashboards
 
@@ -29,3 +31,7 @@ The layout in the root `AGENTS.md` is the working structure. Harness versions ar
 ## Update 2026-12-25 — parallel seams
 
 `apps/developer-web` is now `apps/dev-box`. Area contracts, client methods, and API route files are split so later branches can add work without editing the shared indexes. Migration ranges and the four later branches are in `docs/parallel-work.md`. T3 Code and OpenBot stay in their own forks; nothing from them is copied here.
+
+## Update 2026-12-25 — fork sync
+
+This replaces any earlier note that DevSpace changes live on a fork's `main`. To update a fork: fast-forward `main` to upstream, merge `main` into a new branch taken from `devspace`, fix conflicts there, run the fork's tests, and open a pull request into `devspace`. Never rebase or force-push `devspace`. A token without GitHub's workflow permission cannot push upstream changes to workflow files; in that case the owner presses Sync fork on GitHub.

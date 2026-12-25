@@ -94,7 +94,7 @@ Finished when: the approved screens work against the API and a user without perm
 
 Goal: T3 Code works as today, plus one DevSpace machine that is always listed.
 
-Folders: this repo only for contracts and env docs. The fork stays in its own repo.
+Folders: this repo only for contracts and env docs. The fork stays in its own repo. `main` mirrors upstream. DevSpace changes live on `devspace`.
 
 First tasks:
 - Create the fork and record the upstream version.
@@ -111,7 +111,7 @@ Finished when: a test user can open T3 Code, see the DevSpace machine, and use a
 
 Goal: one default bot on the DevSpace machine.
 
-Folders: this repo for MCP config and env docs. The fork stays in its own repo.
+Folders: this repo for MCP config and env docs. The fork stays in its own repo. `main` mirrors upstream. DevSpace changes live on `devspace`.
 
 First tasks:
 - Create the fork and record the upstream version.
