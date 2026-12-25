@@ -13,7 +13,7 @@ import { registerTools } from "./tools.js";
 
 const root = repoRootFrom(import.meta.url);
 const manifest = loadManifest(root, "harnesses/servers-ops");
-const port = Number(process.env.MCP_SERVERS_OPS_PORT ?? 3101);
+const port = Number(process.env.MCP_SERVERS_OPS_PORT ?? 3102);
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 
 const httpServer = http.createServer(async (req, res) => {

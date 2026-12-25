@@ -1,0 +1,15 @@
+[package]
+name = "devspace-admin-core"
+version = "0.1.0"
+edition = "2021"
+description = "UI-free admin control logic for DevSpace dashboards"
+
+[dependencies]
+devspace-desktop-session = { path = "../desktop-session" }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

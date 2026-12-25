@@ -14,7 +14,8 @@ Read [AGENTS.md](AGENTS.md) before changing the repo. The plan is in [docs/roadm
 | `apps/ai-proxy` | 8080 | Token check, allowance, Claude/Codex streaming, `GET /v1/usage` |
 | `deploy/mock-cliproxy` | 8317 | Stand-in for CLIProxyAPI. No real AI account. |
 | `harnesses/test-echo` | 3100 | Example MCP harness |
-| `harnesses/servers-ops` | 3101 | Server health, logs, and analytics MCP tools |
+| `harnesses/admin-control` | 3101 | Admin control MCP tools |
+| `harnesses/servers-ops` | 3102 | Server health, logs, and analytics MCP tools |
 | Postgres | 5432 | Users, token hashes, allowances, usage. Local Postgres, or a remote Postgres such as Neon for development. |
 
 The admin desktop app starts with `pnpm admin:dev`. The dev-box desktop app starts with `pnpm dev-box:dev`. Both talk to a configurable API address from Rust.

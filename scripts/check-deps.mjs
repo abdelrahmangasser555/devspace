@@ -51,14 +51,14 @@ for (const item of packages) {
       if (deps[banned]) errors.push(`${item.json.name} must not depend on ${banned}`);
     }
   }
-  if (["contracts", "api-client", "ui", "dashboard-core"].includes(item.name)) {
+  if (["contracts", "api-client", "ui", "dashboard-core", "admin-core"].includes(item.name)) {
     for (const banned of ["@devspace/db", "pg"]) {
       if (deps[banned]) errors.push(`${item.json.name} must not depend on ${banned}`);
     }
   }
-  if (item.name === "dashboard-core") {
+  if (item.name === "dashboard-core" || item.name === "admin-core") {
     for (const banned of ["react", "react-dom", "react-native", "@tauri-apps/api", "@tauri-apps/cli"]) {
-      if (deps[banned]) errors.push(`dashboard-core must not depend on ${banned}`);
+      if (deps[banned]) errors.push(`${item.name} must not depend on ${banned}`);
     }
   }
   if (item.name === "api-client") {
@@ -85,7 +85,8 @@ for (const file of sourceFiles) {
       rel.startsWith("apps/dev-box/") ||
       rel.startsWith("packages/ui/") ||
       rel.startsWith("packages/api-client/") ||
-      rel.startsWith("packages/dashboard-core/")) &&
+      rel.startsWith("packages/dashboard-core/") ||
+      rel.startsWith("packages/admin-core/")) &&
     (/from ["']pg["']/.test(text) || /from ["']@devspace\/db["']/.test(text) || /DATABASE_URL/.test(text))
   ) {
     errors.push(`${rel} reaches the database; dashboards must use the API client`);
@@ -104,11 +105,17 @@ for (const file of sourceFiles) {
   ) {
     errors.push(`${rel} imports Tauri outside transport.ts`);
   }
-  if (rel.startsWith("packages/dashboard-core/") && /from ["'](react|react-dom|react-native|@tauri-apps\/)/.test(text)) {
-    errors.push(`${rel} imports UI or Tauri; dashboard-core must stay UI-free`);
+  if (
+    (rel.startsWith("packages/dashboard-core/") || rel.startsWith("packages/admin-core/")) &&
+    /from ["'](react|react-dom|react-native|@tauri-apps\/)/.test(text)
+  ) {
+    errors.push(`${rel} imports UI or Tauri; dashboard and admin core must stay UI-free`);
   }
-  if (rel.startsWith("packages/dashboard-core/") && (/\bdocument\b/.test(text) || /\bwindow\b/.test(text))) {
-    errors.push(`${rel} uses the DOM; dashboard-core must stay UI-free`);
+  if (
+    (rel.startsWith("packages/dashboard-core/") || rel.startsWith("packages/admin-core/")) &&
+    (/\bdocument\b/.test(text) || /\bwindow\b/.test(text))
+  ) {
+    errors.push(`${rel} uses the DOM; dashboard and admin core must stay UI-free`);
   }
   if (rel.startsWith("packages/ui/") && /from ["']@devspace\/api-client["']/.test(text)) {
     errors.push(`${rel} loads data; UI must stay free of the API client`);

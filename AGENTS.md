@@ -18,7 +18,10 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `apps/api` — sign-in, users, permissions, tokens
 - `apps/ai-proxy` — Go AI traffic, limits, usage
 - `apps/admin-desktop` — Tauri 2 admin shell
+- `packages/admin-core` — UI-free admin control logic
+- `crates/admin-core` — UI-free admin control crate for desktop and later mobile
 - `apps/dev-box` — Tauri 2 dev-box shell
+- `crates/dev-box-core` — UI-free dev-box API client, session, tokens, and usage
 - `apps/mcp-gateway` — later tool gateway
 - `apps/cloud` — later cloud app
 - `packages/contracts` — shared types and platform version
@@ -31,6 +34,7 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `harnesses/registry.json` — the one place harnesses are registered
 - `harnesses/_template` — generator source
 - `harnesses/test-echo` — working example harness
+- `harnesses/admin-control` — MCP tools for admin control APIs
 - `harnesses/servers-ops` — MCP tools for server health, logs, and analytics
 - `crates/desktop-session` — shared desktop keychain, API address, and API calls
 - `crates/node-agent` — Linux node agent for metrics, heartbeats, and logs
@@ -48,25 +52,27 @@ T3 Code and OpenBot stay in their own fork repositories with their own history. 
 
 ## Where new code goes
 
-- HTTP API, sessions, permissions: `apps/api`, in the area route file named by `docs/parallel-work.md`. Servers work also uses `src/routes/servers-*.ts` and `src/routes/analytics-*.ts`, registered from `src/routes/servers.ts`.
+- HTTP API, sessions, permissions: `apps/api`, in the area route file named by `docs/parallel-work.md`. Devbox-control routes are `apps/api/src/routes/admin-*.ts`. Servers work also uses `src/routes/servers-*.ts` and `src/routes/analytics-*.ts`, registered from `src/routes/servers.ts`.
 - AI streaming and allowances: `apps/ai-proxy`
 - Admin screens: `apps/admin-desktop`, after the owner approves the design
 - Dev-box screens: `apps/dev-box`, after the owner approves the design
 - Shared types: the area file under `packages/contracts`
 - Dashboard HTTP: the area file under `packages/api-client`
 - Dashboard logic with no UI: `packages/dashboard-core`
+- Admin control logic with no UI: `packages/admin-core` and `crates/admin-core`
 - Shared React pieces: `packages/ui`
 - SQL: a new file in the area migration range under `packages/db/migrations`
 - A user-facing tool: a new folder under `harnesses/`, registered in `harnesses/registry.json`
 - Desktop session and API calls: `crates/desktop-session`
+- Dev-box API client, auth session, tokens, and usage: `crates/dev-box-core`
 - Cluster install logic: `crates/installer`
 - If unsure, add a decision in the area decisions file rather than putting the code in an app that already has another job
 
 ## Dependency rules
 
 - Apps never import from each other.
-- Dashboards reach data only through `@devspace/api-client`.
-- Dashboard UI renders state from `@devspace/dashboard-core`. That package has no DOM, React DOM, or Tauri imports.
+- Dashboards reach data only through `@devspace/api-client`, except the dev-box shell, which renders `crates/dev-box-core`.
+- Dashboard UI renders state from `@devspace/dashboard-core`. That package has no DOM, React DOM, or Tauri imports. The dev-box shell renders the snapshot from `crates/dev-box-core`.
 - The API client takes a pluggable transport. Desktop apps pass the Tauri transport. A later mobile app can pass its own.
 - Only backend services touch the database. Harness token checks currently use `packages/mcp-kit` and Postgres; see `docs/decisions.md`.
 - Adding or updating a harness must not require changing any app.
@@ -76,9 +82,11 @@ T3 Code and OpenBot stay in their own fork repositories with their own history. 
 
 - Dashboards sign in to `apps/api` with the existing email/password and 2FA flow. The API sets an HttpOnly session cookie.
 - Both desktop apps keep the cookie in Rust and the OS keychain through `crates/desktop-session`. Admin uses service `devspace-admin`. Dev-box uses service `devspace-dev-box`. The webview never sees the cookie.
+- Dev-box sign-in, 2FA, tokens, and usage meters run in `crates/dev-box-core`. The React shell only renders that snapshot.
 - Changing the API address clears the stored session, and a cookie is sent only to the address that issued it.
 - The API CORS list does not include the Tauri origin, so the desktop apps must not call the API from the webview.
 - CLIs, the AI proxy, and harnesses use a DevSpace bearer token. Only the hash is stored.
+- User-facing harnesses require `devboxEnabled`. The `admin-control` harness accepts a valid token even when the caller's own devbox is off.
 - `pnpm mcp:config` writes Claude Code, Codex, Cursor, and OpenBot configs from `harnesses/registry.json`.
 
 ## Security

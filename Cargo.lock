@@ -549,11 +549,23 @@ dependencies = [
 name = "devspace-admin"
 version = "0.1.0"
 dependencies = [
+ "devspace-admin-core",
  "devspace-desktop-session",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
+]
+
+[[package]]
+name = "devspace-admin-core"
+version = "0.1.0"
+dependencies = [
+ "devspace-desktop-session",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -571,10 +583,23 @@ name = "devspace-dev-box"
 version = "0.1.0"
 dependencies = [
  "devspace-desktop-session",
+ "devspace-dev-box-core",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
+]
+
+[[package]]
+name = "devspace-dev-box-core"
+version = "0.1.0"
+dependencies = [
+ "devspace-desktop-session",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.24",
+ "tokio",
 ]
 
 [[package]]

@@ -40,6 +40,10 @@ This replaces any earlier note that DevSpace changes live on a fork's `main`. To
 
 Each region is a group of Linux PCs. An admin registers a PC in a region; the node agent on that PC reports CPU, RAM, disk, GPU, network, heartbeats, and logs. The API stores those reports and serves live health, historical logs, and usage analytics, scoped by region. The SSH installer installs K3s, Kata Containers, and Longhorn V1. User work is two on-demand pods, OpenBot and T3 Code, pinned together on one PC. Image builds and separate user-container pods stay deferred.
 
+## Update 2026-12-25 — admin control
+
+Admin control APIs cover per-user apps and release channels, global feature switches, app releases with rollback, default devbox setup, provider quota scaffolding, and region migration. Routes live in `apps/api/src/routes/admin-*`. UI-free admin logic lives in `packages/admin-core` and `crates/admin-core`. The admin desktop still waits for design approval and only shows stubs. The `admin-control` harness exposes those APIs as MCP tools. That harness authenticates a DevSpace token without requiring the caller's own `devboxEnabled` flag.
+
 ## Update 2026-12-25 — development database
 
 Development can use local Postgres or a remote Postgres such as Neon. Production is not chosen yet, so the code stays standard Postgres. Apps keep `DATABASE_URL`, which is the pooled address on a remote host that offers a pooler. Migrations and create-admin use `DATABASE_URL_DIRECT` when it is set. The pooled address is PgBouncer in transaction mode, so session advisory locks, session `SET`, temp tables, and `LISTEN`/`NOTIFY` are not used there. Unit tests in CI stay on local Postgres.

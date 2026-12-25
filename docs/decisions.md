@@ -74,7 +74,7 @@ See [api-permissions.md](api-permissions.md) for the dashboard contract.
 
 ## MCP
 
-Harnesses authenticate with the same DevSpace token as the proxy. A user will later store Google Drive or public MCP connections in `mcp_connections` once, for every app.
+Harnesses authenticate with the same DevSpace token as the proxy. User-facing harnesses also require `devboxEnabled`. The `admin-control` harness accepts a valid token without that flag, then the API still checks admin permissions. A user will later store Google Drive or public MCP connections in `mcp_connections` once, for every app.
 
 ## Codebase frame (2026-12-25)
 

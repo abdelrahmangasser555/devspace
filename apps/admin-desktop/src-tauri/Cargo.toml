@@ -12,6 +12,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+devspace-admin-core = { path = "../../../crates/admin-core" }
 devspace-desktop-session = { path = "../../../crates/desktop-session" }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
