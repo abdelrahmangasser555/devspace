@@ -82,6 +82,7 @@ T3 Code and OpenBot stay in their own fork repositories with their own history. 
 - Changing the API address clears the stored session, and a cookie is sent only to the address that issued it.
 - The API CORS list does not include the Tauri origin, so the desktop apps must not call the API from the webview.
 - CLIs, the AI proxy, and harnesses use a DevSpace bearer token. Only the hash is stored.
+- User-facing harnesses require `devboxEnabled`. The `admin-control` harness accepts a valid token even when the caller's own devbox is off.
 - `pnpm mcp:config` writes Claude Code, Codex, Cursor, and OpenBot configs from `harnesses/registry.json`.
 
 ## Security

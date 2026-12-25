@@ -4,6 +4,10 @@ import { isAppId, isChannel, withTransaction, type ReleaseChannel } from "../adm
 import { recordAction } from "../audit.js";
 import type { AppContext } from "../context.js";
 
+function isUniqueViolation(error: unknown): boolean {
+  return Boolean(error) && typeof error === "object" && (error as { code?: string }).code === "23505";
+}
+
 function mapRelease(row: Record<string, unknown> | undefined) {
   if (!row) return null;
   return {
@@ -63,32 +67,37 @@ export function registerAdminReleaseRoutes({ app, pool, auth }: AppContext) {
     const duplicate = await pool.query(`SELECT id FROM app_releases WHERE app_id = $1 AND version = $2`, [appId, version]);
     if (duplicate.rowCount) return reply.code(409).send({ error: "That version is already registered." });
     const releaseId = newId("rel");
-    await withTransaction(pool, async (client) => {
-      await client.query(
-        `INSERT INTO app_releases (id, app_id, version, notes, channel, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6)`,
-        [releaseId, appId, version, notes, channel, admin.id],
-      );
-      const state = await client.query(
-        `SELECT current_release_id FROM app_release_state WHERE app_id = $1 AND channel = $2`,
-        [appId, channel],
-      );
-      const previous = state.rows[0]?.current_release_id ?? null;
-      await client.query(
-        `INSERT INTO app_release_state (app_id, channel, current_release_id, previous_release_id, updated_at)
-         VALUES ($1,$2,$3,$4, now())
-         ON CONFLICT (app_id, channel) DO UPDATE SET
-           previous_release_id = app_release_state.current_release_id,
-           current_release_id = EXCLUDED.current_release_id,
-           updated_at = now()`,
-        [appId, channel, releaseId, previous],
-      );
-      await recordAction(client, {
-        actorUserId: admin.id,
-        action: "releases.register",
-        after: { appId, version, channel, notes },
+    try {
+      await withTransaction(pool, async (client) => {
+        await client.query(
+          `INSERT INTO app_releases (id, app_id, version, notes, channel, created_by)
+           VALUES ($1,$2,$3,$4,$5,$6)`,
+          [releaseId, appId, version, notes, channel, admin.id],
+        );
+        const state = await client.query(
+          `SELECT current_release_id FROM app_release_state WHERE app_id = $1 AND channel = $2`,
+          [appId, channel],
+        );
+        const previous = state.rows[0]?.current_release_id ?? null;
+        await client.query(
+          `INSERT INTO app_release_state (app_id, channel, current_release_id, previous_release_id, updated_at)
+           VALUES ($1,$2,$3,$4, now())
+           ON CONFLICT (app_id, channel) DO UPDATE SET
+             previous_release_id = app_release_state.current_release_id,
+             current_release_id = EXCLUDED.current_release_id,
+             updated_at = now()`,
+          [appId, channel, releaseId, previous],
+        );
+        await recordAction(client, {
+          actorUserId: admin.id,
+          action: "releases.register",
+          after: { appId, version, channel, notes },
+        });
       });
-    });
+    } catch (error) {
+      if (isUniqueViolation(error)) return reply.code(409).send({ error: "That version is already registered." });
+      throw error;
+    }
     return loadReleaseState(pool, appId, channel);
   });
 

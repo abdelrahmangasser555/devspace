@@ -314,6 +314,72 @@ test("a developer cannot call admin control routes", async () => {
   assert.equal(denied.status, 403);
 });
 
+test("invalid apps, channels, and quota payloads return 400", async () => {
+  const cookie = await ownerCookie();
+  const created = await createUser(cookie, {
+    name: "Payload User",
+    emails: ["payload-user@devspace.test"],
+    regionId: "roushdy",
+  });
+  const nullApps = await api(`/v1/admin/users/${created.user.id}/apps`, {
+    method: "PUT",
+    cookie,
+    body: { apps: [null] },
+  });
+  assert.equal(nullApps.status, 400, JSON.stringify(nullApps.json));
+  const nullChannels = await api(`/v1/admin/users/${created.user.id}/channels`, {
+    method: "PUT",
+    cookie,
+    body: { channels: [null] },
+  });
+  assert.equal(nullChannels.status, 400, JSON.stringify(nullChannels.json));
+  const fractional = await api(`/v1/admin/users/${created.user.id}/quotas`, {
+    method: "PUT",
+    cookie,
+    body: { provider: "claude", period: "monthly", limitUnits: 1.5 },
+  });
+  assert.equal(fractional.status, 400, JSON.stringify(fractional.json));
+  const tooLarge = await api(`/v1/admin/users/${created.user.id}/quotas`, {
+    method: "PUT",
+    cookie,
+    body: { provider: "claude", period: "monthly", limitUnits: 1e20 },
+  });
+  assert.equal(tooLarge.status, 400, JSON.stringify(tooLarge.json));
+});
+
+test("concurrent duplicate release registration returns 409", async () => {
+  const cookie = await ownerCookie();
+  const body = { version: "2.0.0", notes: "Concurrent OpenBot release." };
+  const [first, second] = await Promise.all([
+    api("/v1/admin/apps/openbot/releases", { method: "POST", cookie, body }),
+    api("/v1/admin/apps/openbot/releases", { method: "POST", cookie, body }),
+  ]);
+  const statuses = [first.status, second.status].sort();
+  assert.deepEqual(statuses, [200, 409], JSON.stringify({ first: first.json, second: second.json }));
+});
+
+test("concurrent feature disable does not leave reserved rows", async () => {
+  const cookie = await ownerCookie();
+  await api("/v1/admin/features/openbot", { method: "PUT", cookie, body: { enabled: true } });
+  const attempts = await Promise.all([
+    api("/v1/admin/features/openbot", { method: "PUT", cookie, body: { enabled: false } }),
+    ...Array.from({ length: 8 }, () =>
+      api("/v1/admin/features/openbot/reservations", {
+        method: "POST",
+        cookie,
+        body: { resourceKind: "pod" },
+      }),
+    ),
+  ]);
+  for (const attempt of attempts) {
+    assert.ok([200, 409].includes(attempt.status), JSON.stringify(attempt.json));
+  }
+  const listed = await api("/v1/admin/features/openbot/reservations", { cookie });
+  const reserved = ((listed.json?.reservations as { status: string }[]) ?? []).filter((row) => row.status === "reserved");
+  assert.equal(reserved.length, 0, JSON.stringify(listed.json));
+  await api("/v1/admin/features/openbot", { method: "PUT", cookie, body: { enabled: true } });
+});
+
 test("a DevSpace token with admin access can call control routes", async () => {
   const owner = await ownerCookie();
   const minted = mintDevspaceToken();

@@ -14,6 +14,16 @@ import type { AppContext } from "../context.js";
 import { newId } from "@devspace/db";
 
 const QUOTA_PERIODS = new Set(["session", "weekly", "monthly", "other"]);
+const BIGINT_MAX = 9223372036854775807n;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object";
+}
+
+function isQuotaLimit(value: unknown): value is number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) return false;
+  return BigInt(value) <= BIGINT_MAX;
+}
 
 export function registerAdminAccessRoutes({ app, pool, auth }: AppContext) {
   app.get("/v1/admin/users/:id/devbox-access", async (request, reply) => {
@@ -33,19 +43,19 @@ export function registerAdminAccessRoutes({ app, pool, auth }: AppContext) {
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
     if ((await refuseUnmanagedUser(pool, admin, existing, "devbox.manage", reply)) || !existing) return;
-    const body = (request.body ?? {}) as { apps?: { appId?: string; enabled?: boolean }[] };
+    const body = (request.body ?? {}) as { apps?: unknown };
     if (!Array.isArray(body.apps) || body.apps.length === 0) {
       return reply.code(400).send({ error: "apps is required." });
     }
     for (const item of body.apps) {
-      if (!item.appId || !isAppId(item.appId) || typeof item.enabled !== "boolean") {
+      if (!isRecord(item) || typeof item.appId !== "string" || !isAppId(item.appId) || typeof item.enabled !== "boolean") {
         return reply.code(400).send({ error: "Each app needs appId and enabled." });
       }
     }
     const before = await loadUserDevboxAccess(pool, id);
     await withTransaction(pool, async (client) => {
       await ensureUserDevboxApps(client, id, existing.regionId);
-      for (const item of body.apps ?? []) {
+      for (const item of body.apps as { appId: string; enabled: boolean }[]) {
         await client.query(
           `UPDATE user_devbox_apps SET enabled = $3, updated_at = now()
            WHERE user_id = $1 AND app_id = $2`,
@@ -70,19 +80,25 @@ export function registerAdminAccessRoutes({ app, pool, auth }: AppContext) {
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
     if ((await refuseUnmanagedUser(pool, admin, existing, "devbox.manage", reply)) || !existing) return;
-    const body = (request.body ?? {}) as { channels?: { appId?: string; channel?: string }[] };
+    const body = (request.body ?? {}) as { channels?: unknown };
     if (!Array.isArray(body.channels) || body.channels.length === 0) {
       return reply.code(400).send({ error: "channels is required." });
     }
     for (const item of body.channels) {
-      if (!item.appId || !isAppId(item.appId) || !item.channel || !isChannel(item.channel)) {
+      if (
+        !isRecord(item) ||
+        typeof item.appId !== "string" ||
+        !isAppId(item.appId) ||
+        typeof item.channel !== "string" ||
+        !isChannel(item.channel)
+      ) {
         return reply.code(400).send({ error: "Each channel needs a known appId and channel." });
       }
     }
     const before = await loadUserDevboxAccess(pool, id);
     await withTransaction(pool, async (client) => {
       await ensureUserDevboxApps(client, id, existing.regionId);
-      for (const item of body.channels ?? []) {
+      for (const item of body.channels as { appId: string; channel: string }[]) {
         await client.query(
           `UPDATE user_devbox_apps SET channel = $3, updated_at = now()
            WHERE user_id = $1 AND app_id = $2`,
@@ -141,7 +157,7 @@ export function registerAdminAccessRoutes({ app, pool, auth }: AppContext) {
     if (!body.provider?.trim() || !body.period || body.limitUnits === undefined) {
       return reply.code(400).send({ error: "provider, period and limitUnits are required." });
     }
-    if (!QUOTA_PERIODS.has(body.period) || !Number.isFinite(body.limitUnits) || body.limitUnits < 0) {
+    if (!QUOTA_PERIODS.has(body.period) || !isQuotaLimit(body.limitUnits)) {
       return reply.code(400).send({ error: "Unknown period or invalid limitUnits." });
     }
     const before = await pool.query(

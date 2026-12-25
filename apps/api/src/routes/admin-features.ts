@@ -43,10 +43,10 @@ export function registerAdminFeatureRoutes({ app, pool, auth }: AppContext) {
     const { id } = request.params as { id: string };
     const body = (request.body ?? {}) as { enabled?: boolean };
     if (typeof body.enabled !== "boolean") return reply.code(400).send({ error: "enabled is required." });
-    const existing = await pool.query(`SELECT id, name, enabled FROM feature_switches WHERE id = $1`, [id]);
-    if (!existing.rowCount) return reply.code(404).send({ error: "Feature not found." });
     let released = 0;
-    await withTransaction(pool, async (client) => {
+    const missing = await withTransaction(pool, async (client) => {
+      const existing = await client.query(`SELECT id, name, enabled FROM feature_switches WHERE id = $1 FOR UPDATE`, [id]);
+      if (!existing.rowCount) return true;
       await client.query(
         `UPDATE feature_switches SET enabled = $2, updated_at = now(), updated_by = $3 WHERE id = $1`,
         [id, body.enabled, admin.id],
@@ -58,7 +58,9 @@ export function registerAdminFeatureRoutes({ app, pool, auth }: AppContext) {
         before: { enabled: existing.rows[0].enabled },
         after: { enabled: body.enabled, released },
       });
+      return false;
     });
+    if (missing) return reply.code(404).send({ error: "Feature not found." });
     const feature = await pool.query(`SELECT id, name, enabled, updated_at FROM feature_switches WHERE id = $1`, [id]);
     return { feature: mapFeature(feature.rows[0]), released };
   });
@@ -80,33 +82,37 @@ export function registerAdminFeatureRoutes({ app, pool, auth }: AppContext) {
     const admin = await requireGlobalPermission(auth, pool, request, reply, "features.manage");
     if (!admin) return;
     const { id } = request.params as { id: string };
-    const feature = await pool.query(`SELECT id, enabled FROM feature_switches WHERE id = $1`, [id]);
-    if (!feature.rowCount) return reply.code(404).send({ error: "Feature not found." });
-    if (!feature.rows[0].enabled) {
-      return reply.code(409).send({ error: "This feature is disabled, so resources are not reserved." });
-    }
     const body = (request.body ?? {}) as { userId?: string; resourceKind?: string };
     if (!body.resourceKind?.trim()) return reply.code(400).send({ error: "resourceKind is required." });
-    let regionId: string | null = null;
-    if (body.userId) {
-      const user = await pool.query(`SELECT id, "regionId" FROM "user" WHERE id = $1`, [body.userId]);
-      if (!user.rowCount) return reply.code(404).send({ error: "User not found." });
-      regionId = user.rows[0].regionId;
-    }
     const reservationId = newReservationId();
-    await pool.query(
-      `INSERT INTO feature_reservations (id, feature_id, user_id, region_id, resource_kind, status)
-       VALUES ($1,$2,$3,$4,$5,'reserved')`,
-      [reservationId, id, body.userId ?? null, regionId, body.resourceKind.trim()],
-    );
-    await recordAction(pool, {
-      actorUserId: admin.id,
-      action: "features.reserve",
-      targetUserId: body.userId ?? null,
-      targetRegionId: regionId,
-      after: { featureId: id, resourceKind: body.resourceKind.trim() },
+    const outcome = await withTransaction(pool, async (client) => {
+      const feature = await client.query(`SELECT id, enabled FROM feature_switches WHERE id = $1 FOR UPDATE`, [id]);
+      if (!feature.rowCount) return { status: 404 as const, error: "Feature not found." };
+      if (!feature.rows[0].enabled) {
+        return { status: 409 as const, error: "This feature is disabled, so resources are not reserved." };
+      }
+      let regionId: string | null = null;
+      if (body.userId) {
+        const user = await client.query(`SELECT id, "regionId" FROM "user" WHERE id = $1`, [body.userId]);
+        if (!user.rowCount) return { status: 404 as const, error: "User not found." };
+        regionId = user.rows[0].regionId;
+      }
+      await client.query(
+        `INSERT INTO feature_reservations (id, feature_id, user_id, region_id, resource_kind, status)
+         VALUES ($1,$2,$3,$4,$5,'reserved')`,
+        [reservationId, id, body.userId ?? null, regionId, body.resourceKind!.trim()],
+      );
+      await recordAction(client, {
+        actorUserId: admin.id,
+        action: "features.reserve",
+        targetUserId: body.userId ?? null,
+        targetRegionId: regionId,
+        after: { featureId: id, resourceKind: body.resourceKind!.trim() },
+      });
+      const row = await client.query(`SELECT * FROM feature_reservations WHERE id = $1`, [reservationId]);
+      return { status: 200 as const, reservation: mapReservation(row.rows[0]) };
     });
-    const row = await pool.query(`SELECT * FROM feature_reservations WHERE id = $1`, [reservationId]);
-    return { reservation: mapReservation(row.rows[0]) };
+    if (outcome.status !== 200) return reply.code(outcome.status).send({ error: outcome.error });
+    return { reservation: outcome.reservation };
   });
 }

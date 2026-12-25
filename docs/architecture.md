@@ -38,7 +38,7 @@ This replaces any earlier note that DevSpace changes live on a fork's `main`. To
 
 ## Update 2026-12-25 — admin control
 
-Admin control APIs cover per-user apps and release channels, global feature switches, app releases with rollback, default devbox setup, provider quota scaffolding, and region migration. Routes live in `apps/api/src/routes/admin-*`. UI-free admin logic lives in `packages/admin-core` and `crates/admin-core`. The admin desktop still waits for design approval and only shows stubs. The `admin-control` harness exposes those APIs as MCP tools.
+Admin control APIs cover per-user apps and release channels, global feature switches, app releases with rollback, default devbox setup, provider quota scaffolding, and region migration. Routes live in `apps/api/src/routes/admin-*`. UI-free admin logic lives in `packages/admin-core` and `crates/admin-core`. The admin desktop still waits for design approval and only shows stubs. The `admin-control` harness exposes those APIs as MCP tools. That harness authenticates a DevSpace token without requiring the caller's own `devboxEnabled` flag.
 
 ## Update 2026-12-25 — development database
 

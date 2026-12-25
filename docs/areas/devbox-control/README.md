@@ -14,4 +14,4 @@ Routes live in dedicated files so parallel branches do not collide:
 
 `apps/api/src/routes/devbox.ts` stays as the original registrar. Tests are in `apps/api/src/devbox.test.ts`.
 
-Admin MCP tools live in `harnesses/admin-control` and call these APIs with a DevSpace token.
+Admin MCP tools live in `harnesses/admin-control` and call these APIs with a DevSpace token. That harness does not require the caller's own `devboxEnabled` flag.
