@@ -160,7 +160,27 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 			resp.Header.Del("Www-Authenticate")
 			return nil
 		}
-		proxy.ServeHTTP(rec, r)
+
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		stopWatch := make(chan struct{})
+		defer close(stopWatch)
+		go func() {
+			ticker := time.NewTicker(2 * time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-stopWatch:
+					return
+				case <-ticker.C:
+					if !s.tokenStillAllowed(context.Background(), id.TokenID) {
+						cancel()
+						return
+					}
+				}
+			}
+		}()
+		proxy.ServeHTTP(rec, r.WithContext(ctx))
 
 		units, inTok, outTok := parseUsage(rec.body.Bytes(), provider)
 		if units <= 0 {
@@ -228,12 +248,16 @@ func (s *Server) authenticate(r *http.Request) (*identity, error) {
 	var id identity
 	var revoked *time.Time
 	var disabled bool
+	var devboxEnabled bool
+	var twoFactorEnforced bool
+	var twoFactorEnabled bool
 	err := s.pool.QueryRow(r.Context(), `
-		SELECT t.id, t.user_id, t.revoked_at, u.disabled, u."companyId"
+		SELECT t.id, t.user_id, t.revoked_at, u.disabled, u."devboxEnabled",
+		       u."twoFactorEnforced", u."twoFactorEnabled", u."companyId"
 		FROM devspace_tokens t
 		JOIN "user" u ON u.id = t.user_id
 		WHERE t.token_hash = $1
-	`, hash).Scan(&id.TokenID, &id.UserID, &revoked, &disabled, &id.CompanyID)
+	`, hash).Scan(&id.TokenID, &id.UserID, &revoked, &disabled, &devboxEnabled, &twoFactorEnforced, &twoFactorEnabled, &id.CompanyID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errUnauthorized
 	}
@@ -243,11 +267,26 @@ func (s *Server) authenticate(r *http.Request) (*identity, error) {
 	if revoked != nil {
 		return nil, errRevoked
 	}
-	if disabled {
+	if disabled || !devboxEnabled || (twoFactorEnforced && !twoFactorEnabled) {
 		return nil, errDisabled
 	}
 	_, _ = s.pool.Exec(r.Context(), `UPDATE devspace_tokens SET last_used_at = now() WHERE id = $1`, id.TokenID)
 	return &id, nil
+}
+
+func (s *Server) tokenStillAllowed(ctx context.Context, tokenID string) bool {
+	var revoked *time.Time
+	var disabled, devboxEnabled, twoFactorEnforced, twoFactorEnabled bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT t.revoked_at, u.disabled, u."devboxEnabled", u."twoFactorEnforced", u."twoFactorEnabled"
+		FROM devspace_tokens t
+		JOIN "user" u ON u.id = t.user_id
+		WHERE t.id = $1
+	`, tokenID).Scan(&revoked, &disabled, &devboxEnabled, &twoFactorEnforced, &twoFactorEnabled)
+	if err != nil {
+		return false
+	}
+	return revoked == nil && !disabled && devboxEnabled && !(twoFactorEnforced && !twoFactorEnabled)
 }
 
 func (s *Server) reserve(ctx context.Context, id *identity, provider string) ([]string, error) {
