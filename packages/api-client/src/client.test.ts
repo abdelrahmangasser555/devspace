@@ -24,6 +24,30 @@ test("sign-in posts email and password through the transport", async () => {
   assert.deepEqual(result, { ok: true, user: { id: "usr_1" } });
 });
 
+test("connections methods call the area routes", async () => {
+  const calls: Array<{ path: string; init?: RequestInit }> = [];
+  const transport: ApiTransport = {
+    async request(path, init) {
+      calls.push({ path, init });
+      return jsonResponse(200, { connections: [], connection: { id: "mcp_1" }, ok: true });
+    },
+  };
+  const client = createApiClient(transport);
+  await client.listConnections();
+  await client.createConnection({
+    name: "Drive",
+    kind: "google-drive",
+    url: "https://drive-mcp.example/mcp",
+    secret: "token",
+  });
+  await client.deleteConnection("mcp_1");
+  assert.equal(calls[0]?.path, "/v1/connections");
+  assert.equal(calls[1]?.path, "/v1/connections");
+  assert.equal(calls[1]?.init?.method, "POST");
+  assert.equal(calls[2]?.path, "/v1/connections/mcp_1");
+  assert.equal(calls[2]?.init?.method, "DELETE");
+});
+
 test("failed responses become ApiError", async () => {
   const transport: ApiTransport = {
     async request() {
