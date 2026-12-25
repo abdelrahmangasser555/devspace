@@ -7,6 +7,7 @@ pub struct InstallPlan {
     pub hosts: Vec<HostPlan>,
     pub images: Vec<String>,
     pub k3s_channel: String,
+    pub kata_version: String,
     pub longhorn_version: String,
 }
 
@@ -32,6 +33,7 @@ impl InstallPlan {
                 .collect(),
             images,
             k3s_channel: "stable".into(),
+            kata_version: "3.32.0".into(),
             longhorn_version: "v1.7.2".into(),
         }
     }

@@ -7,7 +7,7 @@ Edit only the paths listed for this area in `docs/parallel-work.md`. Use migrati
 ## Runtime
 
 - Register a PC with `POST /v1/admin/servers`. The response includes a node token once. Only the hash is stored.
-- The node agent on that PC posts heartbeats, metrics, and logs to `/v1/nodes/:id/*`.
+- The node agent on that PC posts heartbeats, metrics, and logs to `/v1/nodes/:id/*`. Heartbeats return `lastLogSeq` so a restarted agent can continue the sequence.
 - Admins read health, metrics, historical logs, and a short live log stream. Live streams poll Postgres; the pooled address cannot use `LISTEN`/`NOTIFY`.
 - Analytics read `usage_records` with filters for user, region, provider, and time. Cost is reported as usage units.
 - A region-scoped admin sees only PCs and usage in the granted regions. The owner sees every region.

@@ -42,6 +42,15 @@ test("Kata runtime class is required for user pods", () => {
   assert.match(runtime, /name: kata/);
   assert.match(read("pods/openbot.yaml"), /runtimeClassName: kata/);
   assert.match(read("pods/t3code.yaml"), /runtimeClassName: kata/);
+  const config = read("k3s/config.yaml");
+  assert.match(config, /write-kubeconfig-mode: "600"/);
+  assert.match(config, /devspace.io\/runtime=kata/);
+  assert.doesNotMatch(config, /runtime-classes:/);
+  const tmpl = read("k3s/containerd-kata.toml.tmpl");
+  assert.match(tmpl, /\{\{ template "base" \. \}\}/);
+  assert.match(tmpl, /plugins\."io\.containerd\.grpc\.v1\.cri"\.containerd\.runtimes\.kata/);
+  assert.match(tmpl, /runtime_type = "io.containerd.kata.v2"/);
+  assert.match(tmpl, /ConfigPath = "\/opt\/kata\/share\/defaults\/kata-containers\/configuration.toml"/);
 });
 
 test("only OpenBot and T3 Code user pods exist, pinned to the same node", () => {

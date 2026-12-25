@@ -39,11 +39,39 @@ struct LogStoreInner {
     next_seq: u64,
     lines: VecDeque<LogLine>,
     capacity: usize,
+    persist_path: Option<PathBuf>,
 }
 
 impl Default for LogStore {
     fn default() -> Self {
         Self::with_capacity(DEFAULT_CAPACITY)
+    }
+}
+
+pub fn default_seq_path() -> PathBuf {
+    if let Ok(path) = std::env::var("DEVSPACE_NODE_AGENT_STATE") {
+        if !path.is_empty() {
+            return PathBuf::from(path);
+        }
+    }
+    PathBuf::from("/var/lib/devspace/node-agent/seq")
+}
+
+fn load_next_seq(path: &Path) -> u64 {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|text| text.trim().parse::<u64>().ok())
+        .filter(|seq| *seq >= 1)
+        .unwrap_or(1)
+}
+
+fn persist_next_seq(path: &Path, next_seq: u64) {
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let tmp = path.with_extension("tmp");
+    if fs::write(&tmp, format!("{next_seq}\n")).is_ok() {
+        let _ = fs::rename(&tmp, path);
     }
 }
 
@@ -54,7 +82,36 @@ impl LogStore {
                 next_seq: 1,
                 lines: VecDeque::new(),
                 capacity: capacity.max(1),
+                persist_path: None,
             })),
+        }
+    }
+
+    pub fn open(path: impl Into<PathBuf>) -> Self {
+        let path = path.into();
+        Self {
+            inner: Arc::new(Mutex::new(LogStoreInner {
+                next_seq: load_next_seq(&path),
+                lines: VecDeque::new(),
+                capacity: DEFAULT_CAPACITY,
+                persist_path: Some(path),
+            })),
+        }
+    }
+
+    pub fn open_default() -> Self {
+        let path = default_seq_path();
+        if let Some(parent) = path.parent() {
+            if fs::create_dir_all(parent).is_err() {
+                return Self::open(std::env::temp_dir().join("devspace-node-agent-seq"));
+            }
+        }
+        Self::open(path)
+    }
+
+    fn persist_locked(inner: &LogStoreInner) {
+        if let Some(path) = &inner.persist_path {
+            persist_next_seq(path, inner.next_seq);
         }
     }
 
@@ -75,9 +132,41 @@ impl LogStore {
             while inner.lines.len() > inner.capacity {
                 inner.lines.pop_front();
             }
+            Self::persist_locked(&inner);
             line
         };
         line
+    }
+
+    pub fn ensure_seq_after(&self, last_accepted: u64) {
+        let mut inner = self.inner.lock().expect("log store");
+        if inner.next_seq <= last_accepted {
+            inner.next_seq = last_accepted.saturating_add(1);
+            Self::persist_locked(&inner);
+        }
+    }
+
+    pub fn rebase_if_behind(&self, last_accepted: u64) {
+        if last_accepted == 0 {
+            return;
+        }
+        let mut inner = self.inner.lock().expect("log store");
+        let latest = inner.next_seq.saturating_sub(1);
+        if latest > last_accepted {
+            return;
+        }
+        if inner.lines.is_empty() {
+            inner.next_seq = last_accepted.saturating_add(1);
+            Self::persist_locked(&inner);
+            return;
+        }
+        let mut seq = last_accepted.saturating_add(1);
+        for line in &mut inner.lines {
+            line.seq = seq;
+            seq = seq.saturating_add(1);
+        }
+        inner.next_seq = seq;
+        Self::persist_locked(&inner);
     }
 
     pub fn query(&self, query: &LogQuery) -> Vec<LogLine> {
@@ -290,6 +379,25 @@ mod tests {
             ..LogQuery::default()
         });
         assert_eq!(found.len(), 1);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn persisted_seq_continues_after_restart() {
+        let dir = std::env::temp_dir().join(format!("devspace-seq-{}", now_unix_ms()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("seq");
+        let first = LogStore::open(&path);
+        assert_eq!(first.push("agent", "before restart").seq, 1);
+        assert_eq!(first.push("agent", "still before").seq, 2);
+        drop(first);
+        let restarted = LogStore::open(&path);
+        let line = restarted.push("agent", "after restart");
+        assert_eq!(line.seq, 3);
+        restarted.rebase_if_behind(10);
+        assert_eq!(restarted.since(10)[0].seq, 11);
+        let shifted = restarted.push("agent", "after api cursor");
+        assert_eq!(shifted.seq, 12);
         let _ = fs::remove_dir_all(dir);
     }
 }

@@ -138,6 +138,7 @@ test("owner can add a PC in Roushdy, read health, metrics, and logs", async () =
     },
   });
   assert.equal(beat.status, 200, JSON.stringify(beat.json));
+  assert.equal(beat.json?.lastLogSeq, 0);
 
   const logs = await api(`/v1/nodes/${server.id}/logs`, {
     method: "POST",
@@ -283,6 +284,141 @@ test("owner can pin a user to a PC and remove the PC", async () => {
   assert.equal(removed.status, 200);
   const gone = await api(`/v1/admin/servers/${serverId}/health`, { cookie });
   assert.equal(gone.status, 404);
+});
+
+test("logs written after a node-agent restart are not dropped", async () => {
+  const cookie = await ownerCookie();
+  const created = await api("/v1/admin/servers", {
+    method: "POST",
+    cookie,
+    body: { hostname: "roushdy-pc-restart", address: "10.0.0.21", regionId: "roushdy" },
+  });
+  assert.equal(created.status, 200, JSON.stringify(created.json));
+  const serverId = (created.json?.server as { id: string }).id;
+  const nodeToken = created.json?.nodeToken as string;
+  const firstAt = Date.now();
+  const first = await api(`/v1/nodes/${serverId}/logs`, {
+    method: "POST",
+    token: nodeToken,
+    body: {
+      lines: [
+        { seq: 1, source: "syslog", level: "info", message: "before restart one", loggedAtUnixMs: firstAt },
+        { seq: 2, source: "syslog", level: "info", message: "before restart two", loggedAtUnixMs: firstAt + 1 },
+      ],
+    },
+  });
+  assert.equal(first.status, 200, JSON.stringify(first.json));
+  assert.equal(first.json?.lastLogSeq, 2);
+
+  const beat = await api(`/v1/nodes/${serverId}/heartbeat`, {
+    method: "POST",
+    token: nodeToken,
+    body: { heartbeat: { ok: true, message: "ok" } },
+  });
+  assert.equal(beat.status, 200, JSON.stringify(beat.json));
+  assert.equal(beat.json?.lastLogSeq, 2);
+
+  const restartedAt = firstAt + 10_000;
+  const restarted = await api(`/v1/nodes/${serverId}/logs`, {
+    method: "POST",
+    token: nodeToken,
+    body: {
+      lines: [
+        { seq: 1, source: "syslog", level: "info", message: "after restart one", loggedAtUnixMs: restartedAt },
+        { seq: 2, source: "syslog", level: "info", message: "after restart two", loggedAtUnixMs: restartedAt + 1 },
+      ],
+    },
+  });
+  assert.equal(restarted.status, 200, JSON.stringify(restarted.json));
+  assert.equal((restarted.json?.lastLogSeq as number) >= 4, true);
+
+  const retry = await api(`/v1/nodes/${serverId}/logs`, {
+    method: "POST",
+    token: nodeToken,
+    body: {
+      lines: [
+        { seq: 1, source: "syslog", level: "info", message: "after restart one", loggedAtUnixMs: restartedAt },
+        { seq: 2, source: "syslog", level: "info", message: "after restart two", loggedAtUnixMs: restartedAt + 1 },
+      ],
+    },
+  });
+  assert.equal(retry.status, 200, JSON.stringify(retry.json));
+
+  const past = await api(`/v1/admin/servers/${serverId}/logs?limit=20`, { cookie });
+  assert.equal(past.status, 200);
+  const messages = ((past.json?.lines as { message: string }[]) ?? []).map((line) => line.message);
+  assert.equal(messages.includes("before restart one"), true);
+  assert.equal(messages.includes("before restart two"), true);
+  assert.equal(messages.includes("after restart one"), true);
+  assert.equal(messages.includes("after restart two"), true);
+  assert.equal(messages.filter((message) => message === "after restart one").length, 1);
+  assert.equal(messages.filter((message) => message === "after restart two").length, 1);
+});
+
+test("region scoped admin pin outside the region is 404", async () => {
+  const owner = await ownerCookie();
+  await pool.query(`INSERT INTO regions (id, name) VALUES ('cairo', 'Cairo') ON CONFLICT DO NOTHING`);
+  const cairoUser = await createUser(owner, {
+    name: "Cairo User",
+    emails: ["cairo-pin@devspace.test"],
+    regionId: "cairo",
+    allowPassword: true,
+  });
+  const unscopedId = "usr_unscoped_pin";
+  await pool.query(
+    `INSERT INTO "user" (id, name, email, "emailVerified", role, "regionId", "isOwner", "devboxEnabled")
+     VALUES ($1,'Unscoped','unscoped-pin@devspace.test',TRUE,'developer',NULL,FALSE,TRUE)`,
+    [unscopedId],
+  );
+  const server = await api("/v1/admin/servers", {
+    method: "POST",
+    cookie: owner,
+    body: { hostname: "roushdy-pc-pin-scope", address: "10.0.0.22", regionId: "roushdy" },
+  });
+  assert.equal(server.status, 200, JSON.stringify(server.json));
+  const serverId = (server.json?.server as { id: string }).id;
+
+  const role = await api("/v1/admin/roles", {
+    method: "POST",
+    cookie: owner,
+    body: {
+      name: "Roushdy pin",
+      permissions: [
+        { permission: "servers.view", regionId: "roushdy" },
+        { permission: "servers.add", regionId: "roushdy" },
+        { permission: "users.view", regionId: "roushdy" },
+        { permission: "users.create", regionId: "roushdy" },
+      ],
+    },
+  });
+  assert.equal(role.status, 200, JSON.stringify(role.json));
+  const adminUser = await createUser(owner, {
+    name: "Pin Admin",
+    emails: ["pin-admin@devspace.test"],
+    regionId: "roushdy",
+    allowPassword: true,
+  });
+  await setupPassword(adminUser.setupUrl!, "pin-admin-pass");
+  await api(`/v1/admin/users/${adminUser.user.id}/roles`, {
+    method: "POST",
+    cookie: owner,
+    body: { roleId: (role.json as { role: { id: string } }).role.id },
+  });
+  const scoped = await signIn("pin-admin@devspace.test", "pin-admin-pass");
+  assert.equal(scoped.status, 200);
+
+  const otherRegion = await api("/v1/admin/servers/pins", {
+    method: "PUT",
+    cookie: scoped.cookie,
+    body: { userId: cairoUser.user.id, serverId },
+  });
+  assert.equal(otherRegion.status, 404);
+  const noRegion = await api("/v1/admin/servers/pins", {
+    method: "PUT",
+    cookie: scoped.cookie,
+    body: { userId: unscopedId, serverId },
+  });
+  assert.equal(noRegion.status, 404);
 });
 
 test("node ingest rejects a bad token", async () => {

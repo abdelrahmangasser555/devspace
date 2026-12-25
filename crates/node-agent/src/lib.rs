@@ -61,7 +61,7 @@ pub fn http_client() -> reqwest::Client {
 
 pub async fn run_agent() -> Result<(), AgentError> {
     let (metrics, _) = collect_metrics(None);
-    let logs = LogStore::default();
+    let logs = LogStore::open_default();
     logs.push("agent", format!("{} starting", agent_name()));
     for path in logs::default_log_paths() {
         logs::read_existing_tail(&path, &logs, 200);

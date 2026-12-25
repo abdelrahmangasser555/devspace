@@ -13,7 +13,8 @@ This folder does **not** include a BuildKit or image-build service, and it does 
 
 ## Layout
 
-- `k3s/config.yaml` — K3s runtime class wiring for Kata
+- `k3s/config.yaml` — K3s node label for Kata and kubeconfig mode `600`
+- `k3s/containerd-kata.toml.tmpl` — containerd template that keeps the K3s base and registers Kata
 - `kata/runtimeclass.yaml` — `RuntimeClass` named `kata`
 - `longhorn/storageclass.yaml` — Longhorn V1, 2 replicas, `ReadWriteOnce`
 - `pods/openbot.yaml` and `pods/t3code.yaml` — on-demand pod templates

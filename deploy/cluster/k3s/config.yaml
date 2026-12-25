@@ -1,5 +1,5 @@
 # K3s node config. Kata is registered as an extra runtime; default stays runc
 # for cluster add-ons. User pods set runtimeClassName: kata.
-write-kubeconfig-mode: "644"
+write-kubeconfig-mode: "600"
 node-label:
   - "devspace.io/runtime=kata"

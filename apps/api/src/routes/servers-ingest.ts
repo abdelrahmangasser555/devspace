@@ -1,7 +1,13 @@
 import { newId } from "@devspace/db";
+import type { Pool } from "pg";
 import type { AppContext } from "../context.js";
 import { authenticateNode } from "../servers-store.js";
 import { nodeBearer } from "../servers-session.js";
+
+async function lastLogSeq(pool: Pool, serverId: string): Promise<number> {
+  const result = await pool.query(`SELECT COALESCE(MAX(seq), 0) AS seq FROM server_logs WHERE server_id = $1`, [serverId]);
+  return Number(result.rows[0]?.seq ?? 0);
+}
 
 type MetricsBody = {
   heartbeat?: {
@@ -110,7 +116,7 @@ export function registerServerIngestRoutes({ app, pool }: AppContext) {
        WHERE id = $1`,
       [id, ok, message],
     );
-    return { ok: true };
+    return { ok: true, lastLogSeq: await lastLogSeq(pool, id) };
   });
 
   app.post("/v1/nodes/:id/logs", async (request, reply) => {
@@ -128,24 +134,52 @@ export function registerServerIngestRoutes({ app, pool }: AppContext) {
       }>;
     };
     const lines = Array.isArray(body.lines) ? body.lines.slice(0, 500) : [];
+    let accepted = 0;
     for (const line of lines) {
       if (!line.message) continue;
-      const loggedAtMs = line.logged_at_unix_ms ?? line.loggedAtUnixMs;
-      await pool.query(
+      const source = line.source ?? "agent";
+      const level = line.level ?? "info";
+      const loggedAtMs = line.logged_at_unix_ms ?? line.loggedAtUnixMs ?? Date.now();
+      let seq = line.seq ?? Date.now();
+      const inserted = await pool.query(
         `INSERT INTO server_logs (id, server_id, seq, source, level, message, logged_at)
          VALUES ($1,$2,$3,$4,$5,$6, COALESCE(to_timestamp($7 / 1000.0), now()))
-         ON CONFLICT (server_id, seq) DO NOTHING`,
-        [
-          newId("log"),
-          id,
-          line.seq ?? Date.now(),
-          line.source ?? "agent",
-          line.level ?? "info",
-          line.message,
-          loggedAtMs ?? Date.now(),
-        ],
+         ON CONFLICT (server_id, seq) DO NOTHING
+         RETURNING seq`,
+        [newId("log"), id, seq, source, level, line.message, loggedAtMs],
       );
+      if (!inserted.rowCount) {
+        const existing = await pool.query(
+          `SELECT source, message, logged_at FROM server_logs WHERE server_id = $1 AND seq = $2`,
+          [id, seq],
+        );
+        const row = existing.rows[0] as { source: string; message: string; logged_at: Date } | undefined;
+        const sameRetry =
+          row &&
+          row.source === source &&
+          row.message === line.message &&
+          Math.abs(new Date(row.logged_at).getTime() - loggedAtMs) < 1000;
+        if (!sameRetry) {
+          const duplicate = await pool.query(
+            `SELECT seq FROM server_logs
+             WHERE server_id = $1 AND source = $2 AND message = $3
+               AND abs(extract(epoch from logged_at) * 1000 - $4) < 1000
+             LIMIT 1`,
+            [id, source, line.message, loggedAtMs],
+          );
+          if (!duplicate.rowCount) {
+            seq = (await lastLogSeq(pool, id)) + 1;
+            await pool.query(
+              `INSERT INTO server_logs (id, server_id, seq, source, level, message, logged_at)
+               VALUES ($1,$2,$3,$4,$5,$6, COALESCE(to_timestamp($7 / 1000.0), now()))
+               ON CONFLICT (server_id, seq) DO NOTHING`,
+              [newId("log"), id, seq, source, level, line.message, loggedAtMs],
+            );
+          }
+        }
+      }
+      accepted += 1;
     }
-    return { ok: true, accepted: lines.length };
+    return { ok: true, accepted, lastLogSeq: await lastLogSeq(pool, id) };
   });
 }
