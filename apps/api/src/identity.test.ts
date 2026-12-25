@@ -2,27 +2,16 @@ import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { after, before, test } from "node:test";
 import pg from "pg";
-import { hashToken, migrate, newId } from "@devspace/db";
+import { hashToken, newId } from "@devspace/db";
 import { verifyDevspaceToken } from "@devspace/mcp-kit";
+import { localBaseUrl, reserveLocalPort, resetTestDatabase } from "./test-harness.js";
 import { totpAt } from "./totp.js";
 
 process.env.BETTER_AUTH_SECRET ??= "test-secret-test-secret-test-secret-test";
-process.env.BETTER_AUTH_URL ??= "http://127.0.0.1:3011";
 process.env.GITHUB_CLIENT_ID = "test-github-client";
 process.env.GITHUB_CLIENT_SECRET = "test-github-secret";
 
-function testDatabaseUrl(): string {
-  const raw = process.env.TEST_DATABASE_URL ?? "postgres://devspace:devspace@127.0.0.1:5432/devspace_test";
-  const url = new URL(raw);
-  const name = url.pathname.replace(/^\//, "");
-  if (!name.endsWith("_test")) {
-    url.pathname = "/devspace_test";
-  }
-  return url.toString();
-}
-
-const TEST_DB = testDatabaseUrl();
-process.env.DATABASE_URL = TEST_DB;
+let TEST_DB = "";
 
 type Json = Record<string, unknown>;
 
@@ -75,17 +64,6 @@ async function api(path: string, options: { method?: string; cookie?: string; bo
 
 async function signIn(email: string, password: string) {
   return api("/api/auth/sign-in/email", { method: "POST", body: { email, password } });
-}
-
-async function resetDb() {
-  const admin = new pg.Pool({ connectionString: "postgres://devspace:devspace@127.0.0.1:5432/postgres" });
-  const dbName = new URL(TEST_DB).pathname.replace(/^\//, "");
-  if (!/^[a-z0-9_]+_test$/.test(dbName)) throw new Error("refusing to reset a non-test database");
-  await admin.query(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`, [dbName]);
-  await admin.query(`DROP DATABASE IF EXISTS ${dbName}`);
-  await admin.query(`CREATE DATABASE ${dbName} OWNER devspace`);
-  await admin.end();
-  await migrate(TEST_DB);
 }
 
 async function createOwner() {
@@ -142,15 +120,15 @@ async function startFakeGithub() {
 }
 
 before(async () => {
-  await resetDb();
+  TEST_DB = await resetTestDatabase(import.meta.url);
+  const port = await reserveLocalPort();
+  base = localBaseUrl(port);
   pool = new pg.Pool({ connectionString: TEST_DB });
   await createOwner();
   const closeGithub = await startFakeGithub();
   const { buildApp } = await import("./app.js");
   const built = await buildApp({ pool });
-  await built.app.listen({ port: 3011, host: "127.0.0.1" });
-  base = "http://127.0.0.1:3011";
-  process.env.BETTER_AUTH_URL = base;
+  await built.app.listen({ port, host: "127.0.0.1" });
   closeApp = async () => {
     await built.app.close();
     await closeGithub();

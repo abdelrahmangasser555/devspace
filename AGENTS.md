@@ -94,7 +94,7 @@ T3 Code and OpenBot stay in their own fork repositories with their own history. 
 - `pnpm dev` — start the local stack
 - `pnpm lint` — types plus dependency and agent-doc checks
 - `pnpm typecheck` — TypeScript, Go, Rust fmt and clippy
-- `pnpm test` — unit tests for every workspace package and crate
+- `pnpm test` — unit tests for every workspace package and crate. API tests that need Postgres use `apps/api/src/test-harness.ts` so each file gets its own database and a free port.
 - `pnpm e2e` — end-to-end slice, needs the stack
 - `pnpm harness:create` — create a harness from the template
 - `pnpm harness:check` — harness release and tool checks
