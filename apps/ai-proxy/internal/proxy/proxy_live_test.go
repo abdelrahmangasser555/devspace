@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -192,9 +193,15 @@ func randomHex(n int) string {
 func startProxy(t *testing.T, pool *pgxpool.Pool, upstream http.Handler) *httptest.Server {
 	t.Helper()
 	up := httptest.NewServer(upstream)
-	t.Cleanup(up.Close)
+	t.Cleanup(func() {
+		up.CloseClientConnections()
+		up.Close()
+	})
 	proxy := httptest.NewServer(New(pool, up.URL, "test-cliproxy-key"))
-	t.Cleanup(proxy.Close)
+	t.Cleanup(func() {
+		proxy.CloseClientConnections()
+		proxy.Close()
+	})
 	return proxy
 }
 
@@ -393,7 +400,7 @@ func TestGzipUpstreamUsageIsCounted(t *testing.T) {
 
 func TestOversizedBodyIsRejectedAfterAuth(t *testing.T) {
 	pool := liveDB(t)
-	user := seedLiveUser(t, pool, "claude", 1_000_000)
+	user := seedLiveUser(t, pool, "claude", 10_000_000)
 	proxy := startProxy(t, pool, slowClaudeUpstream(0))
 
 	unauth, err := http.NewRequest(http.MethodPost, proxy.URL+"/anthropic/v1/messages", bytes.NewReader(bytes.Repeat([]byte("x"), 9<<20)))
@@ -522,5 +529,284 @@ func TestParallelRequestsCloseToTheLimit(t *testing.T) {
 	}
 	if used != 20 {
 		t.Fatalf("used=%d want 20 from the one request that ran", used)
+	}
+}
+
+func greedyClaudeUpstream(seenMax *int64) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var payload struct {
+			MaxTokens *int64 `json:"max_tokens"`
+		}
+		_ = json.Unmarshal(body, &payload)
+		out := int64(64000)
+		if payload.MaxTokens != nil {
+			out = *payload.MaxTokens
+			if seenMax != nil {
+				*seenMax = *payload.MaxTokens
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"id":"msg_greedy","type":"message","role":"assistant","content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":20,"output_tokens":%d}}`, out)
+	})
+}
+
+func setUsed(t *testing.T, pool *pgxpool.Pool, userID, provider string, used int64) {
+	t.Helper()
+	_, err := pool.Exec(context.Background(), `UPDATE allowances SET used_units = $3 WHERE user_id = $1 AND provider = $2`, userID, provider, used)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLeftoverUnitCannotSpendMaxTokens(t *testing.T) {
+	pool := liveDB(t)
+	user := seedLiveUser(t, pool, "claude", 100_000)
+	setUsed(t, pool, user.userID, "claude", 99_999)
+	proxy := startProxy(t, pool, greedyClaudeUpstream(nil))
+	body := []byte(`{"model":"claude-mock","stream":false,"max_tokens":64000,"messages":[{"role":"user","content":"hi"}]}`)
+	code, out, err := postClaude(proxy.URL, user.token, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	used, reserved, limit := waitSettled(t, pool, user.userID, "claude")
+	t.Logf("leftover unit: status=%d used=%d reserved=%d limit=%d body=%s", code, used, reserved, limit, out)
+	if used > limit {
+		t.Fatalf("1 unit left and max_tokens 64000 used %d, past limit %d", used, limit)
+	}
+	if code == http.StatusOK {
+		t.Fatalf("request with 1 unit left should be refused, body %s", out)
+	}
+}
+
+func TestNoMaxTokensCannotOvershootLimit(t *testing.T) {
+	pool := liveDB(t)
+	user := seedLiveUser(t, pool, "claude", 8215)
+	proxy := startProxy(t, pool, greedyClaudeUpstream(nil))
+	body := []byte(`{"model":"claude-mock","stream":false,"messages":[{"role":"user","content":"hi"}]}`)
+	code, out, err := postClaude(proxy.URL, user.token, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	used, reserved, limit := waitSettled(t, pool, user.userID, "claude")
+	t.Logf("no max_tokens: status=%d used=%d reserved=%d limit=%d body=%s", code, used, reserved, limit, out)
+	if used > limit {
+		t.Fatalf("limit 8215 with no max_tokens used %d, past limit %d", used, limit)
+	}
+}
+
+func TestParallelRequestsCannotDoubleSpend(t *testing.T) {
+	pool := liveDB(t)
+	user := seedLiveUser(t, pool, "claude", 64_030)
+	proxy := startProxy(t, pool, greedyClaudeUpstream(nil))
+	body := []byte(`{"model":"claude-mock","stream":false,"messages":[{"role":"user","content":"hi"}]}`)
+
+	var wg sync.WaitGroup
+	codes := make([]int, 2)
+	errs := make([]error, 2)
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			codes[i], _, errs[i] = postClaude(proxy.URL, user.token, body)
+		}(i)
+	}
+	wg.Wait()
+	for i := 0; i < 2; i++ {
+		if errs[i] != nil {
+			t.Fatalf("request %d: %v", i, errs[i])
+		}
+	}
+	used, reserved, limit := waitSettled(t, pool, user.userID, "claude")
+	t.Logf("parallel near limit: codes=%v used=%d reserved=%d limit=%d", codes, used, reserved, limit)
+	if used > limit {
+		t.Fatalf("two parallel requests used %d, past limit %d", used, limit)
+	}
+}
+
+func TestParallelInputOvershootStaysWithinLimit(t *testing.T) {
+	pool := liveDB(t)
+	body := []byte(`{"model":"claude-mock","stream":false,"max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`)
+	input := int64((len(body) + bytesPerInputToken - 1) / bytesPerInputToken)
+	hold := input + 16
+	user := seedLiveUser(t, pool, "claude", hold*2+5)
+	reportedIn := input + 30
+	var arrived sync.WaitGroup
+	arrived.Add(2)
+	release := make(chan struct{})
+	upstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		arrived.Done()
+		select {
+		case <-release:
+		case <-time.After(3 * time.Second):
+		}
+		var payload struct {
+			MaxTokens int64 `json:"max_tokens"`
+		}
+		_ = json.Unmarshal(raw, &payload)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"usage":{"input_tokens":%d,"output_tokens":%d}}`, reportedIn, payload.MaxTokens)
+	})
+	proxy := startProxy(t, pool, upstream)
+	var wg sync.WaitGroup
+	codes := make([]int, 2)
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			codes[i], _, _ = postClaude(proxy.URL, user.token, body)
+		}(i)
+	}
+	ready := make(chan struct{})
+	go func() {
+		arrived.Wait()
+		close(ready)
+	}()
+	select {
+	case <-ready:
+	case <-time.After(3 * time.Second):
+		close(release)
+		t.Fatal("both requests did not reach the upstream")
+	}
+	close(release)
+	wg.Wait()
+	used, reserved, limit := waitSettled(t, pool, user.userID, "claude")
+	t.Logf("parallel input overshoot: codes=%v estimate=%d reportedIn=%d limit=%d used=%d reserved=%d", codes, input, reportedIn, limit, used, reserved)
+	if used > limit {
+		t.Fatalf("parallel requests used %d after input exceeded the estimate, past limit %d", used, limit)
+	}
+}
+
+func TestInputThatDoesNotFitIsRefused(t *testing.T) {
+	pool := liveDB(t)
+	body := []byte(`{"model":"claude-mock","stream":false,"max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`)
+	input := int64((len(body) + bytesPerInputToken - 1) / bytesPerInputToken)
+	user := seedLiveUser(t, pool, "claude", input-1)
+	proxy := startProxy(t, pool, greedyClaudeUpstream(nil))
+	code, out, err := postClaude(proxy.URL, user.token, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code != http.StatusTooManyRequests || !bytes.Contains(out, []byte("allowance_exhausted")) {
+		t.Fatalf("input that does not fit should be refused, status %d body %s", code, out)
+	}
+	used, reserved, _ := waitSettled(t, pool, user.userID, "claude")
+	if used != 0 || reserved != 0 {
+		t.Fatalf("refused input charged used=%d reserved=%d", used, reserved)
+	}
+}
+
+func TestClaudeMaxTokensIsLoweredToRemaining(t *testing.T) {
+	pool := liveDB(t)
+	body := []byte(`{"model":"claude-mock","stream":false,"max_tokens":64000,"messages":[{"role":"user","content":"hi"}]}`)
+	input := int64((len(body) + bytesPerInputToken - 1) / bytesPerInputToken)
+	remainOut := int64(40)
+	user := seedLiveUser(t, pool, "claude", input+remainOut)
+	var seen int64
+	proxy := startProxy(t, pool, greedyClaudeUpstream(&seen))
+	code, out, err := postClaude(proxy.URL, user.token, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code != http.StatusOK {
+		t.Fatalf("status %d body %s", code, out)
+	}
+	if seen != remainOut {
+		t.Fatalf("upstream max_tokens=%d want lowered to %d", seen, remainOut)
+	}
+	used, _, limit := waitSettled(t, pool, user.userID, "claude")
+	if used > limit {
+		t.Fatalf("used %d past limit %d", used, limit)
+	}
+}
+
+func TestCodexStreamStopsWhenAllowanceIsReached(t *testing.T) {
+	pool := liveDB(t)
+	user := seedLiveUser(t, pool, "codex", 80)
+	upstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		flusher, _ := w.(http.Flusher)
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_cut\"}}\n\n"))
+		if flusher != nil {
+			flusher.Flush()
+		}
+		chunk := strings.Repeat("x", 400)
+		for i := 0; i < 40; i++ {
+			_, _ = fmt.Fprintf(w, "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":%q}\n\n", chunk)
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+		_, _ = w.Write([]byte("event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":10,\"output_tokens\":4000}}}\n\n"))
+	})
+	proxy := startProxy(t, pool, upstream)
+	req, err := http.NewRequest(http.MethodPost, proxy.URL+"/codex/v1/responses", bytes.NewReader([]byte(`{"model":"codex-mock","stream":true,"input":"cut me"}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+user.token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	used, reserved, limit := waitSettled(t, pool, user.userID, "codex")
+	t.Logf("codex stream cut: status=%d used=%d reserved=%d limit=%d body=%s", resp.StatusCode, used, reserved, limit, out)
+	if used > limit {
+		t.Fatalf("Codex stream used %d past limit %d", used, limit)
+	}
+	if !bytes.Contains(out, []byte("allowance_exhausted")) {
+		t.Fatalf("stream should end with allowance_exhausted, body %s", out)
+	}
+}
+
+func TestHungUpstreamReleasesReservation(t *testing.T) {
+	pool := liveDB(t)
+	user := seedLiveUser(t, pool, "claude", 1_000_000)
+	started := make(chan struct{})
+	upstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		close(started)
+		<-r.Context().Done()
+	})
+	t.Setenv("AI_PROXY_REQUEST_TIMEOUT", "2s")
+	proxy := startProxy(t, pool, upstream)
+	body := []byte(`{"model":"claude-mock","stream":false,"max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`)
+	done := make(chan struct{})
+	go func() {
+		client := &http.Client{Timeout: 8 * time.Second}
+		req, err := http.NewRequest(http.MethodPost, proxy.URL+"/anthropic/v1/messages", bytes.NewReader(body))
+		if err == nil {
+			req.Header.Set("Authorization", "Bearer "+user.token)
+			req.Header.Set("Content-Type", "application/json")
+			resp, err := client.Do(req)
+			if err == nil {
+				_, _ = io.Copy(io.Discard, resp.Body)
+				_ = resp.Body.Close()
+			}
+		}
+		close(done)
+	}()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("upstream did not hang")
+	}
+	_, reserved, _ := allowanceState(t, pool, user.userID, "claude")
+	if reserved == 0 {
+		t.Fatal("hung request should hold a reservation while it is open")
+	}
+	select {
+	case <-done:
+	case <-time.After(6 * time.Second):
+		t.Fatal("hung upstream kept the request open")
+	}
+	_, reserved, _ = waitSettled(t, pool, user.userID, "claude")
+	if reserved != 0 {
+		t.Fatalf("hung upstream held reservation %d", reserved)
 	}
 }
