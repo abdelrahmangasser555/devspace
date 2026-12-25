@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import pg from "pg";
-import { listMigrationFiles, migrateFrom } from "./migrate.js";
+import { listMigrationFiles, migrateFrom, migrationConnectionString } from "./migrate.js";
 
 const FALLBACK_DATABASE_URL = "postgres://devspace:devspace@127.0.0.1:5432/postgres";
 
@@ -23,6 +23,27 @@ function databaseUrlFor(name: string): string {
   url.pathname = `/${name}`;
   return url.toString();
 }
+
+test("migrations prefer DATABASE_URL_DIRECT and fall back to DATABASE_URL", () => {
+  assert.equal(
+    migrationConnectionString({
+      DATABASE_URL: "postgres://app@127.0.0.1:5432/devspace",
+      DATABASE_URL_DIRECT: "postgres://migrate@127.0.0.1:5432/devspace",
+    }),
+    "postgres://migrate@127.0.0.1:5432/devspace",
+  );
+  assert.equal(
+    migrationConnectionString({ DATABASE_URL: "postgres://app@127.0.0.1:5432/devspace" }),
+    "postgres://app@127.0.0.1:5432/devspace",
+  );
+  assert.equal(
+    migrationConnectionString({
+      DATABASE_URL: "postgres://app@127.0.0.1:5432/devspace",
+      DATABASE_URL_DIRECT: "  ",
+    }),
+    "postgres://app@127.0.0.1:5432/devspace",
+  );
+});
 
 test("migration files sort by number and ignore gaps", async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "devspace-migrations-"));

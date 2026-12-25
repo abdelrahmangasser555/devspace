@@ -20,6 +20,19 @@ export async function listMigrationFiles(dir: string): Promise<string[]> {
   return files;
 }
 
+function firstNonEmpty(...values: Array<string | undefined>): string | undefined {
+  for (const value of values) {
+    const trimmed = value?.trim();
+    if (trimmed) return trimmed;
+  }
+  return undefined;
+}
+
+/** Direct URL when set, otherwise the app URL. Apps keep using DATABASE_URL. */
+export function migrationConnectionString(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return firstNonEmpty(env.DATABASE_URL_DIRECT, env.DATABASE_URL);
+}
+
 export async function migrateFrom(connectionString: string | undefined, dir: string): Promise<string[]> {
   const pool = createPool(connectionString);
   const client = await pool.connect();
@@ -55,7 +68,7 @@ export async function migrateFrom(connectionString: string | undefined, dir: str
   return appliedNow;
 }
 
-export async function migrate(connectionString = process.env.DATABASE_URL): Promise<void> {
+export async function migrate(connectionString = migrationConnectionString()): Promise<void> {
   const dir = path.resolve(here, "../migrations");
   await migrateFrom(connectionString, dir);
 }
