@@ -1,6 +1,6 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
-import { createPool, mintDevspaceToken, newId, type DbPool } from "@devspace/db";
+import { createPool, newId, type DbPool } from "@devspace/db";
 import { createAuth, type Auth } from "./auth.js";
 import { env } from "./env.js";
 import { regionsFor } from "./access.js";
@@ -15,6 +15,7 @@ import { loadAdminUser } from "./users.js";
 import { registerSignInRoutes } from "./routes/signin.js";
 import { registerUserRoutes } from "./routes/users.js";
 import { registerRoleRoutes } from "./routes/roles.js";
+import { registerTokenRoutes } from "./routes/tokens.js";
 
 export type AppDeps = {
   pool?: DbPool;
@@ -37,45 +38,8 @@ export async function buildApp(deps: AppDeps = {}) {
 
   app.get("/health", async () => ({ ok: true, service: "api" }));
 
-  app.get("/v1/tokens", async (request, reply) => {
-    const user = await requireUser(auth, pool, request, reply, { requireDevbox: true });
-    if (!user) return;
-    const result = await pool.query(
-      `SELECT id, name, token_prefix, created_at, last_used_at, revoked_at
-       FROM devspace_tokens WHERE user_id = $1 ORDER BY created_at DESC`,
-      [user.id],
-    );
-    return { tokens: result.rows };
-  });
+  registerTokenRoutes({ app, pool, auth });
 
-  app.post("/v1/tokens", async (request, reply) => {
-    const user = await requireUser(auth, pool, request, reply, { requireDevbox: true });
-    if (!user) return;
-    const body = (request.body ?? {}) as { name?: string };
-    const name = (body.name ?? "default").trim() || "default";
-    const minted = mintDevspaceToken();
-    const id = newId("tok");
-    await pool.query(
-      `INSERT INTO devspace_tokens (id, user_id, name, token_prefix, token_hash)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [id, user.id, name, minted.prefix, minted.hash],
-    );
-    return { token: { id, name, token_prefix: minted.prefix, secret: minted.token } };
-  });
-
-  app.post("/v1/tokens/:id/revoke", async (request, reply) => {
-    const user = await requireUser(auth, pool, request, reply, { requireDevbox: true });
-    if (!user) return;
-    const { id } = request.params as { id: string };
-    const result = await pool.query(
-      `UPDATE devspace_tokens SET revoked_at = now()
-       WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL
-       RETURNING id`,
-      [id, user.id],
-    );
-    if (!result.rowCount) return reply.code(404).send({ error: "Token not found." });
-    return { ok: true };
-  });
 
   app.get("/v1/usage-summary", async (request, reply) => {
     const user = await requireUser(auth, pool, request, reply, { requireDevbox: true });
