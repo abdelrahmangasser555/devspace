@@ -61,7 +61,7 @@ Choices made without stopping to ask:
 - Setup mail is not sent. `sendSetupEmail` is the empty hook for a later sender.
 - Server permissions exist now. Server management endpoints do not.
 - Allowances are unchanged. App, release, and quota controls stay for the next stage.
-- Role names are global. A caller can list, edit, delete, assign, or unassign a role only when every grant on that role is within the caller's own permissions and regions. A role with no permissions is visible only to the owner. Creating or changing a role and its permissions is one transaction, including the history row.
+- Role names are global. A caller can list, edit, delete, assign, or unassign a role only when every grant on that role is within the caller's own permissions and regions. A role with no permissions is visible only to the owner. Creating or changing a role and its permissions is one transaction, including the history row. Assigning or unassigning a role writes the membership change and the history row in one transaction.
 - A non-owner admin cannot change the owner or anyone who holds a permission or region the caller does not hold. That check lives in `apps/api/src/manage.ts` and is used by every route that acts on another user.
 - `/api/auth/*` forwards only password sign-in and get-session. Other Better Auth routes stay closed so they cannot skip 2FA, disabled accounts, or DevSpace history.
 - GitHub OAuth state is bound to an HttpOnly cookie set when sign-in starts.

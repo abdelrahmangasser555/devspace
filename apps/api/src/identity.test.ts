@@ -1097,6 +1097,71 @@ test("correct password is not counted as a failure and guesses still lock", asyn
   assert.ok(longestHoldMs < 80, `password hashing held an advisory lock for ${longestHoldMs} ms`);
 });
 
+test("role assign and unassign roll back when history cannot be written", async () => {
+  const owner = await ownerCookie();
+  const role = await api("/v1/admin/roles", {
+    method: "POST",
+    cookie: owner,
+    body: { name: "Txn assign", permissions: [{ permission: "users.view", regionId: "roushdy" }] },
+  });
+  assert.equal(role.status, 200, JSON.stringify(role.json));
+  const roleId = (role.json as { role: { id: string } }).role.id;
+  const target = await createUser(owner, {
+    name: "Txn Target",
+    emails: ["txn-target@devspace.test"],
+    regionId: "roushdy",
+  });
+  await pool.query(`
+    CREATE OR REPLACE FUNCTION fail_role_history() RETURNS trigger AS $$
+    BEGIN
+      IF NEW.action IN ('roles.assign', 'roles.unassign') THEN
+        RAISE EXCEPTION 'history blocked';
+      END IF;
+      RETURN NEW;
+    END;
+    $$ LANGUAGE plpgsql;
+  `);
+  await pool.query(`DROP TRIGGER IF EXISTS fail_role_history ON admin_actions`);
+  await pool.query(`
+    CREATE TRIGGER fail_role_history
+    BEFORE INSERT ON admin_actions
+    FOR EACH ROW EXECUTE FUNCTION fail_role_history()
+  `);
+  try {
+    const assigned = await api(`/v1/admin/users/${target.user.id}/roles`, {
+      method: "POST",
+      cookie: owner,
+      body: { roleId },
+    });
+    assert.equal(assigned.status, 500);
+    const held = await pool.query(`SELECT 1 FROM user_roles WHERE user_id = $1 AND role_id = $2`, [target.user.id, roleId]);
+    assert.equal(held.rowCount, 0, "role assign must roll back when history insert fails");
+
+    await pool.query(`DROP TRIGGER IF EXISTS fail_role_history ON admin_actions`);
+    const okAssign = await api(`/v1/admin/users/${target.user.id}/roles`, {
+      method: "POST",
+      cookie: owner,
+      body: { roleId },
+    });
+    assert.equal(okAssign.status, 200, JSON.stringify(okAssign.json));
+    await pool.query(`
+      CREATE TRIGGER fail_role_history
+      BEFORE INSERT ON admin_actions
+      FOR EACH ROW EXECUTE FUNCTION fail_role_history()
+    `);
+    const unassigned = await api(`/v1/admin/users/${target.user.id}/roles/${roleId}`, {
+      method: "DELETE",
+      cookie: owner,
+    });
+    assert.equal(unassigned.status, 500);
+    const stillHeld = await pool.query(`SELECT 1 FROM user_roles WHERE user_id = $1 AND role_id = $2`, [target.user.id, roleId]);
+    assert.equal(stillHeld.rowCount, 1, "role unassign must roll back when history insert fails");
+  } finally {
+    await pool.query(`DROP TRIGGER IF EXISTS fail_role_history ON admin_actions`);
+    await pool.query(`DROP FUNCTION IF EXISTS fail_role_history()`);
+  }
+});
+
 test("Better Auth passthrough exposes only needed endpoints", async () => {
   const paths = [
     "/api/auth/sign-up/email",

@@ -84,6 +84,8 @@ Public sign-up is disabled.
 | PUT | `/v1/admin/users/:id/allowances` | `allowances.manage` |
 | POST | `/v1/admin/users/:id/roles` | `roles.assign` |
 | DELETE | `/v1/admin/users/:id/roles/:roleId` | `roles.assign` |
+
+Assigning or removing a role writes the membership change and the history row in one transaction. If the history row cannot be written, the membership change is rolled back.
 | GET | `/v1/admin/roles` | `roles.view` |
 | POST | `/v1/admin/roles` | `roles.manage` |
 | GET | `/v1/admin/roles/:id` | `roles.view` |

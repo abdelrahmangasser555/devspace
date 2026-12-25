@@ -203,18 +203,28 @@ export function registerRoleRoutes({ app, pool, auth }: AppContext) {
     if (!grantsWithinScope(admin.access, grants)) {
       return reply.code(403).send({ error: "You cannot grant a permission or region you do not hold." });
     }
-    await pool.query(
-      `INSERT INTO user_roles (user_id, role_id, assigned_by) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
-      [id, body.roleId, admin.id],
-    );
-    await recordAction(pool, {
-      actorUserId: admin.id,
-      action: "roles.assign",
-      targetUserId: id,
-      targetRoleId: body.roleId,
-      targetRegionId: existing.regionId,
-      after: { roleId: body.roleId },
-    });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        `INSERT INTO user_roles (user_id, role_id, assigned_by) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
+        [id, body.roleId, admin.id],
+      );
+      await recordAction(client, {
+        actorUserId: admin.id,
+        action: "roles.assign",
+        targetUserId: id,
+        targetRoleId: body.roleId,
+        targetRegionId: existing.regionId,
+        after: { roleId: body.roleId },
+      });
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
     return { user: await loadVisibleAdminUser(pool, admin.access, id) };
   });
 
@@ -228,15 +238,25 @@ export function registerRoleRoutes({ app, pool, auth }: AppContext) {
     if (!role.rowCount || !(await roleInScope(pool, admin.access, roleId))) {
       return reply.code(404).send({ error: "Role not found." });
     }
-    await pool.query(`DELETE FROM user_roles WHERE user_id = $1 AND role_id = $2`, [id, roleId]);
-    await recordAction(pool, {
-      actorUserId: admin.id,
-      action: "roles.unassign",
-      targetUserId: id,
-      targetRoleId: roleId,
-      targetRegionId: existing.regionId,
-      before: { roleId },
-    });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(`DELETE FROM user_roles WHERE user_id = $1 AND role_id = $2`, [id, roleId]);
+      await recordAction(client, {
+        actorUserId: admin.id,
+        action: "roles.unassign",
+        targetUserId: id,
+        targetRoleId: roleId,
+        targetRegionId: existing.regionId,
+        before: { roleId },
+      });
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
     return { user: await loadVisibleAdminUser(pool, admin.access, id) };
   });
 }
