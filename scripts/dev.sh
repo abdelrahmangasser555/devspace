@@ -13,7 +13,19 @@ fi
 
 # shellcheck disable=SC1091
 source "$ROOT/scripts/load-env.sh"
-bash "$ROOT/scripts/ensure-postgres.sh"
+
+database_host=""
+if [[ -n "${DATABASE_URL:-}" ]]; then
+  database_host="$(node --input-type=module -e 'try { process.stdout.write(new URL(process.argv[1]).hostname); } catch { process.exit(2); }' "$DATABASE_URL")" || {
+    echo "DATABASE_URL is not a valid URL." >&2
+    exit 1
+  }
+fi
+if [[ -z "$database_host" || "$database_host" == "127.0.0.1" || "$database_host" == "localhost" || "$database_host" == "::1" ]]; then
+  bash "$ROOT/scripts/ensure-postgres.sh"
+else
+  echo "Skipping local Postgres check because DATABASE_URL is not on this machine."
+fi
 
 if ! command -v pnpm >/dev/null 2>&1; then
   echo "pnpm is required" >&2
