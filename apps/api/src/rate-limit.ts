@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import pg from "pg";
-import type { Pool, PoolClient } from "pg";
+import type { Pool, PoolClient, Client } from "pg";
 
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_FAILURES = 5;
@@ -25,7 +25,7 @@ export type RateLimitHold = {
   release: () => Promise<void>;
 };
 
-type Queryable = Pool | PoolClient;
+type Queryable = Pool | PoolClient | Client;
 
 export function rateKey(parts: string[]): string {
   return createHash("sha256").update(parts.join("|").toLowerCase()).digest("hex");
