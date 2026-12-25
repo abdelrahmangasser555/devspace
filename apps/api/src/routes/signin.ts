@@ -139,6 +139,7 @@ export function registerSignInRoutes({ app, pool, auth }: AppContext) {
       `SELECT secret_encrypted FROM user_totp WHERE user_id = $1 AND confirmed_at IS NOT NULL`,
       [user.id],
     );
+    const secret = generateTotpSecret();
     if (confirmed.rowCount) {
       const replaceKey = rateKey([user.id, "2fa-replace"]);
       if (!(await assertNotLocked(pool, replaceKey, "two_factor_replace"))) {
@@ -149,12 +150,16 @@ export function registerSignInRoutes({ app, pool, auth }: AppContext) {
         await recordFailure(pool, replaceKey, "two_factor_replace", RATE_LIMITS.twoFactorReplace);
         return reply.code(403).send({ error: "The current two-factor code is required to replace 2FA." });
       }
+      await pool.query(`UPDATE user_totp SET pending_secret_encrypted = $2 WHERE user_id = $1`, [
+        user.id,
+        encryptSecret(secret, env.authSecret),
+      ]);
+      return { secret, otpauthUrl: otpauthUrl(secret, user.email) };
     }
-    const secret = generateTotpSecret();
     await pool.query(
-      `INSERT INTO user_totp (user_id, secret_encrypted, confirmed_at)
-       VALUES ($1,$2,NULL)
-       ON CONFLICT (user_id) DO UPDATE SET secret_encrypted = EXCLUDED.secret_encrypted, confirmed_at = NULL, created_at = now()`,
+      `INSERT INTO user_totp (user_id, secret_encrypted, pending_secret_encrypted, confirmed_at)
+       VALUES ($1,$2,NULL,NULL)
+       ON CONFLICT (user_id) DO UPDATE SET secret_encrypted = EXCLUDED.secret_encrypted, pending_secret_encrypted = NULL, confirmed_at = NULL, created_at = now()`,
       [user.id, encryptSecret(secret, env.authSecret)],
     );
     return { secret, otpauthUrl: otpauthUrl(secret, user.email) };
@@ -168,15 +173,26 @@ export function registerSignInRoutes({ app, pool, auth }: AppContext) {
       return reply.code(429).send({ error: "Too many attempts. Try again later." });
     }
     const body = (request.body ?? {}) as { code?: string };
-    const row = await pool.query(`SELECT secret_encrypted FROM user_totp WHERE user_id = $1`, [user.id]);
+    const row = await pool.query(
+      `SELECT secret_encrypted, pending_secret_encrypted, confirmed_at FROM user_totp WHERE user_id = $1`,
+      [user.id],
+    );
     if (!row.rowCount) return reply.code(400).send({ error: "Start two-factor setup first." });
-    const secret = decryptSecret(row.rows[0].secret_encrypted, env.authSecret);
+    const pending = row.rows[0].pending_secret_encrypted as string | null;
+    const secret = decryptSecret(pending || row.rows[0].secret_encrypted, env.authSecret);
     if (!body.code || !verifyTotp(secret, body.code)) {
       await recordFailure(pool, confirmKey, "two_factor_confirm", RATE_LIMITS.twoFactorUser);
       return reply.code(400).send({ error: "Verification failed." });
     }
     const codes = generateRecoveryCodes();
-    await pool.query(`UPDATE user_totp SET confirmed_at = now() WHERE user_id = $1`, [user.id]);
+    if (pending) {
+      await pool.query(
+        `UPDATE user_totp SET secret_encrypted = pending_secret_encrypted, pending_secret_encrypted = NULL, confirmed_at = now() WHERE user_id = $1`,
+        [user.id],
+      );
+    } else {
+      await pool.query(`UPDATE user_totp SET confirmed_at = now() WHERE user_id = $1`, [user.id]);
+    }
     await pool.query(`DELETE FROM user_recovery_codes WHERE user_id = $1`, [user.id]);
     for (const code of codes) {
       await pool.query(

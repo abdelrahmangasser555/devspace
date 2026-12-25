@@ -4,7 +4,7 @@ import { recordAction } from "../audit.js";
 import { refuseUnmanagedUser } from "../manage.js";
 import { isPermission, type Permission } from "../permissions.js";
 import { requirePermission } from "../session.js";
-import { loadAdminUser } from "../users.js";
+import { loadAdminUser, loadVisibleAdminUser } from "../users.js";
 import type { AppContext } from "../context.js";
 
 export function registerRoleRoutes({ app, pool, auth }: AppContext) {
@@ -182,7 +182,7 @@ export function registerRoleRoutes({ app, pool, auth }: AppContext) {
       targetRegionId: existing.regionId,
       after: { roleId: body.roleId },
     });
-    return { user: await loadAdminUser(pool, id) };
+    return { user: await loadVisibleAdminUser(pool, admin.access, id) };
   });
 
   app.delete("/v1/admin/users/:id/roles/:roleId", async (request, reply) => {
@@ -204,6 +204,6 @@ export function registerRoleRoutes({ app, pool, auth }: AppContext) {
       targetRegionId: existing.regionId,
       before: { roleId },
     });
-    return { user: await loadAdminUser(pool, id) };
+    return { user: await loadVisibleAdminUser(pool, admin.access, id) };
   });
 }

@@ -14,7 +14,7 @@ import {
   ownerCount,
   syncPrimaryEmail,
 } from "../identity.js";
-import { loadAdminUser } from "../users.js";
+import { loadAdminUser, loadVisibleAdminUser } from "../users.js";
 import type { AppContext } from "../context.js";
 
 export function registerUserRoutes({ app, pool, auth }: AppContext) {
@@ -131,7 +131,7 @@ export function registerUserRoutes({ app, pool, auth }: AppContext) {
       after: { name, emails, regionId, allowPassword, allowGithub, twoFactorEnforced: Boolean(body.twoFactorEnforced) },
     });
     return {
-      user: await loadAdminUser(pool, userId),
+      user: await loadVisibleAdminUser(pool, admin.access, userId),
       setupUrl: setup?.setupUrl ?? null,
       setupExpiresAt: setup?.expiresAt ?? null,
     };
@@ -141,7 +141,7 @@ export function registerUserRoutes({ app, pool, auth }: AppContext) {
     const admin = await requirePermission(auth, pool, request, reply, "users.view");
     if (!admin) return;
     const { id } = request.params as { id: string };
-    const user = await loadAdminUser(pool, id);
+    const user = await loadVisibleAdminUser(pool, admin.access, id);
     if (!user || !canSeeUserRegion(admin.access, "users.view", user.regionId)) {
       return reply.code(404).send({ error: "User not found." });
     }
@@ -194,7 +194,7 @@ export function registerUserRoutes({ app, pool, auth }: AppContext) {
       before: { name: existing.name },
       after: { name },
     });
-    return { user: await loadAdminUser(pool, id) };
+    return { user: await loadVisibleAdminUser(pool, admin.access, id) };
   });
 
   async function setDisabled(request: FastifyRequest, reply: FastifyReply, disabled: boolean) {
@@ -216,7 +216,7 @@ export function registerUserRoutes({ app, pool, auth }: AppContext) {
       before: { disabled: existing.disabled },
       after: { disabled },
     });
-    return { user: await loadAdminUser(pool, id) };
+    return { user: await loadVisibleAdminUser(pool, admin.access, id) };
   }
 
   app.post("/v1/admin/users/:id/disable", async (request, reply) => {
@@ -253,7 +253,7 @@ export function registerUserRoutes({ app, pool, auth }: AppContext) {
       targetRegionId: existing.regionId,
       after: { email, primary: Boolean(body.primary) },
     });
-    return { user: await loadAdminUser(pool, id) };
+    return { user: await loadVisibleAdminUser(pool, admin.access, id) };
   });
 
   app.delete("/v1/admin/users/:id/emails/:emailId", async (request, reply) => {
@@ -284,7 +284,7 @@ export function registerUserRoutes({ app, pool, auth }: AppContext) {
       targetRegionId: existing.regionId,
       before: { email: target.email },
     });
-    return { user: await loadAdminUser(pool, id) };
+    return { user: await loadVisibleAdminUser(pool, admin.access, id) };
   });
 
   app.put("/v1/admin/users/:id/sign-in-methods", async (request, reply) => {
@@ -308,7 +308,7 @@ export function registerUserRoutes({ app, pool, auth }: AppContext) {
       before: existing.signInMethods,
       after: { password, github },
     });
-    return { user: await loadAdminUser(pool, id) };
+    return { user: await loadVisibleAdminUser(pool, admin.access, id) };
   });
 
   app.put("/v1/admin/users/:id/2fa-policy", async (request, reply) => {
@@ -329,7 +329,7 @@ export function registerUserRoutes({ app, pool, auth }: AppContext) {
       before: { enforced: existing.twoFactorEnforced },
       after: { enforced: body.enforced },
     });
-    return { user: await loadAdminUser(pool, id) };
+    return { user: await loadVisibleAdminUser(pool, admin.access, id) };
   });
 
   app.post("/v1/admin/users/:id/2fa-reset", async (request, reply) => {
@@ -350,7 +350,7 @@ export function registerUserRoutes({ app, pool, auth }: AppContext) {
       before: { twoFactorEnabled: existing.twoFactorEnabled },
       after: { twoFactorEnabled: false },
     });
-    return { user: await loadAdminUser(pool, id) };
+    return { user: await loadVisibleAdminUser(pool, admin.access, id) };
   });
 
   app.post("/v1/admin/users/:id/setup-link", async (request, reply) => {
@@ -402,6 +402,6 @@ export function registerUserRoutes({ app, pool, auth }: AppContext) {
       before: { enabled: existing.devboxEnabled, regionId: existing.regionId },
       after: { enabled, regionId },
     });
-    return { user: await loadAdminUser(pool, id) };
+    return { user: await loadVisibleAdminUser(pool, admin.access, id) };
   });
 }

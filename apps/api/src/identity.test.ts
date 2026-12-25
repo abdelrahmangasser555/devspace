@@ -682,6 +682,27 @@ test("regional role manager cannot see or change another region's roles", async 
   assert.equal(perms.status, 404);
   const del = await api(`/v1/admin/roles/${cairoRoleId}`, { method: "DELETE", cookie: scoped.cookie });
   assert.equal(del.status, 404);
+
+  const roushdyUser = await createUser(owner, {
+    name: "Roushdy User",
+    emails: ["roushdy-role-user@devspace.test"],
+    regionId: "roushdy",
+  });
+  const unassign = await api(`/v1/admin/users/${roushdyUser.user.id}/roles/${cairoRoleId}`, {
+    method: "DELETE",
+    cookie: scoped.cookie,
+  });
+  assert.equal(unassign.status, 404);
+
+  await api(`/v1/admin/users/${roushdyUser.user.id}/roles`, {
+    method: "POST",
+    cookie: owner,
+    body: { roleId: "role_administrator" },
+  });
+  const viewed = await api(`/v1/admin/users/${roushdyUser.user.id}`, { cookie: scoped.cookie });
+  assert.equal(viewed.status, 200);
+  const roleNames = ((viewed.json?.user as { roles?: { name: string }[] })?.roles ?? []).map((role) => role.name);
+  assert.equal(roleNames.includes("Administrator"), false);
 });
 
 test("2FA guesses are limited per user across new challenges", async () => {
@@ -732,6 +753,63 @@ test("replacing confirmed 2FA requires the current factor", async () => {
   assert.equal(replace.status, 403);
   const withCode = await api("/v1/2fa/setup", { method: "POST", cookie: verified.cookie, body: { code: totpAt(secret) } });
   assert.equal(withCode.status, 200);
+  const stillOld = await signIn("replace-2fa@devspace.test", "replace-2fa-pass");
+  const oldWorks = await api("/v1/auth/2fa/verify", {
+    method: "POST",
+    body: { challengeToken: stillOld.json?.challengeToken, code: totpAt(secret) },
+  });
+  assert.equal(oldWorks.status, 200, "the current factor must keep working until the replacement is confirmed");
+  const newSecret = String(withCode.json?.secret);
+  const confirmed = await api("/v1/2fa/confirm", {
+    method: "POST",
+    cookie: verified.cookie,
+    body: { code: totpAt(newSecret) },
+  });
+  assert.equal(confirmed.status, 200);
+  const after = await signIn("replace-2fa@devspace.test", "replace-2fa-pass");
+  const oldFails = await api("/v1/auth/2fa/verify", {
+    method: "POST",
+    body: { challengeToken: after.json?.challengeToken, code: totpAt(secret) },
+  });
+  assert.equal(oldFails.status, 401);
+  const next = await signIn("replace-2fa@devspace.test", "replace-2fa-pass");
+  const newWorks = await api("/v1/auth/2fa/verify", {
+    method: "POST",
+    body: { challengeToken: next.json?.challengeToken, code: totpAt(newSecret) },
+  });
+  assert.equal(newWorks.status, 200);
+});
+
+test("a recovery code used to replace 2FA cannot be reused", async () => {
+  const owner = await ownerCookie();
+  const created = await createUser(owner, {
+    name: "Recovery Replace",
+    emails: ["recovery-replace@devspace.test"],
+    regionId: "roushdy",
+  });
+  await setupPassword(created.setupUrl!, "recovery-replace-pass");
+  const signed = await signIn("recovery-replace@devspace.test", "recovery-replace-pass");
+  const setup = await api("/v1/2fa/setup", { method: "POST", cookie: signed.cookie });
+  const secret = String(setup.json?.secret);
+  const confirm = await api("/v1/2fa/confirm", { method: "POST", cookie: signed.cookie, body: { code: totpAt(secret) } });
+  const recovery = (confirm.json?.recoveryCodes as string[])[0];
+  const again = await signIn("recovery-replace@devspace.test", "recovery-replace-pass");
+  const verified = await api("/v1/auth/2fa/verify", {
+    method: "POST",
+    body: { challengeToken: again.json?.challengeToken, code: totpAt(secret) },
+  });
+  const replace = await api("/v1/2fa/setup", {
+    method: "POST",
+    cookie: verified.cookie,
+    body: { recoveryCode: recovery },
+  });
+  assert.equal(replace.status, 200);
+  const challenged = await signIn("recovery-replace@devspace.test", "recovery-replace-pass");
+  const reused = await api("/v1/auth/2fa/verify", {
+    method: "POST",
+    body: { challengeToken: challenged.json?.challengeToken, recoveryCode: recovery },
+  });
+  assert.equal(reused.status, 401);
 });
 
 test("GitHub callback requires the browser that started sign-in", async () => {
@@ -766,6 +844,11 @@ test("Better Auth passthrough exposes only needed endpoints", async () => {
     "/api/auth/request-password-reset",
     "/api/auth/reset-password",
     "/api/auth/ok",
+    "/api/auth/list-sessions",
+    "/api/auth/revoke-session",
+    "/api/auth/revoke-sessions",
+    "/api/auth/./change-password",
+    "/api/auth/get-session/../change-password",
   ];
   for (const path of paths) {
     const result = await api(path, { method: "POST", body: { email: "x@example.com", password: "password123" } });
@@ -778,4 +861,6 @@ test("Better Auth passthrough exposes only needed endpoints", async () => {
   assert.ok(encoded.status === 403 || encoded.status === 404);
   const users = await pool.query(`SELECT 1 FROM user_emails WHERE email = 'encoded@example.com'`);
   assert.equal(users.rowCount, 0);
+  const session = await api("/api/auth/get-session");
+  assert.equal(session.status, 200);
 });
