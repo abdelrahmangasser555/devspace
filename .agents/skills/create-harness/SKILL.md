@@ -21,21 +21,22 @@ A harness is a versioned MCP server. Apps must not change when a harness is adde
 5. Add tests in `harnesses/docs-search/tests/` that name every tool as a string, for example `"ping"`. `pnpm harness:check` looks for those names in the test files.
 6. Write `harnesses/docs-search/releases/0.1.0.md` with a `## Features` list that matches the manifest.
 7. Confirm `harnesses/registry.json` has the new entry, port, version `0.1.0`, and `previousVersion: null`.
-8. Run `pnpm install` so the new workspace package is linked. `harnesses/_template` is not a workspace package; the copied folder is. Then:
+8. Add `harnesses/docs-search` to the map in the root `AGENTS.md`. `pnpm lint` fails when a harness folder is missing from that map.
+9. Run `pnpm install` so the new workspace package is linked. `harnesses/_template` is not a workspace package; the copied folder is. Then:
 
    ```bash
    pnpm harness:check
    pnpm mcp:config
    ```
 
-9. Start the local stack if it is not running (`pnpm dev`). Issue a DevSpace token, then:
+10. Start the local stack if it is not running (`pnpm dev`). Issue a DevSpace token, then:
 
    ```bash
    DEVSPACE_TOKEN=dsp_... pnpm harness:check
    DEVSPACE_TOKEN=dsp_... pnpm harness:connect
    ```
 
-10. Do not edit `apps/` to wire the harness. The registry and `pnpm mcp:config` connect it.
+11. Do not edit `apps/` to wire the harness. The registry and `pnpm mcp:config` connect it.
 
 ## Done when
 

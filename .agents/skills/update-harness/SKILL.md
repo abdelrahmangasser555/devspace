@@ -27,16 +27,17 @@ Every harness change is a release. The previous version stays recorded so a late
    - set `currentVersion` to the new version
    - append `{ "version": "<new-version>", "notes": "releases/<new-version>.md" }`
    - leave older `versions` and their notes files in place
-7. Run `pnpm harness:check`. Fix every failure.
-8. With the stack running and a DevSpace token:
+7. Restart that harness so the running server loads the new tools. If `pnpm dev` is running, stop the old process on the harness port and start it again, or restart the stack. A live check against the old process will miss new tools.
+8. Run `pnpm harness:check`. Fix every failure.
+9. With the stack running and a DevSpace token:
 
    ```bash
    DEVSPACE_TOKEN=dsp_... pnpm harness:check
    DEVSPACE_TOKEN=dsp_... pnpm harness:connect
    ```
 
-9. Confirm the generated configs still list the harness: `pnpm mcp:config`.
-10. Do not change any app to pick up the new version.
+10. Confirm the generated configs still list the harness: `pnpm mcp:config`.
+11. Do not change any app to pick up the new version.
 
 ## Rollback
 

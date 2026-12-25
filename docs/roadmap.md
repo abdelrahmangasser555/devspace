@@ -4,20 +4,20 @@ Milestones are in order. No dates. The owner still has to approve dashboard desi
 
 ## Done now
 
-- Backend slice: sign-in, Postgres, hashed tokens, Go AI proxy, mock CLIProxyAPI, test harness. Open in PR #1.
-- Identity, roles, and region-scoped permissions. Open in PR #2. Not merged.
+- Backend slice: sign-in, Postgres, hashed tokens, Go AI proxy, mock CLIProxyAPI, test harness. Landed on the identity branch history as PR #1.
+- Identity, roles, and region-scoped permissions, including the later security fixes on `cursor/identity-permissions-618d`.
 - This frame: repo map, dependency checks, harness registry, dashboard shells, agent guide, skills, and this plan.
 
 ## Next
 
-1. Owner reviews and merges PR #1, then PR #2, when ready. Do not merge them from this work.
-2. Finish M1 items that still sit in those pull requests: security fixes on the identity branch, then a stable API contract for the shells.
+1. Owner reviews this frame pull request and PR #2 when ready. Do not merge them from this work.
+2. Keep the dashboard shells signing in against the current API.
 3. After M0 design approval, start M3 screens. M2 real AI accounts can proceed on the proxy without waiting for screens.
 
 ## Waiting on the owner
 
 - Approve dashboard design (M0).
-- Confirm merge of PR #1 and PR #2.
+- Confirm merge of PR #2 and this frame pull request.
 - Confirm the reading that the first version has no image builds and no pods for users' containers.
 - Provide real AI accounts when M2 starts.
 - Confirm GitHub OAuth app credentials when GitHub sign-in is tested for real.
@@ -46,7 +46,7 @@ Goal: one identity, hashed tokens, permission checks, local stack, harness examp
 Folders: `apps/api`, `packages/db`, `packages/mcp-kit`, `harnesses/test-echo`, `apps/admin-desktop`, `apps/developer-web`.
 
 First tasks:
-- Land PR #1 and PR #2 after review.
+- Land PR #2 and this frame after review.
 - Keep the dashboard shells signing in against the current API.
 - Move harness token checks behind the API if that decision is taken.
 

@@ -56,9 +56,9 @@ start api pnpm --filter @devspace/api start
 start proxy "$ROOT/apps/ai-proxy/bin/ai-proxy"
 start developer pnpm --filter @devspace/developer-web dev
 
-while IFS=$'\t' read -r package port; do
-  start "harness-${package}" env MCP_HARNESS_PORT="$port" pnpm --filter "$package" start
-done < <(pnpm exec tsx -e 'import { loadRegistry } from "./packages/mcp-kit/src/index.ts"; const registry = loadRegistry(process.cwd()); for (const harness of registry.harnesses) console.log(`${harness.packageName}\t${harness.port}`);')
+while IFS=$'\t' read -r id package port; do
+  start "harness-${id}" env MCP_HARNESS_PORT="$port" pnpm --filter "$package" start
+done < <(pnpm exec tsx -e 'import { loadRegistry } from "./packages/mcp-kit/src/index.ts"; const registry = loadRegistry(process.cwd()); for (const harness of registry.harnesses) console.log(`${harness.id}\t${harness.packageName}\t${harness.port}`);')
 
 echo
 echo "DevSpace local stack"
