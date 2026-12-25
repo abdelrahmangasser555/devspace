@@ -1,10 +1,41 @@
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 
 const COOKIE_USER: &str = "session-cookie";
 const COOKIE_ORIGIN_USER: &str = "session-origin";
 const API_USER: &str = "api-base";
+
+trait CredentialStore: Send + Sync {
+    fn get(&self, service: &str, user: &str) -> Option<String>;
+    fn set(&self, service: &str, user: &str, value: &str) -> Result<(), String>;
+    fn delete(&self, service: &str, user: &str) -> Result<(), String>;
+}
+
+struct OsKeychain;
+
+impl CredentialStore for OsKeychain {
+    fn get(&self, service: &str, user: &str) -> Option<String> {
+        keyring::Entry::new(service, user)
+            .ok()
+            .and_then(|entry| entry.get_password().ok())
+    }
+
+    fn set(&self, service: &str, user: &str, value: &str) -> Result<(), String> {
+        keyring::Entry::new(service, user)
+            .map_err(|err| err.to_string())?
+            .set_password(value)
+            .map_err(|err| err.to_string())
+    }
+
+    fn delete(&self, service: &str, user: &str) -> Result<(), String> {
+        let entry = keyring::Entry::new(service, user).map_err(|err| err.to_string())?;
+        match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(err) => Err(err.to_string()),
+        }
+    }
+}
 
 #[derive(Clone, Debug, Serialize)]
 pub struct ApiResult {
@@ -15,26 +46,36 @@ pub struct ApiResult {
 pub struct SessionStore {
     service: String,
     memory_only: bool,
+    credentials: Arc<dyn CredentialStore>,
     memory_cookie: Mutex<Option<String>>,
     memory_cookie_origin: Mutex<Option<String>>,
     memory_api: Mutex<String>,
+    session_cleared: Mutex<bool>,
 }
 
 impl SessionStore {
     pub fn new(service: impl Into<String>, default_api: impl Into<String>) -> Self {
-        Self {
-            service: service.into(),
-            memory_only: false,
-            memory_cookie: Mutex::new(None),
-            memory_cookie_origin: Mutex::new(None),
-            memory_api: Mutex::new(default_api.into()),
-        }
+        Self::with_credentials(service, default_api, Arc::new(OsKeychain), false)
     }
 
     pub fn in_memory(service: impl Into<String>, default_api: impl Into<String>) -> Self {
+        Self::with_credentials(service, default_api, Arc::new(OsKeychain), true)
+    }
+
+    fn with_credentials(
+        service: impl Into<String>,
+        default_api: impl Into<String>,
+        credentials: Arc<dyn CredentialStore>,
+        memory_only: bool,
+    ) -> Self {
         Self {
-            memory_only: true,
-            ..Self::new(service, default_api)
+            service: service.into(),
+            memory_only,
+            credentials,
+            memory_cookie: Mutex::new(None),
+            memory_cookie_origin: Mutex::new(None),
+            memory_api: Mutex::new(default_api.into()),
+            session_cleared: Mutex::new(false),
         }
     }
 
@@ -44,7 +85,7 @@ impl SessionStore {
 
     pub fn api_base(&self) -> String {
         if !self.memory_only {
-            if let Some(value) = self.keychain_get(API_USER) {
+            if let Some(value) = self.credentials.get(&self.service, API_USER) {
                 if !value.is_empty() {
                     return value;
                 }
@@ -58,10 +99,12 @@ impl SessionStore {
         let previous = self.api_base();
         *self.memory_api.lock().expect("api lock") = trimmed.clone();
         if !self.memory_only {
-            self.keychain_set(API_USER, Some(&trimmed));
+            self.credentials
+                .set(&self.service, API_USER, &trimmed)
+                .map_err(|err| format!("could not store the API address: {err}"))?;
         }
         if previous != trimmed {
-            self.set_cookie(None);
+            self.set_cookie(None)?;
         }
         Ok(trimmed)
     }
@@ -76,37 +119,58 @@ impl SessionStore {
         }
     }
 
-    pub fn set_cookie(&self, value: Option<String>) {
-        self.store_cookie(value, self.api_base());
+    pub fn set_cookie(&self, value: Option<String>) -> Result<(), String> {
+        self.store_cookie(value, self.api_base())
     }
 
-    fn store_cookie(&self, value: Option<String>, issued_base: String) {
+    fn store_cookie(&self, value: Option<String>, issued_base: String) -> Result<(), String> {
         let origin = value.as_ref().map(|_| issued_base);
         *self.memory_cookie.lock().expect("cookie lock") = value.clone();
         *self.memory_cookie_origin.lock().expect("origin lock") = origin.clone();
-        if !self.memory_only {
-            self.keychain_set(COOKIE_USER, value.as_deref());
-            self.keychain_set(COOKIE_ORIGIN_USER, origin.as_deref());
+        *self.session_cleared.lock().expect("cleared lock") = value.is_none();
+        if self.memory_only {
+            return Ok(());
+        }
+        match value.as_deref() {
+            Some(secret) => {
+                self.credentials.set(&self.service, COOKIE_USER, secret)?;
+                if let Some(origin) = origin.as_deref() {
+                    self.credentials
+                        .set(&self.service, COOKIE_ORIGIN_USER, origin)?;
+                }
+                Ok(())
+            }
+            None => {
+                let cookie_result = self.credentials.delete(&self.service, COOKIE_USER);
+                let origin_result = self.credentials.delete(&self.service, COOKIE_ORIGIN_USER);
+                cookie_result
+                    .and(origin_result)
+                    .map_err(|err| format!("could not clear the stored session: {err}"))
+            }
         }
     }
 
-    fn remember_cookie_from(&self, issued_base: &str, cookie: String) {
+    fn remember_cookie_from(&self, issued_base: &str, cookie: String) -> Result<(), String> {
         if self.api_base() != issued_base {
-            return;
+            return Ok(());
         }
         if cookie.is_empty() {
-            self.store_cookie(None, issued_base.to_string());
+            self.store_cookie(None, issued_base.to_string())?;
         } else {
-            self.store_cookie(Some(cookie), issued_base.to_string());
+            self.store_cookie(Some(cookie), issued_base.to_string())?;
         }
         if self.api_base() != issued_base {
-            self.set_cookie(None);
+            self.set_cookie(None)?;
         }
+        Ok(())
     }
 
     fn cookie(&self) -> Option<String> {
+        if *self.session_cleared.lock().expect("cleared lock") {
+            return None;
+        }
         if !self.memory_only {
-            if let Some(value) = self.keychain_get(COOKIE_USER) {
+            if let Some(value) = self.credentials.get(&self.service, COOKIE_USER) {
                 if !value.is_empty() {
                     return Some(value);
                 }
@@ -116,8 +180,11 @@ impl SessionStore {
     }
 
     fn cookie_origin(&self) -> Option<String> {
+        if *self.session_cleared.lock().expect("cleared lock") {
+            return None;
+        }
         if !self.memory_only {
-            if let Some(value) = self.keychain_get(COOKIE_ORIGIN_USER) {
+            if let Some(value) = self.credentials.get(&self.service, COOKIE_ORIGIN_USER) {
                 if !value.is_empty() {
                     return Some(value);
                 }
@@ -127,25 +194,6 @@ impl SessionStore {
             .lock()
             .expect("origin lock")
             .clone()
-    }
-
-    fn keychain_get(&self, user: &str) -> Option<String> {
-        keyring::Entry::new(&self.service, user)
-            .ok()
-            .and_then(|entry| entry.get_password().ok())
-    }
-
-    fn keychain_set(&self, user: &str, value: Option<&str>) {
-        if let Ok(entry) = keyring::Entry::new(&self.service, user) {
-            match value {
-                Some(secret) => {
-                    let _ = entry.set_password(secret);
-                }
-                None => {
-                    let _ = entry.delete_credential();
-                }
-            }
-        }
     }
 }
 
@@ -193,7 +241,7 @@ pub async fn api_request(
         .filter_map(|value| value.to_str().ok().map(str::to_string))
         .collect();
     if let Some(cookie) = cookie_from_set_cookie(&set_cookies) {
-        store.remember_cookie_from(&issued_base, cookie);
+        store.remember_cookie_from(&issued_base, cookie)?;
     }
     let body = response.text().await.map_err(|err| err.to_string())?;
     Ok(ApiResult { status, body })
@@ -271,7 +319,9 @@ mod tests {
     #[test]
     fn changing_api_address_drops_the_session_cookie() {
         let store = SessionStore::in_memory("devspace-admin", "http://127.0.0.1:3001");
-        store.set_cookie(Some("cookie-a".into()));
+        store
+            .set_cookie(Some("cookie-a".into()))
+            .expect("store cookie");
         assert_eq!(store.cookie_for_current_api().as_deref(), Some("cookie-a"));
         store
             .set_api_base("http://127.0.0.1:3999")
@@ -282,7 +332,9 @@ mod tests {
     #[test]
     fn cookie_is_not_sent_when_origin_does_not_match() {
         let store = SessionStore::in_memory("devspace-dev-box", "http://127.0.0.1:3001");
-        store.set_cookie(Some("cookie-b".into()));
+        store
+            .set_cookie(Some("cookie-b".into()))
+            .expect("store cookie");
         *store.memory_api.lock().expect("api lock") = "http://127.0.0.1:3999".into();
         assert_eq!(store.cookie_for_current_api(), None);
     }
@@ -292,6 +344,75 @@ mod tests {
         let admin = SessionStore::in_memory("devspace-admin", "http://127.0.0.1:3001");
         let dev_box = SessionStore::in_memory("devspace-dev-box", "http://127.0.0.1:3001");
         assert_ne!(admin.service(), dev_box.service());
+    }
+
+    struct FakeCredentials {
+        values: Mutex<std::collections::HashMap<(String, String), String>>,
+        fail_delete: Mutex<bool>,
+    }
+
+    impl FakeCredentials {
+        fn new() -> Self {
+            Self {
+                values: Mutex::new(std::collections::HashMap::new()),
+                fail_delete: Mutex::new(false),
+            }
+        }
+    }
+
+    impl CredentialStore for FakeCredentials {
+        fn get(&self, service: &str, user: &str) -> Option<String> {
+            self.values
+                .lock()
+                .expect("values lock")
+                .get(&(service.to_string(), user.to_string()))
+                .cloned()
+        }
+
+        fn set(&self, service: &str, user: &str, value: &str) -> Result<(), String> {
+            self.values
+                .lock()
+                .expect("values lock")
+                .insert((service.to_string(), user.to_string()), value.to_string());
+            Ok(())
+        }
+
+        fn delete(&self, service: &str, user: &str) -> Result<(), String> {
+            if *self.fail_delete.lock().expect("fail lock") {
+                return Err("keychain delete failed".into());
+            }
+            self.values
+                .lock()
+                .expect("values lock")
+                .remove(&(service.to_string(), user.to_string()));
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn sign_out_clears_the_running_session_and_reports_a_keychain_delete_failure() {
+        let credentials = Arc::new(FakeCredentials::new());
+        let store = SessionStore::with_credentials(
+            "devspace-admin",
+            "http://127.0.0.1:3001",
+            credentials.clone(),
+            false,
+        );
+        store
+            .set_cookie(Some("live-cookie".into()))
+            .expect("store cookie");
+        assert_eq!(
+            store.cookie_for_current_api().as_deref(),
+            Some("live-cookie")
+        );
+        *credentials.fail_delete.lock().expect("fail lock") = true;
+        let error = store.set_cookie(None).expect_err("delete should fail");
+        assert!(error.contains("could not clear the stored session"));
+        assert_eq!(store.cookie_for_current_api(), None);
+        assert_eq!(
+            credentials.get("devspace-admin", COOKIE_USER).as_deref(),
+            Some("live-cookie")
+        );
     }
 
     fn read_http_headers(stream: &mut std::net::TcpStream) {
