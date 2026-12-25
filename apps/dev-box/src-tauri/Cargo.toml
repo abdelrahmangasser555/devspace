@@ -13,6 +13,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 devspace-desktop-session = { path = "../../../crates/desktop-session" }
+devspace-dev-box-core = { path = "../../../crates/dev-box-core" }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
