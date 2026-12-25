@@ -15,17 +15,14 @@ test("migration files sort by number and ignore gaps", async () => {
 });
 
 test("a lower migration still applies after a higher one", async () => {
-  const adminUrl =
-    process.env.TEST_DATABASE_URL ??
-    process.env.DATABASE_URL ??
-    "postgres://devspace:devspace@127.0.0.1:5432/devspace_test";
+  const adminUrl = "postgres://devspace:devspace@127.0.0.1:5432/postgres";
   const dbName = `devspace_migrate_${Date.now()}`;
   const admin = new pg.Client({ connectionString: adminUrl });
   await admin.connect();
   await admin.query(`CREATE DATABASE ${dbName}`);
   await admin.end();
 
-  const url = adminUrl.replace(/\/[^/]+$/, `/${dbName}`);
+  const url = `postgres://devspace:devspace@127.0.0.1:5432/${dbName}`;
   const dir = await mkdtemp(path.join(os.tmpdir(), "devspace-migrate-order-"));
   try {
     await writeFile(path.join(dir, "020_high.sql"), "CREATE TABLE high_mark (id INT PRIMARY KEY);");
