@@ -5,7 +5,7 @@ import { env } from "../env.js";
 import { finishGithubSignIn, startGithubSignIn } from "../github.js";
 import { hashSecret, setPassword } from "../identity.js";
 import { proveCurrentFactor } from "../manage.js";
-import { assertNotLocked, clearFailures, RATE_LIMITS, rateKey, recordFailure } from "../rate-limit.js";
+import { holdRateLimitOrReply, RATE_LIMITS, rateKey } from "../rate-limit.js";
 import { loadSessionUser, requireUser } from "../session.js";
 import { handlePasswordSignIn, handleTwoFactorVerify } from "../signin.js";
 import {
@@ -67,35 +67,44 @@ export function registerSignInRoutes({ app, pool, auth }: AppContext) {
     const ip = request.ip;
     const key = rateKey([token, ip, "setup"]);
     const tokenKey = rateKey([token, "setup-token"]);
-    if (!(await assertNotLocked(pool, key, "setup")) || !(await assertNotLocked(pool, tokenKey, "setup_token"))) {
-      return reply.code(429).send({ error: "Too many attempts. Try again later." });
+    const gate = await holdRateLimitOrReply(pool, [
+      { key, kind: "setup" },
+      { key: tokenKey, kind: "setup_token", max: RATE_LIMITS.setupToken },
+    ], reply);
+    if (!gate) return;
+    try {
+      if (gate.locked) {
+        return reply.code(429).send({ error: "Too many attempts. Try again later." });
+      }
+      if (!body.password || body.password.length < 8) {
+        return reply.code(400).send({ error: "A password of at least 8 characters is required." });
+      }
+      const link = await pool.query(
+        `SELECT id, user_id, expires_at, used_at FROM setup_links WHERE token_hash = $1`,
+        [hashSecret(token)],
+      );
+      const row = link.rows[0];
+      if (!row || row.used_at || new Date(row.expires_at).getTime() < Date.now()) {
+        await gate.fail();
+        return reply.code(400).send({ error: "This setup link is invalid or has expired." });
+      }
+      const user = await pool.query(`SELECT disabled FROM "user" WHERE id = $1`, [row.user_id]);
+      if (!user.rowCount || user.rows[0].disabled) {
+        return reply.code(400).send({ error: "This setup link is invalid or has expired." });
+      }
+      await setPassword(pool, row.user_id, body.password);
+      await pool.query(`UPDATE setup_links SET used_at = now() WHERE id = $1`, [row.id]);
+      await pool.query(
+        `INSERT INTO identity_links (id, user_id, provider, subject)
+         VALUES ($1,$2,'credential',$3)
+         ON CONFLICT (provider, subject) DO NOTHING`,
+        [newId("idn"), row.user_id, row.user_id],
+      );
+      await gate.succeed();
+      return { ok: true };
+    } finally {
+      await gate.release();
     }
-    if (!body.password || body.password.length < 8) {
-      return reply.code(400).send({ error: "A password of at least 8 characters is required." });
-    }
-    const link = await pool.query(
-      `SELECT id, user_id, expires_at, used_at FROM setup_links WHERE token_hash = $1`,
-      [hashSecret(token)],
-    );
-    const row = link.rows[0];
-    if (!row || row.used_at || new Date(row.expires_at).getTime() < Date.now()) {
-      await recordFailure(pool, key, "setup");
-      await recordFailure(pool, tokenKey, "setup_token", RATE_LIMITS.setupToken);
-      return reply.code(400).send({ error: "This setup link is invalid or has expired." });
-    }
-    const user = await pool.query(`SELECT disabled FROM "user" WHERE id = $1`, [row.user_id]);
-    if (!user.rowCount || user.rows[0].disabled) {
-      return reply.code(400).send({ error: "This setup link is invalid or has expired." });
-    }
-    await setPassword(pool, row.user_id, body.password);
-    await pool.query(`UPDATE setup_links SET used_at = now() WHERE id = $1`, [row.id]);
-    await pool.query(
-      `INSERT INTO identity_links (id, user_id, provider, subject)
-       VALUES ($1,$2,'credential',$3)
-       ON CONFLICT (provider, subject) DO NOTHING`,
-      [newId("idn"), row.user_id, row.user_id],
-    );
-    return { ok: true };
   });
 
   app.get("/v1/me", async (request, reply) => {
@@ -142,19 +151,26 @@ export function registerSignInRoutes({ app, pool, auth }: AppContext) {
     const secret = generateTotpSecret();
     if (confirmed.rowCount) {
       const replaceKey = rateKey([user.id, "2fa-replace"]);
-      if (!(await assertNotLocked(pool, replaceKey, "two_factor_replace"))) {
-        return reply.code(429).send({ error: "Too many attempts. Try again later." });
+      const gate = await holdRateLimitOrReply(pool, [{ key: replaceKey, kind: "two_factor_replace", max: RATE_LIMITS.twoFactorReplace }], reply);
+      if (!gate) return;
+      try {
+        if (gate.locked) {
+          return reply.code(429).send({ error: "Too many attempts. Try again later." });
+        }
+        const proved = await proveCurrentFactor(pool, user.id, confirmed.rows[0].secret_encrypted, body);
+        if (!proved) {
+          await gate.fail();
+          return reply.code(403).send({ error: "The current two-factor code is required to replace 2FA." });
+        }
+        await pool.query(`UPDATE user_totp SET pending_secret_encrypted = $2 WHERE user_id = $1`, [
+          user.id,
+          encryptSecret(secret, env.authSecret),
+        ]);
+        await gate.succeed();
+        return { secret, otpauthUrl: otpauthUrl(secret, user.email) };
+      } finally {
+        await gate.release();
       }
-      const proved = await proveCurrentFactor(pool, user.id, confirmed.rows[0].secret_encrypted, body);
-      if (!proved) {
-        await recordFailure(pool, replaceKey, "two_factor_replace", RATE_LIMITS.twoFactorReplace);
-        return reply.code(403).send({ error: "The current two-factor code is required to replace 2FA." });
-      }
-      await pool.query(`UPDATE user_totp SET pending_secret_encrypted = $2 WHERE user_id = $1`, [
-        user.id,
-        encryptSecret(secret, env.authSecret),
-      ]);
-      return { secret, otpauthUrl: otpauthUrl(secret, user.email) };
     }
     await pool.query(
       `INSERT INTO user_totp (user_id, secret_encrypted, pending_secret_encrypted, confirmed_at)
@@ -169,40 +185,46 @@ export function registerSignInRoutes({ app, pool, auth }: AppContext) {
     const user = await requireUser(auth, pool, request, reply, { allowTwoFactorSetup: true });
     if (!user) return;
     const confirmKey = rateKey([user.id, "2fa-confirm"]);
-    if (!(await assertNotLocked(pool, confirmKey, "two_factor_confirm"))) {
-      return reply.code(429).send({ error: "Too many attempts. Try again later." });
-    }
-    const body = (request.body ?? {}) as { code?: string };
-    const row = await pool.query(
-      `SELECT secret_encrypted, pending_secret_encrypted, confirmed_at FROM user_totp WHERE user_id = $1`,
-      [user.id],
-    );
-    if (!row.rowCount) return reply.code(400).send({ error: "Start two-factor setup first." });
-    const pending = row.rows[0].pending_secret_encrypted as string | null;
-    const secret = decryptSecret(pending || row.rows[0].secret_encrypted, env.authSecret);
-    if (!body.code || !verifyTotp(secret, body.code)) {
-      await recordFailure(pool, confirmKey, "two_factor_confirm", RATE_LIMITS.twoFactorUser);
-      return reply.code(400).send({ error: "Verification failed." });
-    }
-    const codes = generateRecoveryCodes();
-    if (pending) {
-      await pool.query(
-        `UPDATE user_totp SET secret_encrypted = pending_secret_encrypted, pending_secret_encrypted = NULL, confirmed_at = now() WHERE user_id = $1`,
+    const gate = await holdRateLimitOrReply(pool, [{ key: confirmKey, kind: "two_factor_confirm", max: RATE_LIMITS.twoFactorUser }], reply);
+    if (!gate) return;
+    try {
+      if (gate.locked) {
+        return reply.code(429).send({ error: "Too many attempts. Try again later." });
+      }
+      const body = (request.body ?? {}) as { code?: string };
+      const row = await pool.query(
+        `SELECT secret_encrypted, pending_secret_encrypted, confirmed_at FROM user_totp WHERE user_id = $1`,
         [user.id],
       );
-    } else {
-      await pool.query(`UPDATE user_totp SET confirmed_at = now() WHERE user_id = $1`, [user.id]);
+      if (!row.rowCount) return reply.code(400).send({ error: "Start two-factor setup first." });
+      const pending = row.rows[0].pending_secret_encrypted as string | null;
+      const secret = decryptSecret(pending || row.rows[0].secret_encrypted, env.authSecret);
+      if (!body.code || !verifyTotp(secret, body.code)) {
+        await gate.fail();
+        return reply.code(400).send({ error: "Verification failed." });
+      }
+      const codes = generateRecoveryCodes();
+      if (pending) {
+        await pool.query(
+          `UPDATE user_totp SET secret_encrypted = pending_secret_encrypted, pending_secret_encrypted = NULL, confirmed_at = now() WHERE user_id = $1`,
+          [user.id],
+        );
+      } else {
+        await pool.query(`UPDATE user_totp SET confirmed_at = now() WHERE user_id = $1`, [user.id]);
+      }
+      await pool.query(`DELETE FROM user_recovery_codes WHERE user_id = $1`, [user.id]);
+      for (const code of codes) {
+        await pool.query(
+          `INSERT INTO user_recovery_codes (id, user_id, code_hash) VALUES ($1,$2,$3)`,
+          [newId("rcv"), user.id, hashRecoveryCode(code)],
+        );
+      }
+      await pool.query(`UPDATE "user" SET "twoFactorEnabled" = TRUE, "updatedAt" = now() WHERE id = $1`, [user.id]);
+      await gate.succeed();
+      return { ok: true, recoveryCodes: codes };
+    } finally {
+      await gate.release();
     }
-    await pool.query(`DELETE FROM user_recovery_codes WHERE user_id = $1`, [user.id]);
-    for (const code of codes) {
-      await pool.query(
-        `INSERT INTO user_recovery_codes (id, user_id, code_hash) VALUES ($1,$2,$3)`,
-        [newId("rcv"), user.id, hashRecoveryCode(code)],
-      );
-    }
-    await pool.query(`UPDATE "user" SET "twoFactorEnabled" = TRUE, "updatedAt" = now() WHERE id = $1`, [user.id]);
-    await clearFailures(pool, confirmKey, "two_factor_confirm");
-    return { ok: true, recoveryCodes: codes };
   });
 
   app.post("/v1/auth/sign-out", async (request, reply) => {

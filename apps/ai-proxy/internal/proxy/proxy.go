@@ -2,6 +2,8 @@ package proxy
 
 import (
 	"bytes"
+	"compress/flate"
+	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -13,7 +15,9 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"os"
 	"path"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -22,7 +26,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const reservationTTL = 10 * time.Minute
+const (
+	reservationTTL     = 10 * time.Minute
+	defaultMaxOutput   = 8192
+	maxOutputCap       = 128000
+	bytesPerInputToken = 3
+	maxRequestBody     = 32 << 20
+	maxUnpackedBody    = 32 << 20
+)
 
 var hopHeaders = []string{
 	"Connection", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization",
@@ -35,10 +46,16 @@ var secretHeaders = []string{
 }
 
 type Server struct {
-	pool        *pgxpool.Pool
-	upstream    *url.URL
-	upstreamKey string
-	mux         *http.ServeMux
+	pool               *pgxpool.Pool
+	upstream           *url.URL
+	upstreamKey        string
+	mux                *http.ServeMux
+	requestTimeout     time.Duration
+	maxInflight        int
+	maxInflightPerUser int
+	inflightMu         sync.Mutex
+	inflightTotal      int
+	inflightUser       map[string]int
 }
 
 type identity struct {
@@ -52,7 +69,16 @@ func New(pool *pgxpool.Pool, cliproxyURL, cliproxyKey string) http.Handler {
 	if err != nil {
 		panic(err)
 	}
-	s := &Server{pool: pool, upstream: u, upstreamKey: cliproxyKey, mux: http.NewServeMux()}
+	s := &Server{
+		pool:               pool,
+		upstream:           u,
+		upstreamKey:        cliproxyKey,
+		mux:                http.NewServeMux(),
+		requestTimeout:     envDuration("AI_PROXY_REQUEST_TIMEOUT", reservationTTL),
+		maxInflight:        envInt("AI_PROXY_MAX_INFLIGHT", 64),
+		maxInflightPerUser: envInt("AI_PROXY_MAX_INFLIGHT_PER_USER", 2),
+		inflightUser:       map[string]int{},
+	}
 	s.mux.HandleFunc("/health", s.health)
 	s.mux.HandleFunc("/v1/usage", s.usage)
 	s.mux.HandleFunc("/anthropic/", s.forward("claude", "/anthropic"))
@@ -97,12 +123,40 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found."})
 			return
 		}
-		body, err := io.ReadAll(io.LimitReader(r.Body, 8<<20))
+		id, err := s.authenticate(r)
+		if err != nil {
+			writeAuthError(w, err)
+			return
+		}
+		if !s.acquireInflight(id.UserID) {
+			// Read and drop the body so the client can finish sending and
+			// still receive the 429. Do not keep the bytes.
+			_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, maxRequestBody+1))
+			_ = r.Body.Close()
+			writeJSON(w, http.StatusTooManyRequests, map[string]any{
+				"type": "error",
+				"error": map[string]any{
+					"type":    "in_flight_limit",
+					"message": "Too many requests are already in progress.",
+				},
+			})
+			return
+		}
+		defer s.releaseInflight(id.UserID)
+		if r.ContentLength > maxRequestBody {
+			writeTooLarge(w)
+			return
+		}
+		body, err := io.ReadAll(io.LimitReader(r.Body, maxRequestBody+1))
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Could not read request."})
 			return
 		}
 		_ = r.Body.Close()
+		if len(body) > maxRequestBody {
+			writeTooLarge(w)
+			return
+		}
 		model := requestModel(body)
 		if !modelAllowed(provider, model) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{
@@ -114,25 +168,37 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 			})
 			return
 		}
-		r.Body = io.NopCloser(bytes.NewReader(body))
-		r.URL.Path = cleaned
-		r.URL.RawPath = ""
-
-		id, err := s.authenticate(r)
+		remain, err := s.remainingUnits(r.Context(), id, provider)
 		if err != nil {
-			writeAuthError(w, err)
-			return
-		}
-		reservationIDs, err := s.reserve(r.Context(), id, provider)
-		if err != nil {
-			if errors.Is(err, errAllowanceExhausted) {
-				writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			if errors.Is(err, errNoAllowance) {
+				writeJSON(w, http.StatusForbidden, map[string]any{
 					"type": "error",
 					"error": map[string]any{
-						"type":    "allowance_exhausted",
-						"message": "Your DevSpace allowance for this provider is used up.",
+						"type":    "allowance_missing",
+						"message": "No DevSpace allowance is configured for this provider.",
 					},
 				})
+				return
+			}
+			log.Printf("allowance read failed: %v", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Could not check allowance."})
+			return
+		}
+		plan, err := planAllowance(provider, body, remain)
+		if err != nil {
+			writeAllowanceExhausted(w)
+			return
+		}
+		body = plan.body
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		r.ContentLength = int64(len(body))
+		r.Header.Set("Content-Length", strconv.Itoa(len(body)))
+		r.URL.Path = cleaned
+		r.URL.RawPath = ""
+		reservationIDs, err := s.reserve(r.Context(), id, provider, plan.hold)
+		if err != nil {
+			if errors.Is(err, errAllowanceExhausted) {
+				writeAllowanceExhausted(w)
 				return
 			}
 			if errors.Is(err, errNoAllowance) {
@@ -152,7 +218,19 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 
 		released := false
 		settled := false
-		rec := &captureWriter{ResponseWriter: w, status: 200}
+		rec := &captureWriter{ResponseWriter: w, status: 200, unpackHit: &unpackLimit{}}
+		budget := &streamBudget{
+			server:         s,
+			reservationIDs: reservationIDs,
+			reserved:       plan.hold,
+			inputEst:       plan.input,
+			streamCount:    plan.streamCount,
+			limit:          remain,
+		}
+		rec.budget = budget
+		budget.cut = func() {
+			rec.cut = true
+		}
 		defer func() {
 			if recovered := recover(); recovered != nil {
 				if recovered != http.ErrAbortHandler {
@@ -160,15 +238,30 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 				}
 			}
 			if !settled {
-				units, inTok, outTok := rec.usage()
+				units, inTok, outTok, estimated := rec.charge(len(body), true)
 				status := "interrupted"
-				if rec.status >= 400 {
+				if rec.status >= 400 && !rec.cut {
 					status = "error"
 					units = 0
-				} else if units <= 0 && rec.wrote {
-					units = 1
+					estimated = false
 				}
-				if err := s.settle(context.Background(), id, provider, reservationIDs, units, inTok, outTok, status); err != nil {
+				if !rec.cut && units > budget.reserved {
+					if err := s.growReservations(context.Background(), reservationIDs, units); err != nil {
+						units = capCutCharge(units, budget.reserved)
+					} else {
+						budget.reserved = units
+					}
+				}
+				if rec.cut {
+					units, estimated = capCutCharge(units, budget.reserved), true
+					status = "interrupted"
+				}
+				if rec.unpackHit != nil && rec.unpackHit.hit {
+					status = "error"
+					units = 0
+					estimated = false
+				}
+				if err := s.settle(context.Background(), id, provider, reservationIDs, units, inTok, outTok, status, estimated); err != nil {
 					log.Printf("settle failed: %v", err)
 					if !released {
 						_ = s.release(context.Background(), reservationIDs)
@@ -184,6 +277,7 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 		}()
 
 		proxy := httputil.NewSingleHostReverseProxy(s.upstream)
+		proxy.Transport = &http.Transport{DisableCompression: true}
 		originalDirector := proxy.Director
 		proxy.Director = func(req *http.Request) {
 			originalDirector(req)
@@ -194,11 +288,21 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 			req.Header.Del("X-Api-Key")
 			req.Header.Set("Authorization", "Bearer "+s.upstreamKey)
 			req.Header.Set("X-Api-Key", s.upstreamKey)
+			req.Header.Del("Accept-Encoding")
 		}
 		proxy.FlushInterval = -1
 		proxy.ErrorHandler = func(rw http.ResponseWriter, _ *http.Request, e error) {
+			if rec.cut || rec.headerWritten || rec.wrote || errors.Is(e, errStreamCut) || errors.Is(e, context.Canceled) || errors.Is(e, context.DeadlineExceeded) {
+				if !rec.headerWritten && !rec.wrote {
+					writeJSON(rec.ResponseWriter, http.StatusBadGateway, map[string]string{"error": "The AI upstream is unavailable."})
+					rec.headerWritten = true
+					rec.wrote = true
+					rec.status = http.StatusBadGateway
+				}
+				return
+			}
 			log.Printf("upstream error: %v", e)
-			writeJSON(rw, http.StatusBadGateway, map[string]string{"error": "The AI upstream is unavailable."})
+			writeJSON(rec.ResponseWriter, http.StatusBadGateway, map[string]string{"error": "The AI upstream is unavailable."})
 		}
 
 		proxy.ModifyResponse = func(resp *http.Response) error {
@@ -209,21 +313,29 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 				resp.Header.Del(h)
 			}
 			resp.Header.Del("Www-Authenticate")
-			return nil
+			resp.Header.Del("Content-Length")
+			resp.ContentLength = -1
+			return decodeCompressedResponse(resp, rec.unpackHit)
 		}
 
-		ctx, cancel := context.WithCancel(r.Context())
+		ctx, cancel := context.WithTimeout(r.Context(), s.requestTimeout)
+		budget.cancel = cancel
 		defer cancel()
 		stopWatch := make(chan struct{})
 		defer close(stopWatch)
 		go func() {
 			ticker := time.NewTicker(2 * time.Second)
 			defer ticker.Stop()
+			deadline := time.Now().Add(s.requestTimeout)
 			for {
 				select {
 				case <-stopWatch:
 					return
 				case <-ticker.C:
+					if time.Now().After(deadline) {
+						cancel()
+						return
+					}
 					_ = s.refreshReservations(context.Background(), reservationIDs)
 					if !s.tokenStillAllowed(context.Background(), id.TokenID) {
 						cancel()
@@ -234,16 +346,39 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 		}()
 		proxy.ServeHTTP(rec, r.WithContext(ctx))
 
-		units, inTok, outTok := rec.usage()
-		if units <= 0 {
-			units = 1
-		}
+		units, inTok, outTok, estimated := rec.charge(len(body), rec.cut)
 		status := "complete"
-		if rec.status >= 400 {
+		if rec.unpackHit != nil && rec.unpackHit.hit && !rec.headerWritten && !rec.wrote {
+			writeUnpackedTooLarge(w)
+		}
+		if (rec.unpackHit == nil || !rec.unpackHit.hit) && !rec.cut && units > budget.reserved {
+			if err := s.growReservations(context.Background(), reservationIDs, units); err != nil {
+				units, estimated = capCutCharge(units, budget.reserved), true
+				status = "interrupted"
+			} else {
+				budget.reserved = units
+			}
+		}
+		if rec.cut {
+			status = "interrupted"
+			units, estimated = capCutCharge(units, budget.reserved), true
+			if !rec.headerWritten && !rec.wrote {
+				writeAllowanceExhausted(w)
+				status = "error"
+				units = 0
+				estimated = false
+			}
+		} else if rec.status >= 400 {
 			status = "error"
 			units = 0
+			estimated = false
 		}
-		if err := s.settle(context.Background(), id, provider, reservationIDs, units, inTok, outTok, status); err != nil {
+		if rec.unpackHit != nil && rec.unpackHit.hit {
+			status = "error"
+			units = 0
+			estimated = false
+		}
+		if err := s.settle(context.Background(), id, provider, reservationIDs, units, inTok, outTok, status, estimated); err != nil {
 			log.Printf("settle failed: %v", err)
 		} else {
 			released = true
@@ -254,21 +389,52 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 
 type captureWriter struct {
 	http.ResponseWriter
-	status  int
-	wrote   bool
-	scanner usageScanner
-	mu      sync.Mutex
+	status        int
+	wrote         bool
+	received      int
+	scanner       usageScanner
+	budget        *streamBudget
+	cut           bool
+	headerWritten bool
+	unpackHit     *unpackLimit
+	mu            sync.Mutex
+}
+
+type unpackLimit struct {
+	hit bool
 }
 
 func (c *captureWriter) WriteHeader(status int) {
+	if c.cut {
+		return
+	}
 	c.status = status
+	c.headerWritten = true
 	c.ResponseWriter.WriteHeader(status)
 }
 
 func (c *captureWriter) Write(p []byte) (int, error) {
 	c.mu.Lock()
+	if c.cut {
+		c.mu.Unlock()
+		return len(p), nil
+	}
+	c.received += len(p)
+	_, _ = c.scanner.Write(p)
+	units, _, _ := c.scanner.Usage()
+	over := c.budget != nil && c.budget.wouldExceed(units, c.scanner.OutputTextBytes(), c.received)
+	if over {
+		c.cut = true
+		headersSent := c.headerWritten || c.wrote
+		cancel := c.budget.cancel
+		c.mu.Unlock()
+		c.writeAllowanceCut(headersSent)
+		if cancel != nil {
+			cancel()
+		}
+		return len(p), nil
+	}
 	c.wrote = true
-	c.scanner.Write(p)
 	c.mu.Unlock()
 	if f, ok := c.ResponseWriter.(http.Flusher); ok {
 		n, err := c.ResponseWriter.Write(p)
@@ -278,10 +444,55 @@ func (c *captureWriter) Write(p []byte) (int, error) {
 	return c.ResponseWriter.Write(p)
 }
 
+func (c *captureWriter) writeAllowanceCut(headersSent bool) {
+	if !headersSent {
+		c.status = http.StatusTooManyRequests
+		writeAllowanceExhausted(c.ResponseWriter)
+		c.wrote = true
+		c.headerWritten = true
+		return
+	}
+	payload := []byte("event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"allowance_exhausted\",\"message\":\"Your DevSpace allowance for this provider is used up.\"}}\n\n")
+	_, _ = c.ResponseWriter.Write(payload)
+	if f, ok := c.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
 func (c *captureWriter) usage() (int64, int64, int64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.scanner.Usage()
+}
+
+func (c *captureWriter) charge(requestBytes int, interrupted bool) (int64, int64, int64, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	units, inTok, outTok := c.scanner.Usage()
+	if !interrupted && c.scanner.final && units > 0 {
+		return units, inTok, outTok, false
+	}
+	inTok = max64(inTok, estimateTokens(requestBytes, bytesPerInputToken))
+	outTok = max64(outTok, estimateTokens(c.received, 4))
+	units = inTok + outTok
+	if units < 1 && (c.wrote || requestBytes > 0) {
+		units = 1
+	}
+	return units, inTok, outTok, true
+}
+
+func estimateTokens(n, per int) int64 {
+	if n <= 0 || per <= 0 {
+		return 0
+	}
+	return int64((n + per - 1) / per)
+}
+
+func max64(a, b int64) int64 {
+	if a > b {
+		return a
+	}
+	return b
 }
 
 func (c *captureWriter) Flush() {
@@ -296,7 +507,256 @@ var (
 	errDisabled           = errors.New("disabled")
 	errAllowanceExhausted = errors.New("allowance exhausted")
 	errNoAllowance        = errors.New("no allowance")
+	errStreamCut          = errors.New("allowance exhausted during stream")
+	errUnpackedTooLarge   = errors.New("unpacked response too large")
 )
+
+type allowancePlan struct {
+	body        []byte
+	input       int64
+	hold        int64
+	streamCount bool
+}
+
+type streamBudget struct {
+	server         *Server
+	reservationIDs []string
+	reserved       int64
+	inputEst       int64
+	streamCount    bool
+	limit          int64
+	cancel         context.CancelFunc
+	cut            func()
+}
+
+func (b *streamBudget) wouldExceed(units int64, textBytes, received int) bool {
+	if b == nil {
+		return false
+	}
+	need := units
+	if units == 0 {
+		// Until the provider reports usage, count generated text. SSE framing
+		// is much larger than the token count, so it is used only when the
+		// reply has no extractable text yet.
+		out := estimateTokens(textBytes, 4)
+		if textBytes == 0 {
+			out = estimateTokens(received, 4)
+		}
+		need = b.inputEst + out
+	}
+	if need <= b.reserved {
+		return false
+	}
+	if err := b.server.growReservations(context.Background(), b.reservationIDs, need); err != nil {
+		return true
+	}
+	b.reserved = need
+	return false
+}
+
+func capCutCharge(units, reserved int64) int64 {
+	if reserved < 1 {
+		reserved = 1
+	}
+	if units > reserved {
+		return reserved
+	}
+	if units < 1 {
+		return 1
+	}
+	return units
+}
+
+func writeAllowanceExhausted(w http.ResponseWriter) {
+	writeJSON(w, http.StatusTooManyRequests, map[string]any{
+		"type": "error",
+		"error": map[string]any{
+			"type":    "allowance_exhausted",
+			"message": "Your DevSpace allowance for this provider is used up.",
+		},
+	})
+}
+
+func envInt(name string, fallback int) int {
+	raw := strings.TrimSpace(os.Getenv(name))
+	if raw == "" {
+		return fallback
+	}
+	parsed, err := strconv.Atoi(raw)
+	if err != nil || parsed <= 0 {
+		return fallback
+	}
+	return parsed
+}
+
+func (s *Server) acquireInflight(userID string) bool {
+	s.inflightMu.Lock()
+	defer s.inflightMu.Unlock()
+	if s.inflightTotal >= s.maxInflight || s.inflightUser[userID] >= s.maxInflightPerUser {
+		return false
+	}
+	s.inflightTotal++
+	s.inflightUser[userID]++
+	return true
+}
+
+func (s *Server) releaseInflight(userID string) {
+	s.inflightMu.Lock()
+	defer s.inflightMu.Unlock()
+	if s.inflightTotal > 0 {
+		s.inflightTotal--
+	}
+	if s.inflightUser[userID] > 1 {
+		s.inflightUser[userID]--
+	} else {
+		delete(s.inflightUser, userID)
+	}
+}
+
+func envDuration(name string, fallback time.Duration) time.Duration {
+	raw := strings.TrimSpace(os.Getenv(name))
+	if raw == "" {
+		return fallback
+	}
+	parsed, err := time.ParseDuration(raw)
+	if err != nil || parsed <= 0 {
+		return fallback
+	}
+	return parsed
+}
+
+func inputEstimate(body []byte) int64 {
+	input := int64((len(body) + bytesPerInputToken - 1) / bytesPerInputToken)
+	if input < 1 {
+		return 1
+	}
+	return input
+}
+
+func planAllowance(provider string, body []byte, remain int64) (allowancePlan, error) {
+	input := inputEstimate(body)
+	if input > remain {
+		return allowancePlan{}, errAllowanceExhausted
+	}
+	rewritten, outputCap, streamCount, err := applyProviderOutputLimit(provider, body, remain-input)
+	if err != nil {
+		return allowancePlan{}, err
+	}
+	hold := input
+	if !streamCount {
+		hold = input + outputCap
+	}
+	if hold < 1 {
+		hold = 1
+	}
+	return allowancePlan{body: rewritten, input: input, hold: hold, streamCount: streamCount}, nil
+}
+
+func applyProviderOutputLimit(provider string, body []byte, remainAfterInput int64) ([]byte, int64, bool, error) {
+	var payload map[string]json.RawMessage
+	if json.Unmarshal(body, &payload) != nil {
+		return body, 0, true, nil
+	}
+	switch provider {
+	case "claude":
+		raw, ok := payload["max_tokens"]
+		if !ok {
+			// Claude Messages requires max_tokens, but a client may omit it.
+			// Do not invent the field; count output as the reply streams.
+			return body, 0, true, nil
+		}
+		requested := jsonInt(raw)
+		if requested < 1 {
+			requested = 1
+		}
+		if requested > maxOutputCap {
+			requested = maxOutputCap
+		}
+		if remainAfterInput < 1 {
+			return nil, 0, false, errAllowanceExhausted
+		}
+		cap := requested
+		if cap > remainAfterInput {
+			cap = remainAfterInput
+		}
+		if cap == requested && requested == jsonInt(raw) {
+			return body, cap, false, nil
+		}
+		out, err := rewriteJSONField(payload, "max_tokens", cap)
+		if err != nil {
+			return body, cap, false, nil
+		}
+		return out, cap, false, nil
+	case "codex":
+		raw, ok := payload["max_output_tokens"]
+		if !ok {
+			// Codex CLI does not send max_output_tokens, and the ChatGPT
+			// Codex backend rejects that field. Count output while streaming.
+			return body, 0, true, nil
+		}
+		requested := jsonInt(raw)
+		if requested < 1 {
+			requested = 1
+		}
+		if requested > maxOutputCap {
+			requested = maxOutputCap
+		}
+		// Public Responses API accepts max_output_tokens with minimum 16.
+		if remainAfterInput < 16 {
+			delete(payload, "max_output_tokens")
+			out, err := json.Marshal(payload)
+			if err != nil {
+				return body, 0, true, nil
+			}
+			return out, 0, true, nil
+		}
+		cap := requested
+		if cap > remainAfterInput {
+			cap = remainAfterInput
+		}
+		if cap < 16 {
+			cap = 16
+		}
+		if cap == jsonInt(raw) {
+			return body, cap, false, nil
+		}
+		out, err := rewriteJSONField(payload, "max_output_tokens", cap)
+		if err != nil {
+			return body, cap, false, nil
+		}
+		return out, cap, false, nil
+	default:
+		return body, 0, true, nil
+	}
+}
+
+func rewriteJSONField(payload map[string]json.RawMessage, field string, value int64) ([]byte, error) {
+	payload[field] = json.RawMessage(strconv.FormatInt(value, 10))
+	return json.Marshal(payload)
+}
+
+func jsonInt(v any) int64 {
+	switch n := v.(type) {
+	case float64:
+		return int64(n)
+	case json.Number:
+		i, _ := n.Int64()
+		return i
+	case json.RawMessage:
+		var parsed json.Number
+		if json.Unmarshal(n, &parsed) != nil {
+			return 0
+		}
+		i, _ := parsed.Int64()
+		return i
+	case int64:
+		return n
+	case int:
+		return int64(n)
+	default:
+		return 0
+	}
+}
 
 func (s *Server) authenticate(r *http.Request) (*identity, error) {
 	raw := bearer(r)
@@ -312,11 +772,12 @@ func (s *Server) authenticate(r *http.Request) (*identity, error) {
 	var twoFactorEnforced bool
 	var twoFactorEnabled bool
 	err := s.pool.QueryRow(r.Context(), `
-		SELECT t.id, t.user_id, t.revoked_at, u.disabled, u."devboxEnabled",
-		       u."twoFactorEnforced", u."twoFactorEnabled", u."companyId"
-		FROM devspace_tokens t
-		JOIN "user" u ON u.id = t.user_id
-		WHERE t.token_hash = $1
+		UPDATE devspace_tokens t
+		SET last_used_at = now()
+		FROM "user" u
+		WHERE t.token_hash = $1 AND u.id = t.user_id
+		RETURNING t.id, t.user_id, t.revoked_at, u.disabled, u."devboxEnabled",
+		          u."twoFactorEnforced", u."twoFactorEnabled", u."companyId"
 	`, hash).Scan(&id.TokenID, &id.UserID, &revoked, &disabled, &devboxEnabled, &twoFactorEnforced, &twoFactorEnabled, &id.CompanyID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errUnauthorized
@@ -330,7 +791,6 @@ func (s *Server) authenticate(r *http.Request) (*identity, error) {
 	if disabled || !devboxEnabled || (twoFactorEnforced && !twoFactorEnabled) {
 		return nil, errDisabled
 	}
-	_, _ = s.pool.Exec(r.Context(), `UPDATE devspace_tokens SET last_used_at = now() WHERE id = $1`, id.TokenID)
 	return &id, nil
 }
 
@@ -349,7 +809,111 @@ func (s *Server) tokenStillAllowed(ctx context.Context, tokenID string) bool {
 	return revoked == nil && !disabled && devboxEnabled && !(twoFactorEnforced && !twoFactorEnabled)
 }
 
-func (s *Server) reserve(ctx context.Context, id *identity, provider string) ([]string, error) {
+func reservationEstimate(body []byte) int64 {
+	input := int64((len(body) + bytesPerInputToken - 1) / bytesPerInputToken)
+	if input < 1 {
+		input = 1
+	}
+	return input + requestedMaxOutput(body)
+}
+
+func requestedMaxOutput(body []byte) int64 {
+	var payload struct {
+		MaxTokens       *int64 `json:"max_tokens"`
+		MaxOutputTokens *int64 `json:"max_output_tokens"`
+	}
+	_ = json.Unmarshal(body, &payload)
+	var n int64
+	switch {
+	case payload.MaxTokens != nil:
+		n = *payload.MaxTokens
+	case payload.MaxOutputTokens != nil:
+		n = *payload.MaxOutputTokens
+	default:
+		n = defaultMaxOutput
+	}
+	if n < 1 {
+		n = 1
+	}
+	if n > maxOutputCap {
+		n = maxOutputCap
+	}
+	return n
+}
+
+func (s *Server) remainingUnits(ctx context.Context, id *identity, provider string) (int64, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT limit_units, used_units, reserved_units
+		FROM allowances
+		WHERE user_id = $1 AND provider = $2
+	`, id.UserID, provider)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	var remain int64 = -1
+	found := false
+	for rows.Next() {
+		var limit, used, reserved int64
+		if err := rows.Scan(&limit, &used, &reserved); err != nil {
+			return 0, err
+		}
+		found = true
+		left := limit - used - reserved
+		if remain < 0 || left < remain {
+			remain = left
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	if !found {
+		return 0, errNoAllowance
+	}
+	if remain < 0 {
+		remain = 0
+	}
+	return remain, nil
+}
+
+func (s *Server) growReservations(ctx context.Context, reservationIDs []string, want int64) error {
+	if len(reservationIDs) == 0 || want < 1 {
+		return nil
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	for _, rid := range reservationIDs {
+		var allowanceID string
+		var held int64
+		err := tx.QueryRow(ctx, `SELECT allowance_id, units FROM allowance_reservations WHERE id = $1 FOR UPDATE`, rid).Scan(&allowanceID, &held)
+		if err != nil {
+			return err
+		}
+		if want <= held {
+			continue
+		}
+		var limit, used, reserved int64
+		if err := tx.QueryRow(ctx, `SELECT limit_units, used_units, reserved_units FROM allowances WHERE id = $1 FOR UPDATE`, allowanceID).Scan(&limit, &used, &reserved); err != nil {
+			return err
+		}
+		extra := want - held
+		if used+reserved+extra > limit {
+			return errAllowanceExhausted
+		}
+		if _, err := tx.Exec(ctx, `UPDATE allowance_reservations SET units = $2 WHERE id = $1`, rid, want); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE allowances SET reserved_units = reserved_units + $2, updated_at = now() WHERE id = $1`, allowanceID, extra); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+func (s *Server) reserve(ctx context.Context, id *identity, provider string, estimate int64) ([]string, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -357,14 +921,17 @@ func (s *Server) reserve(ctx context.Context, id *identity, provider string) ([]
 	defer tx.Rollback(ctx)
 
 	_, _ = tx.Exec(ctx, `
+		WITH expired AS (
+			DELETE FROM allowance_reservations
+			WHERE user_id = $1 AND expires_at < now()
+			RETURNING allowance_id, units
+		)
 		UPDATE allowances a
 		SET reserved_units = GREATEST(0, reserved_units - COALESCE((
-			SELECT SUM(units) FROM allowance_reservations r
-			WHERE r.allowance_id = a.id AND r.expires_at < now()
+			SELECT SUM(units) FROM expired WHERE allowance_id = a.id
 		), 0))
 		WHERE a.user_id = $1 AND a.provider = $2
 	`, id.UserID, provider)
-	_, _ = tx.Exec(ctx, `DELETE FROM allowance_reservations WHERE user_id = $1 AND expires_at < now()`, id.UserID)
 
 	rows, err := tx.Query(ctx, `
 		SELECT id, limit_units, used_units, reserved_units
@@ -375,7 +942,6 @@ func (s *Server) reserve(ctx context.Context, id *identity, provider string) ([]
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 
 	type meter struct {
 		id                    string
@@ -385,18 +951,24 @@ func (s *Server) reserve(ctx context.Context, id *identity, provider string) ([]
 	for rows.Next() {
 		var m meter
 		if err := rows.Scan(&m.id, &m.limit, &m.used, &m.reserved); err != nil {
+			rows.Close()
 			return nil, err
 		}
 		meters = append(meters, m)
 	}
 	if err := rows.Err(); err != nil {
+		rows.Close()
 		return nil, err
 	}
+	rows.Close()
 	if len(meters) == 0 {
 		return nil, errNoAllowance
 	}
+	if estimate < 1 {
+		estimate = 1
+	}
 	for _, m := range meters {
-		if m.used+m.reserved >= m.limit {
+		if m.used+m.reserved+estimate > m.limit {
 			return nil, errAllowanceExhausted
 		}
 	}
@@ -405,19 +977,20 @@ func (s *Server) reserve(ctx context.Context, id *identity, provider string) ([]
 	expires := time.Now().Add(reservationTTL)
 	for _, m := range meters {
 		remain := m.limit - m.used - m.reserved
-		if remain <= 0 {
+		if remain < estimate {
 			return nil, errAllowanceExhausted
 		}
+		hold := estimate
 		rid := newID("rsv")
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO allowance_reservations (id, allowance_id, user_id, units, expires_at)
 			VALUES ($1,$2,$3,$4,$5)
-		`, rid, m.id, id.UserID, remain, expires); err != nil {
+		`, rid, m.id, id.UserID, hold, expires); err != nil {
 			return nil, err
 		}
 		if _, err := tx.Exec(ctx, `
 			UPDATE allowances SET reserved_units = reserved_units + $2, updated_at = now() WHERE id = $1
-		`, m.id, remain); err != nil {
+		`, m.id, hold); err != nil {
 			return nil, err
 		}
 		ids = append(ids, rid)
@@ -465,7 +1038,7 @@ func (s *Server) release(ctx context.Context, reservationIDs []string) error {
 	return tx.Commit(ctx)
 }
 
-func (s *Server) settle(ctx context.Context, id *identity, provider string, reservationIDs []string, units, inTok, outTok int64, status string) error {
+func (s *Server) settle(ctx context.Context, id *identity, provider string, reservationIDs []string, units, inTok, outTok int64, status string, estimated bool) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -508,9 +1081,9 @@ func (s *Server) settle(ctx context.Context, id *identity, provider string, rese
 	}
 
 	_, err = tx.Exec(ctx, `
-		INSERT INTO usage_records (id, user_id, company_id, token_id, provider, units, input_tokens, output_tokens, request_id, status)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-	`, newID("use"), id.UserID, id.CompanyID, id.TokenID, provider, units, inTok, outTok, newID("req"), status)
+		INSERT INTO usage_records (id, user_id, company_id, token_id, provider, units, input_tokens, output_tokens, request_id, status, estimated)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+	`, newID("use"), id.UserID, id.CompanyID, id.TokenID, provider, units, inTok, outTok, newID("req"), status, estimated)
 	if err != nil {
 		return err
 	}
@@ -595,12 +1168,14 @@ func parseUsage(body []byte, provider string) (units, inTok, outTok int64) {
 }
 
 type usageScanner struct {
-	pending []byte
-	jsonBuf []byte
-	asJSON  bool
-	started bool
-	inTok   int64
-	outTok  int64
+	pending   []byte
+	jsonBuf   []byte
+	asJSON    bool
+	started   bool
+	final     bool
+	inTok     int64
+	outTok    int64
+	textBytes int
 }
 
 func (s *usageScanner) Write(p []byte) (int, error) {
@@ -655,6 +1230,36 @@ func (s *usageScanner) consumeLine(line []byte) {
 	if o > s.outTok {
 		s.outTok = o
 	}
+	typ, _ := chunk["type"].(string)
+	if (typ == "message_delta" || typ == "response.completed") && (i > 0 || o > 0 || s.inTok > 0 || s.outTok > 0) {
+		s.final = true
+	}
+	s.textBytes += outputTextLen(chunk)
+}
+
+func outputTextLen(chunk map[string]any) int {
+	if delta, ok := chunk["delta"].(string); ok {
+		return len(delta)
+	}
+	if delta, ok := chunk["delta"].(map[string]any); ok {
+		if text, ok := delta["text"].(string); ok {
+			return len(text)
+		}
+	}
+	choices, _ := chunk["choices"].([]any)
+	n := 0
+	for _, choice := range choices {
+		item, _ := choice.(map[string]any)
+		delta, _ := item["delta"].(map[string]any)
+		if text, ok := delta["content"].(string); ok {
+			n += len(text)
+		}
+	}
+	return n
+}
+
+func (s *usageScanner) OutputTextBytes() int {
+	return s.textBytes
 }
 
 func (s *usageScanner) Usage() (int64, int64, int64) {
@@ -667,6 +1272,9 @@ func (s *usageScanner) Usage() (int64, int64, int64) {
 			}
 			if outTok > s.outTok {
 				s.outTok = outTok
+			}
+			if inTok > 0 || outTok > 0 {
+				s.final = true
 			}
 		}
 	} else if len(s.pending) > 0 {
@@ -789,6 +1397,107 @@ func writeAuthError(w http.ResponseWriter, err error) {
 			"error": map[string]any{"type": "invalid_token", "message": "A valid DevSpace token is required."},
 		})
 	}
+}
+
+type decodedBody struct {
+	io.Reader
+	closers []io.Closer
+}
+
+func (d *decodedBody) Close() error {
+	var err error
+	for _, closer := range d.closers {
+		if closeErr := closer.Close(); closeErr != nil && err == nil {
+			err = closeErr
+		}
+	}
+	return err
+}
+
+func decodeCompressedResponse(resp *http.Response, limit *unpackLimit) error {
+	encoding := strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Encoding")))
+	if encoding == "" || encoding == "identity" {
+		return nil
+	}
+	var reader io.Reader
+	var extra io.Closer
+	switch encoding {
+	case "gzip":
+		zr, err := gzip.NewReader(resp.Body)
+		if err != nil {
+			return err
+		}
+		reader = zr
+		extra = zr
+	case "deflate":
+		fr := flate.NewReader(resp.Body)
+		reader = fr
+		extra = fr
+	default:
+		return nil
+	}
+	resp.Body = &decodedBody{Reader: &cappedReader{r: reader, limit: maxUnpackedBody, hit: limit}, closers: []io.Closer{extra, resp.Body}}
+	resp.Header.Del("Content-Encoding")
+	resp.Header.Del("Content-Length")
+	resp.ContentLength = -1
+	resp.Uncompressed = true
+	return nil
+}
+
+type cappedReader struct {
+	r     io.Reader
+	read  int64
+	limit int64
+	hit   *unpackLimit
+}
+
+func (c *cappedReader) Read(p []byte) (int, error) {
+	if c.read >= c.limit {
+		if c.hit != nil {
+			c.hit.hit = true
+		}
+		return 0, errUnpackedTooLarge
+	}
+	remain := c.limit - c.read
+	if int64(len(p)) > remain {
+		p = p[:remain]
+	}
+	n, err := c.r.Read(p)
+	c.read += int64(n)
+	if err == nil && c.read >= c.limit {
+		var one [1]byte
+		m, peekErr := c.r.Read(one[:])
+		if m > 0 {
+			if c.hit != nil {
+				c.hit.hit = true
+			}
+			return n, errUnpackedTooLarge
+		}
+		if peekErr != nil && peekErr != io.EOF {
+			return n, peekErr
+		}
+	}
+	return n, err
+}
+
+func writeUnpackedTooLarge(w http.ResponseWriter) {
+	writeJSON(w, http.StatusBadGateway, map[string]any{
+		"type": "error",
+		"error": map[string]any{
+			"type":    "response_too_large",
+			"message": "The upstream reply unpacked past 32 MB.",
+		},
+	})
+}
+
+func writeTooLarge(w http.ResponseWriter) {
+	writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{
+		"type": "error",
+		"error": map[string]any{
+			"type":    "request_too_large",
+			"message": "The request body is larger than 32 MB.",
+		},
+	})
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

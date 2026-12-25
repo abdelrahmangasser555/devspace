@@ -811,6 +811,344 @@ test("GitHub callback requires the browser that started sign-in", async () => {
   assert.equal(signed.status, 200);
 });
 
+test("role writes are atomic, empty roles stay owner-only, and transfer history is recorded", async () => {
+  const owner = await ownerCookie();
+  const created = await api("/v1/admin/roles", {
+    method: "POST",
+    cookie: owner,
+    body: {
+      name: "Atomic role",
+      permissions: [
+        { permission: "users.view", regionId: "roushdy" },
+        { permission: "users.view", regionId: "roushdy" },
+      ],
+    },
+  });
+  assert.equal(created.status, 500);
+  const leftover = await pool.query(`SELECT id FROM roles WHERE name = 'Atomic role'`);
+  assert.equal(leftover.rowCount, 0);
+
+  const role = await api("/v1/admin/roles", {
+    method: "POST",
+    cookie: owner,
+    body: { name: "Replace me", permissions: [{ permission: "users.view", regionId: "roushdy" }] },
+  });
+  assert.equal(role.status, 200, JSON.stringify(role.json));
+  const roleId = (role.json as { role: { id: string } }).role.id;
+  const replaced = await api(`/v1/admin/roles/${roleId}/permissions`, {
+    method: "PUT",
+    cookie: owner,
+    body: {
+      permissions: [
+        { permission: "roles.view", regionId: "roushdy" },
+        { permission: "roles.view", regionId: "roushdy" },
+      ],
+    },
+  });
+  assert.equal(replaced.status, 500);
+  const kept = await pool.query(`SELECT permission FROM role_permissions WHERE role_id = $1`, [roleId]);
+  assert.deepEqual(
+    kept.rows.map((row) => row.permission),
+    ["users.view"],
+  );
+
+  const empty = await api("/v1/admin/roles", {
+    method: "POST",
+    cookie: owner,
+    body: { name: "Empty role", permissions: [] },
+  });
+  assert.equal(empty.status, 200, JSON.stringify(empty.json));
+  const emptyId = (empty.json as { role: { id: string } }).role.id;
+  const manager = await scopedAdmin(owner, "empty-role-manager@devspace.test", [
+    { permission: "roles.view", regionId: "roushdy" },
+    { permission: "roles.manage", regionId: "roushdy" },
+    { permission: "roles.assign", regionId: "roushdy" },
+    { permission: "users.view", regionId: "roushdy" },
+  ]);
+  const list = await api("/v1/admin/roles", { cookie: manager.cookie });
+  const names = ((list.json?.roles as { name: string }[]) ?? []).map((row) => row.name);
+  assert.equal(names.includes("Empty role"), false);
+  const hidden = await api(`/v1/admin/roles/${emptyId}`, { cookie: manager.cookie });
+  assert.equal(hidden.status, 404);
+  const target = await createUser(owner, {
+    name: "Empty Role Target",
+    emails: ["empty-role-target@devspace.test"],
+    regionId: "roushdy",
+  });
+  const assigned = await api(`/v1/admin/users/${target.user.id}/roles`, {
+    method: "POST",
+    cookie: manager.cookie,
+    body: { roleId: emptyId },
+  });
+  assert.equal(assigned.status, 404);
+
+  const successor = await createUser(owner, {
+    name: "History Successor",
+    emails: ["history-successor@devspace.test"],
+    regionId: "roushdy",
+  });
+  const fresh = await ownerCookie();
+  const transferred = await api("/v1/admin/owner/transfer", {
+    method: "POST",
+    cookie: fresh,
+    body: { userId: successor.user.id, relinquish: false },
+  });
+  assert.equal(transferred.status, 200);
+  const history = await pool.query(
+    `SELECT action, target_user_id FROM admin_actions WHERE action = 'owner.transfer' AND target_user_id = $1`,
+    [successor.user.id],
+  );
+  assert.equal(history.rowCount, 1);
+});
+
+test("simultaneous password guesses cannot pass the lockout", async () => {
+  const owner = await ownerCookie();
+  const created = await createUser(owner, {
+    name: "Burst Password",
+    emails: ["burst-password@devspace.test"],
+    regionId: "roushdy",
+  });
+  await setupPassword(created.setupUrl!, "burst-password-pass");
+  const results = await Promise.all(Array.from({ length: 20 }, () => signIn("burst-password@devspace.test", "wrong-password")));
+  const unauthorized = results.filter((result) => result.status === 401).length;
+  const locked = results.filter((result) => result.status === 429 || result.status === 503).length;
+  assert.equal(unauthorized + locked, 20);
+  assert.ok(unauthorized <= 5, `expected at most 5 password guesses, got ${unauthorized}`);
+  assert.ok(locked >= 15, `expected the extra guesses to be locked, got ${locked} locks`);
+  const after = await signIn("burst-password@devspace.test", "burst-password-pass");
+  assert.equal(after.status, 429);
+});
+
+test("simultaneous 2FA and recovery guesses cannot pass the lockout", async () => {
+  const owner = await ownerCookie();
+  const created = await createUser(owner, {
+    name: "Burst 2FA",
+    emails: ["burst-2fa@devspace.test"],
+    regionId: "roushdy",
+    twoFactorEnforced: true,
+  });
+  await setupPassword(created.setupUrl!, "burst-2fa-pass");
+  const first = await signIn("burst-2fa@devspace.test", "burst-2fa-pass");
+  const setup = await api("/v1/2fa/setup", { method: "POST", cookie: first.cookie });
+  const secret = String(setup.json?.secret);
+  await api("/v1/2fa/confirm", { method: "POST", cookie: first.cookie, body: { code: totpAt(secret) } });
+
+  const challenged = await signIn("burst-2fa@devspace.test", "burst-2fa-pass");
+  const totpGuesses = await Promise.all(
+    Array.from({ length: 20 }, () =>
+      api("/v1/auth/2fa/verify", {
+        method: "POST",
+        body: { challengeToken: challenged.json?.challengeToken, code: "000000" },
+      }),
+    ),
+  );
+  const totpRejected = totpGuesses.filter((result) => result.status === 401).length;
+  const totpLocked = totpGuesses.filter((result) => result.status === 429 || result.status === 503).length;
+  assert.equal(totpRejected + totpLocked, 20);
+  assert.ok(totpRejected <= 5, `expected at most 5 TOTP guesses, got ${totpRejected}`);
+  assert.ok(totpLocked >= 1);
+
+  const recoveryUser = await createUser(owner, {
+    name: "Burst Recovery",
+    emails: ["burst-recovery@devspace.test"],
+    regionId: "roushdy",
+    twoFactorEnforced: true,
+  });
+  await setupPassword(recoveryUser.setupUrl!, "burst-recovery-pass");
+  const recoveryFirst = await signIn("burst-recovery@devspace.test", "burst-recovery-pass");
+  const recoverySetup = await api("/v1/2fa/setup", { method: "POST", cookie: recoveryFirst.cookie });
+  await api("/v1/2fa/confirm", {
+    method: "POST",
+    cookie: recoveryFirst.cookie,
+    body: { code: totpAt(String(recoverySetup.json?.secret)) },
+  });
+  const recoveryChallenge = await signIn("burst-recovery@devspace.test", "burst-recovery-pass");
+  const recoveryGuesses = await Promise.all(
+    Array.from({ length: 20 }, () =>
+      api("/v1/auth/2fa/verify", {
+        method: "POST",
+        body: { challengeToken: recoveryChallenge.json?.challengeToken, recoveryCode: "NOT-A-REAL-CODE" },
+      }),
+    ),
+  );
+  const recoveryRejected = recoveryGuesses.filter((result) => result.status === 401).length;
+  const recoveryLocked = recoveryGuesses.filter((result) => result.status === 429 || result.status === 503).length;
+  assert.equal(recoveryRejected + recoveryLocked, 20);
+  assert.ok(recoveryRejected <= 5, `expected at most 5 recovery guesses, got ${recoveryRejected}`);
+  assert.ok(recoveryLocked >= 1);
+});
+
+test("simultaneous setup-link guesses cannot pass the lockout", async () => {
+  const token = "burst-setup-token-not-real";
+  const results = await Promise.all(
+    Array.from({ length: 20 }, () => api(`/v1/setup/${token}`, { method: "POST", body: { password: "password12" } })),
+  );
+  const rejected = results.filter((result) => result.status === 400).length;
+  const locked = results.filter((result) => result.status === 429 || result.status === 503).length;
+  assert.equal(rejected + locked, 20);
+  assert.ok(rejected <= 8, `expected at most 8 setup-link guesses, got ${rejected}`);
+  assert.ok(locked >= 12, `expected the extra setup guesses to be locked, got ${locked}`);
+});
+
+test("sign-in flood keeps database connections bounded", async () => {
+  const owner = await ownerCookie();
+  const victim = await createUser(owner, {
+    name: "Flood Victim",
+    emails: ["flood-victim@devspace.test"],
+    regionId: "roushdy",
+  });
+  await setupPassword(victim.setupUrl!, "flood-victim-pass");
+  const other = await createUser(owner, {
+    name: "Flood Other",
+    emails: ["flood-other@devspace.test"],
+    regionId: "roushdy",
+  });
+  await setupPassword(other.setupUrl!, "flood-other-pass");
+
+  const connectionCount = async () => {
+    const result = await pool.query(
+      `SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()`,
+    );
+    return result.rows[0].n as number;
+  };
+  const before = await connectionCount();
+  let peak = before;
+  const monitor = setInterval(() => {
+    void connectionCount().then((n) => {
+      if (n > peak) peak = n;
+    });
+  }, 15);
+
+  const flood = Promise.all(Array.from({ length: 120 }, () => signIn("flood-victim@devspace.test", "wrong-password")));
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  const otherDuringFlood = await signIn("flood-other@devspace.test", "flood-other-pass");
+  const results = await flood;
+  clearInterval(monitor);
+  peak = Math.max(peak, await connectionCount());
+
+  const statuses = results.map((result) => result.status);
+  const serverErrors = statuses.filter((status) => status >= 500 && status !== 503).length;
+  const rejected = statuses.filter((status) => status === 429 || status === 503).length;
+  assert.equal(serverErrors, 0, `flood produced ${serverErrors} HTTP 500s: ${JSON.stringify(statuses)}`);
+  assert.ok(rejected >= 1, `expected extra guesses to get 429 or 503, statuses ${JSON.stringify(statuses)}`);
+  assert.equal(otherDuringFlood.status, 200, JSON.stringify(otherDuringFlood.json));
+  assert.ok(peak <= before + 12, `connections peaked at ${peak} from ${before}; flood must not open a connection per guess`);
+});
+
+test("correct password is not counted as a failure and guesses still lock", async () => {
+  const owner = await ownerCookie();
+  const created = await createUser(owner, {
+    name: "Correct Burst",
+    emails: ["correct-burst@devspace.test"],
+    regionId: "roushdy",
+  });
+  await setupPassword(created.setupUrl!, "correct-burst-pass");
+  const results = await Promise.all(Array.from({ length: 5 }, () => signIn("correct-burst@devspace.test", "correct-burst-pass")));
+  assert.equal(
+    results.every((result) => result.status === 200),
+    true,
+    `correct passwords must all succeed, got ${results.map((result) => result.status).join(",")}`,
+  );
+
+  const lockedUser = await createUser(owner, {
+    name: "Hash Lock",
+    emails: ["hash-lock@devspace.test"],
+    regionId: "roushdy",
+  });
+  await setupPassword(lockedUser.setupUrl!, "hash-lock-pass");
+  const guesses = Promise.all(Array.from({ length: 20 }, () => signIn("hash-lock@devspace.test", "wrong-password")));
+  let longestHoldMs = 0;
+  let heldSince = 0;
+  const started = Date.now();
+  while (Date.now() - started < 400) {
+    const held = await pool.query(
+      `SELECT count(*)::int AS n
+       FROM pg_stat_activity
+       WHERE datname = current_database()
+         AND pid <> pg_backend_pid()
+         AND (
+           state = 'idle in transaction'
+           OR pid IN (SELECT pid FROM pg_locks WHERE locktype = 'advisory')
+         )`,
+    );
+    if ((held.rows[0].n as number) > 0) {
+      if (!heldSince) heldSince = Date.now();
+      longestHoldMs = Math.max(longestHoldMs, Date.now() - heldSince);
+    } else {
+      heldSince = 0;
+    }
+  }
+  const guessResults = await guesses;
+  const unauthorized = guessResults.filter((result) => result.status === 401).length;
+  assert.ok(unauthorized <= 5, `expected at most 5 password guesses, got ${unauthorized}`);
+  assert.ok(longestHoldMs < 80, `password hashing held a database lock or open transaction for ${longestHoldMs} ms`);
+});
+
+test("role assign and unassign roll back when history cannot be written", async () => {
+  const owner = await ownerCookie();
+  const role = await api("/v1/admin/roles", {
+    method: "POST",
+    cookie: owner,
+    body: { name: "Txn assign", permissions: [{ permission: "users.view", regionId: "roushdy" }] },
+  });
+  assert.equal(role.status, 200, JSON.stringify(role.json));
+  const roleId = (role.json as { role: { id: string } }).role.id;
+  const target = await createUser(owner, {
+    name: "Txn Target",
+    emails: ["txn-target@devspace.test"],
+    regionId: "roushdy",
+  });
+  await pool.query(`
+    CREATE OR REPLACE FUNCTION fail_role_history() RETURNS trigger AS $$
+    BEGIN
+      IF NEW.action IN ('roles.assign', 'roles.unassign') THEN
+        RAISE EXCEPTION 'history blocked';
+      END IF;
+      RETURN NEW;
+    END;
+    $$ LANGUAGE plpgsql;
+  `);
+  await pool.query(`DROP TRIGGER IF EXISTS fail_role_history ON admin_actions`);
+  await pool.query(`
+    CREATE TRIGGER fail_role_history
+    BEFORE INSERT ON admin_actions
+    FOR EACH ROW EXECUTE FUNCTION fail_role_history()
+  `);
+  try {
+    const assigned = await api(`/v1/admin/users/${target.user.id}/roles`, {
+      method: "POST",
+      cookie: owner,
+      body: { roleId },
+    });
+    assert.equal(assigned.status, 500);
+    const held = await pool.query(`SELECT 1 FROM user_roles WHERE user_id = $1 AND role_id = $2`, [target.user.id, roleId]);
+    assert.equal(held.rowCount, 0, "role assign must roll back when history insert fails");
+
+    await pool.query(`DROP TRIGGER IF EXISTS fail_role_history ON admin_actions`);
+    const okAssign = await api(`/v1/admin/users/${target.user.id}/roles`, {
+      method: "POST",
+      cookie: owner,
+      body: { roleId },
+    });
+    assert.equal(okAssign.status, 200, JSON.stringify(okAssign.json));
+    await pool.query(`
+      CREATE TRIGGER fail_role_history
+      BEFORE INSERT ON admin_actions
+      FOR EACH ROW EXECUTE FUNCTION fail_role_history()
+    `);
+    const unassigned = await api(`/v1/admin/users/${target.user.id}/roles/${roleId}`, {
+      method: "DELETE",
+      cookie: owner,
+    });
+    assert.equal(unassigned.status, 500);
+    const stillHeld = await pool.query(`SELECT 1 FROM user_roles WHERE user_id = $1 AND role_id = $2`, [target.user.id, roleId]);
+    assert.equal(stillHeld.rowCount, 1, "role unassign must roll back when history insert fails");
+  } finally {
+    await pool.query(`DROP TRIGGER IF EXISTS fail_role_history ON admin_actions`);
+    await pool.query(`DROP FUNCTION IF EXISTS fail_role_history()`);
+  }
+});
+
 test("Better Auth passthrough exposes only needed endpoints", async () => {
   const paths = [
     "/api/auth/sign-up/email",

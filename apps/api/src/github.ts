@@ -4,7 +4,7 @@ import { newId } from "@devspace/db";
 import { env } from "./env.js";
 import { finishPrimarySignIn } from "./signin.js";
 import { findUserIdByEmail, hashSecret, loadUserAuth, normalizeEmail, randomToken } from "./identity.js";
-import { assertNotLocked, clearFailures, rateKey, recordFailure } from "./rate-limit.js";
+import { holdRateLimitOrReply, rateKey } from "./rate-limit.js";
 import { clearOauthStateCookie, readCookie, setOauthStateCookie } from "./cookies.js";
 import { timingSafeEqual } from "node:crypto";
 
@@ -44,81 +44,87 @@ export async function finishGithubSignIn(pool: Pool, request: FastifyRequest, re
   const query = request.query as { code?: string; state?: string };
   const ip = request.ip;
   const key = rateKey([query.state ?? "missing", ip, "github"]);
-  if (!(await assertNotLocked(pool, key, "sign_in"))) {
-    return reply.code(429).send({ error: "Too many attempts. Try again later." });
-  }
-  const cookieState = readCookie(request.headers.cookie, "devspace.oauth_state");
-  if (!query.code || !query.state || !cookieState || !statesMatch(cookieState, query.state) || !env.githubClientId || !env.githubClientSecret) {
-    await recordFailure(pool, key, "sign_in");
-    clearOauthStateCookie(reply);
-    return reply.code(401).send(GENERIC_SIGN_IN);
-  }
-  const stored = await pool.query(
-    `UPDATE oauth_states SET expires_at = now()
-     WHERE state_hash = $1 AND provider_id = 'github' AND expires_at > now()
-     RETURNING id`,
-    [hashSecret(query.state)],
-  );
-  if (!stored.rowCount) {
-    await recordFailure(pool, key, "sign_in");
-    return reply.code(401).send(GENERIC_SIGN_IN);
-  }
-
-  const tokenResponse = await fetch(env.githubTokenUrl, {
-    method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
-    body: JSON.stringify({
-      client_id: env.githubClientId,
-      client_secret: env.githubClientSecret,
-      code: query.code,
-      redirect_uri: `${env.authUrl}/v1/auth/github/callback`,
-    }),
-  });
-  const tokenJson = (await tokenResponse.json()) as { access_token?: string };
-  if (!tokenJson.access_token) {
-    await recordFailure(pool, key, "sign_in");
-    return reply.code(401).send(GENERIC_SIGN_IN);
-  }
-
-  const emails = await fetchGithubEmails(tokenJson.access_token);
-  const verified = emails.filter((entry) => entry.verified).map((entry) => normalizeEmail(entry.email));
-  let matchedUserId: string | null = null;
-  for (const email of verified) {
-    const userId = await findUserIdByEmail(pool, email);
-    if (userId) {
-      matchedUserId = userId;
-      break;
+  const gate = await holdRateLimitOrReply(pool, [{ key, kind: "sign_in" }], reply);
+  if (!gate) return;
+  try {
+    if (gate.locked) {
+      return reply.code(429).send({ error: "Too many attempts. Try again later." });
     }
-  }
-  if (!matchedUserId) {
-    await recordFailure(pool, key, "sign_in");
-    return reply.code(401).send(GENERIC_SIGN_IN);
-  }
-  const user = await loadUserAuth(pool, matchedUserId);
-  if (!user || user.disabled || !user.methods.has("github")) {
-    await recordFailure(pool, key, "sign_in");
-    return reply.code(401).send(GENERIC_SIGN_IN);
-  }
-
-  const profile = await fetchGithubProfile(tokenJson.access_token);
-  if (profile?.id) {
-    await pool.query(
-      `INSERT INTO identity_links (id, user_id, provider, subject)
-       VALUES ($1,$2,'github',$3)
-       ON CONFLICT (provider, subject) DO NOTHING`,
-      [newId("idn"), matchedUserId, String(profile.id)],
+    const cookieState = readCookie(request.headers.cookie, "devspace.oauth_state");
+    if (!query.code || !query.state || !cookieState || !statesMatch(cookieState, query.state) || !env.githubClientId || !env.githubClientSecret) {
+      await gate.fail();
+      clearOauthStateCookie(reply);
+      return reply.code(401).send(GENERIC_SIGN_IN);
+    }
+    const stored = await pool.query(
+      `UPDATE oauth_states SET expires_at = now()
+       WHERE state_hash = $1 AND provider_id = 'github' AND expires_at > now()
+       RETURNING id`,
+      [hashSecret(query.state)],
     );
-    await pool.query(
-      `INSERT INTO account (id, "accountId", "providerId", "userId")
-       VALUES ($1,$2,'github',$3)
-       ON CONFLICT DO NOTHING`,
-      [newId("acc"), String(profile.id), matchedUserId],
-    );
-  }
+    if (!stored.rowCount) {
+      await gate.fail();
+      return reply.code(401).send(GENERIC_SIGN_IN);
+    }
 
-  await clearFailures(pool, key, "sign_in");
-  clearOauthStateCookie(reply);
-  return finishPrimarySignIn(pool, request, reply, matchedUserId, "github");
+    const tokenResponse = await fetch(env.githubTokenUrl, {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        client_id: env.githubClientId,
+        client_secret: env.githubClientSecret,
+        code: query.code,
+        redirect_uri: `${env.authUrl}/v1/auth/github/callback`,
+      }),
+    });
+    const tokenJson = (await tokenResponse.json()) as { access_token?: string };
+    if (!tokenJson.access_token) {
+      await gate.fail();
+      return reply.code(401).send(GENERIC_SIGN_IN);
+    }
+
+    const emails = await fetchGithubEmails(tokenJson.access_token);
+    const verified = emails.filter((entry) => entry.verified).map((entry) => normalizeEmail(entry.email));
+    let matchedUserId: string | null = null;
+    for (const email of verified) {
+      const userId = await findUserIdByEmail(pool, email);
+      if (userId) {
+        matchedUserId = userId;
+        break;
+      }
+    }
+    if (!matchedUserId) {
+      await gate.fail();
+      return reply.code(401).send(GENERIC_SIGN_IN);
+    }
+    const user = await loadUserAuth(pool, matchedUserId);
+    if (!user || user.disabled || !user.methods.has("github")) {
+      await gate.fail();
+      return reply.code(401).send(GENERIC_SIGN_IN);
+    }
+
+    const profile = await fetchGithubProfile(tokenJson.access_token);
+    if (profile?.id) {
+      await pool.query(
+        `INSERT INTO identity_links (id, user_id, provider, subject)
+         VALUES ($1,$2,'github',$3)
+         ON CONFLICT (provider, subject) DO NOTHING`,
+        [newId("idn"), matchedUserId, String(profile.id)],
+      );
+      await pool.query(
+        `INSERT INTO account (id, "accountId", "providerId", "userId")
+         VALUES ($1,$2,'github',$3)
+         ON CONFLICT DO NOTHING`,
+        [newId("acc"), String(profile.id), matchedUserId],
+      );
+    }
+
+    await gate.succeed();
+    clearOauthStateCookie(reply);
+    return finishPrimarySignIn(pool, request, reply, matchedUserId, "github");
+  } finally {
+    await gate.release();
+  }
 }
 
 async function fetchGithubEmails(accessToken: string): Promise<GithubEmail[]> {

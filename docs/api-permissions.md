@@ -34,7 +34,7 @@ The owner holds every permission in every region. Nobody except the owner can ch
 
 A non-owner admin may change another user only when that user is not the owner and every permission and region the target holds is also held by the caller. The same rule covers emails, sign-in methods, 2FA, setup links, disable, devbox access, allowances, and role assignment. A caller who asks to change the owner or a wider admin gets `403`.
 
-Roles are visible and editable only when every grant on the role is within the caller's own permissions and regions. A region-scoped role manager who asks for another region's role, or for the built-in Administrator role, gets `404`. User records only list roles the caller can already see.
+Roles are visible and editable only when every grant on the role is within the caller's own permissions and regions. A role with no permissions is visible only to the owner. A region-scoped role manager who asks for another region's role, an empty role, or the built-in Administrator role, gets `404`. User records only list roles the caller can already see.
 
 A user can have admin roles, devbox access, both, or neither.
 
@@ -60,7 +60,7 @@ Replacing confirmed 2FA keeps the current secret until the new one is confirmed,
 
 `/api/auth/*` exposes only `POST /api/auth/sign-in/email` and `GET /api/auth/get-session`. Other Better Auth routes, including sign-up, password change, and session listing, return `403`. Paths are decoded and normalised before that check.
 
-Password failures are limited per email and IP, per email, and per user. 2FA guesses are limited per challenge and IP, and per user across new challenges. The per-user limits are higher than the per-IP limits so a single address cannot lock a real user out as easily as it can lock itself.
+Password failures are limited per email and IP, per email, and per user. 2FA guesses are limited per challenge and IP, and per user across new challenges. Setup-link guesses are limited per token and IP, and per token. The per-user limits are higher than the per-IP limits so a single address cannot lock a real user out as easily as it can lock itself. Each guess reserves its attempt with one atomic upsert in a short transaction before the secret is checked, and a correct secret clears that reservation, so a burst cannot pass those limits and a correct password is not counted as a failure. That transaction does not stay open while the password is hashed or GitHub is called, and it works through a transaction-mode pooler. At most 2 attempts for the same key, and 8 sign-in attempts in total, hash at once. Up to 24 attempts for one key may wait for a slot. Extra attempts get `503` with `Too many sign-in attempts are already in progress. Try again shortly.`
 
 Public sign-up is disabled.
 
@@ -84,6 +84,8 @@ Public sign-up is disabled.
 | PUT | `/v1/admin/users/:id/allowances` | `allowances.manage` |
 | POST | `/v1/admin/users/:id/roles` | `roles.assign` |
 | DELETE | `/v1/admin/users/:id/roles/:roleId` | `roles.assign` |
+
+Assigning or removing a role writes the membership change and the history row in one transaction. If the history row cannot be written, the membership change is rolled back.
 | GET | `/v1/admin/roles` | `roles.view` |
 | POST | `/v1/admin/roles` | `roles.manage` |
 | GET | `/v1/admin/roles/:id` | `roles.view` |
@@ -141,6 +143,6 @@ The owner must provide `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. The callba
 
 ## AI proxy
 
-The proxy forwards only `POST /anthropic/v1/messages` and `POST /codex/v1/responses`. Other paths under those prefixes, including management routes, return `404`. Encoded or dotted paths are rejected. The requested model must belong to the provider being charged: Claude models on `/anthropic`, and Codex, GPT, or o-series models on `/codex`.
+The proxy forwards only `POST /anthropic/v1/messages` and `POST /codex/v1/responses`. Other paths under those prefixes, including management routes, return `404`. Encoded or dotted paths are rejected. The requested model must belong to the provider being charged: Claude models on `/anthropic`, and Codex, GPT, or o-series models on `/codex`. The token is checked before the body is read. Bodies up to 32 MB are accepted. A larger body returns `413` with `request_too_large`. After the token check, at most `AI_PROXY_MAX_INFLIGHT_PER_USER` requests per user (default 2) and `AI_PROXY_MAX_INFLIGHT` requests in total (default 64) may be in progress. A further request gets `429` with `in_flight_limit`. The proxy discards that request body and does not keep it.
 
-Before forwarding, the proxy reserves the remaining units on each of the user's meters for that provider. A second request for the same user and provider waits until the first settles, so concurrent large requests cannot overshoot the limit. Reservations are refreshed while a stream is open. Usage is read as the stream passes. If the client disconnects, the request is still settled from the usage seen so far.
+Before forwarding, the proxy estimates input tokens as `ceil(request bytes / 3)` and refuses the request with `allowance_exhausted` when that estimate does not fit. Claude `max_tokens` is lowered to the units left after that estimate and reserved. Codex requests keep `max_output_tokens` only when the client sent it; the proxy does not add that field, because Codex CLI omits it and the ChatGPT Codex backend rejects it. When no output limit is present, the proxy counts generated text as the reply streams and ends the reply with `allowance_exhausted` when the allowance is reached. Once the provider reports usage, that reported total is the count. Several requests for the same user and provider run in parallel while remaining units cover those reservations. Reservations are refreshed while a stream is open, and a silent upstream is cancelled after `AI_PROXY_REQUEST_TIMEOUT` (default 10 minutes). Usage is read as the stream passes. If the client disconnects, or the stream ends before final usage arrives, the request is settled from an estimate of the bytes sent and received and the usage row is marked estimated. Compressed upstream replies are decoded as they stream and stopped at 32 MB unpacked. An abusive reply is not charged from its unpacked size. If a reply reports more tokens than were reserved, the proxy reserves the extra when it fits and otherwise ends the reply with `allowance_exhausted`. Charged usage stays within the allowance. When the provider reports no usage, the charge uses `ceil(request bytes / 3)` plus `ceil(received bytes / 4)`, which can be lower than the provider's own token count.

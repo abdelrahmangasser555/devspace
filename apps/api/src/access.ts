@@ -98,7 +98,9 @@ export async function loadRoleGrants(
 
 export async function roleInScope(pool: Pool, access: EffectiveAccess, roleId: string): Promise<boolean> {
   if (access.isOwner) return true;
-  return grantsWithinScope(access, await loadRoleGrants(pool, roleId));
+  const grants = await loadRoleGrants(pool, roleId);
+  if (grants.length === 0) return false;
+  return grantsWithinScope(access, grants);
 }
 
 export async function canManageUser(pool: Pool, access: EffectiveAccess, targetUserId: string): Promise<boolean> {
