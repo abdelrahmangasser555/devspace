@@ -1,5 +1,5 @@
 import { hashPassword } from "better-auth/crypto";
-import { createPool, newId } from "@devspace/db";
+import { createPool, migrationConnectionString, newId } from "@devspace/db";
 import { ensureAuthMethods, normalizeEmail, ownerCount } from "./identity.js";
 import { ADMINISTRATOR_ROLE_ID } from "./permissions.js";
 
@@ -11,12 +11,13 @@ if (!email || !password) {
   console.error("ADMIN_EMAIL and ADMIN_PASSWORD are required");
   process.exit(1);
 }
-if (!process.env.BETTER_AUTH_SECRET || !process.env.DATABASE_URL) {
-  console.error("BETTER_AUTH_SECRET and DATABASE_URL are required");
+const databaseUrl = migrationConnectionString();
+if (!process.env.BETTER_AUTH_SECRET || !databaseUrl) {
+  console.error("BETTER_AUTH_SECRET and DATABASE_URL or DATABASE_URL_DIRECT are required");
   process.exit(1);
 }
 
-const pool = createPool();
+const pool = createPool(databaseUrl);
 const normalized = normalizeEmail(email);
 const existing = await pool.query(
   `SELECT u.id FROM user_emails e JOIN "user" u ON u.id = e.user_id WHERE e.email = $1`,

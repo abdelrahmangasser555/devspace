@@ -4,7 +4,7 @@ Where the task and the architecture notes differed, the task won. These are the 
 
 ## Dashboards held for design approval
 
-The owner asked to approve dashboard design before any UI is built. `apps/admin` and `apps/developer` are not in this pull request. Started Next.js placeholders live on branch `cursor/dashboards-hold-4a91`. The API in this slice is the contract those dashboards will use.
+The owner asked to approve dashboard design before any UI is built. This frame adds sign-in shells only: `apps/admin-desktop` and `apps/dev-box`. Started Next.js placeholders live on branch `cursor/dashboards-hold-4a91` and were not reused. The API is the contract those dashboards will use.
 
 ## Languages and libraries
 
@@ -75,3 +75,27 @@ See [api-permissions.md](api-permissions.md) for the dashboard contract.
 ## MCP
 
 Harnesses authenticate with the same DevSpace token as the proxy. A user will later store Google Drive or public MCP connections in `mcp_connections` once, for every app.
+
+## Codebase frame (2026-12-25)
+
+The owner asked for this layout. Choices made while building it:
+
+- Admin dashboard is a Tauri 2 desktop app. Rust owns the session. The webview never stores the API cookie.
+- The developer app is now `apps/dev-box`, also a Tauri 2 desktop app. Both apps share `crates/desktop-session` and keep separate keychain services: `devspace-admin` and `devspace-dev-box`.
+- Changing the API address clears the stored session cookie. A cookie is sent only when its stored origin matches the current API address.
+- Dashboard logic lives in `@devspace/dashboard-core` with no DOM, React DOM, or Tauri imports, so a later mobile app can reuse it. The API client takes a pluggable transport.
+- The API CORS list still names the old developer origin and does not allow the Tauri origin. Changing CORS would be an API edit, which this change does not make. Both desktop apps call the API from Rust.
+- Session cookies are `SameSite=Lax` and `HttpOnly`. Rust keeps the cookie and writes it to the OS keychain when a keychain is available. If the keychain is missing, the process keeps the cookie in memory for that run.
+- A later API change could add a desktop token or allow the Tauri origin. That is not required for the shells.
+- Dashboards use Vite and React, not the unused Next.js placeholders from `cursor/dashboards-hold-4a91`. Those placeholders had no screens.
+- `crates/installer`, `crates/node-agent`, `apps/mcp-gateway`, and `apps/cloud` are skeletons so later branches do not need to reshape the lockfiles first.
+- Area routes, contracts, and client methods are already split and registered. Later branches edit those owned files. See `docs/parallel-work.md`.
+- After this frame, four branches share one pull request each. Dependent areas stay on the same branch and are committed in order.
+- T3 Code and OpenBot forks keep `main` as an exact upstream mirror. DevSpace changes live on `devspace`. A sync fast-forwards `main`, merges `main` into a new branch from `devspace`, and opens a pull request into `devspace`. Never rebase or force-push `devspace`. The forks are public, so they hold no secrets or private DevSpace details.
+- Harness token checks still open Postgres through `packages/mcp-kit`. That keeps the current harness working. It should move behind an API token-check endpoint later, so harnesses do not need `DATABASE_URL`. Until then, only `apps/api`, `packages/db`, `packages/mcp-kit`, and harnesses may touch the database.
+- Development may use local Postgres or a remote Postgres such as Neon. Production is not chosen yet, so access stays standard Postgres. Apps use `DATABASE_URL`. Migrations and create-admin use `DATABASE_URL_DIRECT` when it is set. The pooled address is transaction-mode PgBouncer. Unit tests in CI stay on local Postgres. Test databases belong to the connecting role.
+- Harness rollback records every version and its release notes in `harnesses/registry.json`. The previous version stays in git and in `releases/`. The later admin rollback screen reads that history.
+- OpenBot does not read a shared MCP file. The generator still writes `tmp/mcp-config/openbot.json` so the OpenBot fork can load the same registry.
+- Claude Code reads `.claude/skills/`. Each skill there is a symlink to `.agents/skills/`, which stays the only source.
+- `CLAUDE.md` only imports `AGENTS.md`, so Claude Code sessions that prefer `CLAUDE.md` still see the same guide.
+- Company dashboard is later and is not a folder yet.

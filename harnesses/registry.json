@@ -1,0 +1,20 @@
+{
+  "platformVersion": "0.1.0",
+  "tokenEnv": "DEVSPACE_TOKEN",
+  "harnesses": [
+    {
+      "id": "test-echo",
+      "packageName": "@devspace/harness-test-echo",
+      "dir": "harnesses/test-echo",
+      "port": 3100,
+      "currentVersion": "0.1.0",
+      "previousVersion": null,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "notes": "releases/0.1.0.md"
+        }
+      ]
+    }
+  ]
+}

@@ -72,3 +72,23 @@ export const codexMcpConfigToml = (url: string) => `
 url = "${url}"
 bearer_token_env_var = "DEVSPACE_TOKEN"
 `.trim();
+
+export {
+  compareVersions,
+  featuresFromReleaseNotes,
+  manifestTools,
+  parseManifest,
+  type HarnessFeature,
+  type HarnessManifest,
+  type HarnessRegistry,
+  type HarnessRegistryEntry,
+} from "./manifest.js";
+export { generateMcpConfigs, type GeneratedMcpConfigs } from "./configs.js";
+export { harnessUrl, loadManifest, loadRegistry, repoRootFrom } from "./registry.js";
+export {
+  createHarnessMcpServer,
+  startHarnessHttpServer,
+  type HarnessToolRegistrar,
+  type McpServer,
+} from "./http-server.js";
+export { z } from "zod";
