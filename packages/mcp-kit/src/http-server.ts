@@ -1,7 +1,6 @@
 import http from "node:http";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import pg from "pg";
 import { requireDevspaceAuth } from "./index.js";
 
 export { McpServer, StreamableHTTPServerTransport };
@@ -19,7 +18,6 @@ export function startHarnessHttpServer(options: {
   service: string;
   register: HarnessToolRegistrar;
 }): http.Server {
-  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
   const httpServer = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", `http://127.0.0.1:${options.port}`);
     if (url.pathname === "/health") {
@@ -31,7 +29,7 @@ export function startHarnessHttpServer(options: {
       res.writeHead(404).end();
       return;
     }
-    const identity = await requireDevspaceAuth(pool, req, res);
+    const identity = await requireDevspaceAuth(req, res);
     if (!identity) return;
 
     const chunks: Buffer[] = [];

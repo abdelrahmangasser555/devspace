@@ -125,7 +125,7 @@ for (const file of sourceFiles) {
   }
 }
 
-const backendDb = ["apps/api/", "packages/db/", "packages/mcp-kit/", "harnesses/"];
+const backendDb = ["apps/api/", "apps/cloud/", "packages/db/"];
 for (const file of sourceFiles) {
   const rel = relative(root, file);
   const text = readFileSync(file, "utf8");

@@ -36,7 +36,7 @@ A harness is a versioned MCP server. Apps must not change when a harness is adde
    DEVSPACE_TOKEN=dsp_... pnpm harness:connect
    ```
 
-11. Do not edit `apps/` to wire the harness. The registry and `pnpm mcp:config` connect it.
+11. Do not edit `apps/` to wire the harness. The registry and the MCP gateway connect it. The harness checks tokens through `API_URL` and must not receive `DATABASE_URL`.
 
 ## Done when
 

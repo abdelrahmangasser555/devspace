@@ -74,7 +74,7 @@ T3 Code and OpenBot stay in their own fork repositories with their own history. 
 - Dashboards reach data only through `@devspace/api-client`, except the dev-box shell, which renders `crates/dev-box-core`.
 - Dashboard UI renders state from `@devspace/dashboard-core`. That package has no DOM, React DOM, or Tauri imports. The dev-box shell renders the snapshot from `crates/dev-box-core`.
 - The API client takes a pluggable transport. Desktop apps pass the Tauri transport. A later mobile app can pass its own.
-- Only backend services touch the database. Harness token checks currently use `packages/mcp-kit` and Postgres; see `docs/decisions.md`.
+- Only backend services touch the database. Harnesses check tokens through `apps/api` and do not hold `DATABASE_URL`.
 - Adding or updating a harness must not require changing any app.
 - `pnpm lint` enforces these rules.
 
@@ -85,9 +85,9 @@ T3 Code and OpenBot stay in their own fork repositories with their own history. 
 - Dev-box sign-in, 2FA, tokens, and usage meters run in `crates/dev-box-core`. The React shell only renders that snapshot.
 - Changing the API address clears the stored session, and a cookie is sent only to the address that issued it.
 - The API CORS list does not include the Tauri origin, so the desktop apps must not call the API from the webview.
-- CLIs, the AI proxy, and harnesses use a DevSpace bearer token. Only the hash is stored.
-- User-facing harnesses require `devboxEnabled`. The `admin-control` harness accepts a valid token even when the caller's own devbox is off.
-- `pnpm mcp:config` writes Claude Code, Codex, Cursor, and OpenBot configs from `harnesses/registry.json`.
+- CLIs, the AI proxy, harnesses, the gateway, and the cloud app use a DevSpace bearer token. Only the hash is stored.
+- Harnesses, the gateway, and the cloud app check that token through `POST /internal/harness/token` or the gateway session route on `apps/api`.
+- `pnpm mcp:config` writes Claude Code, Codex, Cursor, and OpenBot configs that point at the MCP gateway. The gateway reads `harnesses/registry.json`.
 
 ## Security
 

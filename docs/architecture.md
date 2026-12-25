@@ -10,7 +10,7 @@ T3 Code and OpenBot each run in their own on-demand pod per user. A user who ope
 
 AI calls go through `apps/ai-proxy` in front of CLIProxyAPI. The pod holds a DevSpace token, never a pooled account.
 
-Harnesses are our tools. Each harness exposes MCP tools. A registered harness is connected to OpenBot, Claude Code, Codex, and Cursor from `harnesses/registry.json`. Later, `apps/mcp-gateway` becomes the one address for harnesses, the cloud app, Google Drive, and public MCP servers.
+Harnesses are our tools. Each harness exposes MCP tools. A registered harness is connected to OpenBot, Claude Code, Codex, and Cursor from `harnesses/registry.json`. `apps/mcp-gateway` is the one address for harnesses, the cloud app, Google Drive, and public MCP servers.
 
 ## Repositories
 
@@ -26,7 +26,7 @@ In both forks, `main` is an exact mirror of the original project and only fast-f
 
 ## Update 2026-12-25 — codebase frame
 
-The layout in the root `AGENTS.md` is the working structure. Harness versions are recorded in the registry so a later admin rollback can name the previous version. Token checks for harnesses still go through Postgres via `packages/mcp-kit`.
+The layout in the root `AGENTS.md` is the working structure. Harness versions are recorded in the registry so a later admin rollback can name the previous version. Token checks for harnesses still go through Postgres via `packages/mcp-kit`. The connections update later in this file moves those checks behind the API.
 
 ## Update 2026-12-25 — parallel seams
 
@@ -43,6 +43,10 @@ Each region is a group of Linux PCs. An admin registers a PC in a region; the no
 ## Update 2026-12-25 — admin control
 
 Admin control APIs cover per-user apps and release channels, global feature switches, app releases with rollback, default devbox setup, provider quota scaffolding, and region migration. Routes live in `apps/api/src/routes/admin-*`. UI-free admin logic lives in `packages/admin-core` and `crates/admin-core`. The admin desktop still waits for design approval and only shows stubs. The `admin-control` harness exposes those APIs as MCP tools. That harness authenticates a DevSpace token without requiring the caller's own `devboxEnabled` flag.
+
+## Update 2026-12-25 — connections, gateway, and cloud
+
+`apps/mcp-gateway` is the one MCP address for T3 Code, OpenBot, and the coding CLIs. It aggregates registered harnesses, the cloud app, and each user's stored connections. DevSpace tokens are checked through `apps/api`. Third-party HTTP MCP servers receive only the credential stored on that connection. `apps/cloud` exposes default MCP file tools. Harnesses no longer open Postgres; they call `POST /internal/harness/token`.
 
 ## Update 2026-12-25 — development database
 

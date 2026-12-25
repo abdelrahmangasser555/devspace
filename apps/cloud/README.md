@@ -1,7 +1,7 @@
 # Cloud app
 
-Purpose: the user's files and cloud connections. It will expose MCP tools that the same gateway connects to T3 Code, OpenBot, and the coding CLIs.
+The user's files and cloud MCP tools. Sign-in and permissions stay in `apps/api`. Dashboards never talk to this app's storage.
 
-Boundaries: no dashboard talks to this app's storage directly. Sign-in and permissions stay in `apps/api`.
+The cloud app exposes Streamable HTTP MCP at `POST /mcp`. It checks the caller's DevSpace token through `apps/api` and stores files per user in Postgres. The MCP gateway connects this endpoint by default, so the main assistant and the coding CLIs see the same tools after they point at the gateway.
 
-Milestone: M6, with the connection place for Google Drive and public MCP servers. A package skeleton is here so the connections branch can add the cloud app after the gateway.
+Start with `CLOUD_START=1` or `pnpm --filter @devspace/cloud start`. Default port is `3201`.
