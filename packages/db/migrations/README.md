@@ -1,0 +1,13 @@
+# Migrations
+
+Each file is `NNN_name.sql`. The runner applies every file that is not yet in `schema_migrations`, including a lower number that arrives after a higher number has already been applied. Gaps are allowed.
+
+| Range | Owner |
+|---|---|
+| 001-003 | Already applied foundation |
+| 004-009 | Reserved for PR #2 |
+| 010-019 | Area (a) devbox control |
+| 020-029 | Area (b) servers and observability |
+| 030-039 | Area (c) connections |
+
+Do not edit a file that has been applied. Add a new file in your range. Do not depend on another area's unmerged migration.

@@ -1,0 +1,14 @@
+{
+  "id": "{{id}}",
+  "name": "{{name}}",
+  "version": "0.1.0",
+  "minPlatformVersion": "0.1.0",
+  "requiredPermissions": [],
+  "features": [
+    {
+      "id": "ping",
+      "name": "Ping",
+      "tools": ["ping"]
+    }
+  ]
+}

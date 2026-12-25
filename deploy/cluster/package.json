@@ -1,0 +1,10 @@
+{
+  "name": "@devspace/cluster",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test check.test.mjs",
+    "lint": "node --test check.test.mjs"
+  }
+}
