@@ -32,6 +32,10 @@ Each permission is granted for one region or for every region (`regionId: null`)
 
 The owner holds every permission in every region. Nobody except the owner can change the owner. A caller cannot put a permission or region on a role, or assign a role, unless they already hold that same grant.
 
+A non-owner admin may change another user only when that user is not the owner and every permission and region the target holds is also held by the caller. The same rule covers emails, sign-in methods, 2FA, setup links, disable, devbox access, allowances, and role assignment. A caller who asks to change the owner or a wider admin gets `403`.
+
+Roles are visible and editable only when every grant on the role is within the caller's own permissions and regions. A region-scoped role manager who asks for another region's role, or for the built-in Administrator role, gets `404`. User records only list roles the caller can already see.
+
 A user can have admin roles, devbox access, both, or neither.
 
 ## Auth
@@ -47,10 +51,16 @@ A user can have admin roles, devbox access, both, or neither.
 | POST | `/v1/setup/:token` | none | Set the password from a one-time setup link |
 | GET | `/v1/me` | session | Signed-in user. Allowed during required 2FA setup. |
 | GET | `/v1/me/permissions` | session | Effective permissions for the dashboards |
-| POST | `/v1/2fa/setup` | session | Start TOTP setup. Returns the secret once. |
+| POST | `/v1/2fa/setup` | session | Start TOTP setup. Returns the secret once. Replacing confirmed 2FA needs the current TOTP code or a recovery code. |
 | POST | `/v1/2fa/confirm` | session | Confirm TOTP and receive recovery codes once |
 
 If 2FA is enabled, password and GitHub sign-in return `{ twoFactorRequired: true, challengeToken }` and do **not** set a session cookie. If 2FA is enforced and not set up yet, sign-in creates a session that can only call `/v1/me` and the 2FA setup routes.
+
+Replacing confirmed 2FA keeps the current secret until the new one is confirmed, so an unfinished replacement cannot lock the user out. A recovery code used to prove the current factor is spent.
+
+`/api/auth/*` exposes only `POST /api/auth/sign-in/email` and `GET /api/auth/get-session`. Other Better Auth routes, including sign-up, password change, and session listing, return `403`. Paths are decoded and normalised before that check.
+
+Password failures are limited per email and IP, per email, and per user. 2FA guesses are limited per challenge and IP, and per user across new challenges. The per-user limits are higher than the per-IP limits so a single address cannot lock a real user out as easily as it can lock itself.
 
 Public sign-up is disabled.
 
@@ -127,4 +137,10 @@ GitHub sign-in works only when all of these are true:
 - GitHub returns a **verified** email
 - that email is registered on the user
 
-The owner must provide `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. The callback URL is `{BETTER_AUTH_URL}/v1/auth/github/callback`. Tests use a local fake GitHub.
+The owner must provide `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. The callback URL is `{BETTER_AUTH_URL}/v1/auth/github/callback`. Start sets an HttpOnly `devspace.oauth_state` cookie, and the callback succeeds only in the browser that started sign-in. Tests use a local fake GitHub.
+
+## AI proxy
+
+The proxy forwards only `POST /anthropic/v1/messages` and `POST /codex/v1/responses`. Other paths under those prefixes, including management routes, return `404`. Encoded or dotted paths are rejected. The requested model must belong to the provider being charged: Claude models on `/anthropic`, and Codex, GPT, or o-series models on `/codex`.
+
+Before forwarding, the proxy reserves the remaining units on each of the user's meters for that provider. A second request for the same user and provider waits until the first settles, so concurrent large requests cannot overshoot the limit. Reservations are refreshed while a stream is open. Usage is read as the stream passes. If the client disconnects, the request is still settled from the usage seen so far.

@@ -100,7 +100,7 @@ Public email sign-up is disabled. Admins create users and receive a one-time set
 
 Admin routes cover users, emails, sign-in methods, 2FA, setup links, roles, devbox access, allowances, usage, and action history. See [docs/api-permissions.md](docs/api-permissions.md).
 
-A session without admin permissions that calls `/v1/admin/*` gets `403`. No session gets `401`. A region-scoped admin asking for another region's user gets `404`.
+A session without admin permissions that calls `/v1/admin/*` gets `403`. No session gets `401`. A region-scoped admin asking for another region's user gets `404`. A non-owner admin cannot change the owner or anyone with wider permissions or regions. `/api/auth/*` exposes only password sign-in and get-session.
 
 ### AI proxy (DevSpace token)
 
@@ -137,7 +137,7 @@ A session without admin permissions that calls `/v1/admin/*` gets `403`. No sess
 
 One account per provider. Several windows/meters per provider are allowed. Pooled account emails and ids are never included.
 
-When the allowance is used up the proxy returns `429` with `allowance_exhausted`. A revoked token returns `401` with `token_revoked`.
+When the allowance is used up the proxy returns `429` with `allowance_exhausted`. A revoked token returns `401` with `token_revoked`. Other paths under `/anthropic/` or `/codex/` return `404`. The model must belong to the provider being charged.
 
 ## Connect a CLI
 
@@ -182,7 +182,7 @@ Exact copies also live in [docs/cli-mcp.md](docs/cli-mcp.md).
 ## Layout
 
 ```
-apps/api          TypeScript sign-in, users, plans, tokens
+apps/api          TypeScript sign-in, users, roles, tokens, usage, history
 apps/ai-proxy     Go AI traffic, limits, usage, in front of CLIProxyAPI
 packages/db       Postgres schema and migrations
 packages/mcp-kit  Shared MCP auth and CLI config helpers
