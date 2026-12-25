@@ -5,7 +5,7 @@ import { env } from "../env.js";
 import { finishGithubSignIn, startGithubSignIn } from "../github.js";
 import { hashSecret, setPassword } from "../identity.js";
 import { proveCurrentFactor } from "../manage.js";
-import { holdRateLimit, RATE_LIMITS, rateKey } from "../rate-limit.js";
+import { holdRateLimitOrReply, RATE_LIMITS, rateKey } from "../rate-limit.js";
 import { loadSessionUser, requireUser } from "../session.js";
 import { handlePasswordSignIn, handleTwoFactorVerify } from "../signin.js";
 import {
@@ -67,10 +67,11 @@ export function registerSignInRoutes({ app, pool, auth }: AppContext) {
     const ip = request.ip;
     const key = rateKey([token, ip, "setup"]);
     const tokenKey = rateKey([token, "setup-token"]);
-    const gate = await holdRateLimit(pool, [
+    const gate = await holdRateLimitOrReply(pool, [
       { key, kind: "setup" },
       { key: tokenKey, kind: "setup_token", max: RATE_LIMITS.setupToken },
-    ]);
+    ], reply);
+    if (!gate) return;
     try {
       if (gate.locked) {
         return reply.code(429).send({ error: "Too many attempts. Try again later." });
@@ -150,7 +151,8 @@ export function registerSignInRoutes({ app, pool, auth }: AppContext) {
     const secret = generateTotpSecret();
     if (confirmed.rowCount) {
       const replaceKey = rateKey([user.id, "2fa-replace"]);
-      const gate = await holdRateLimit(pool, [{ key: replaceKey, kind: "two_factor_replace", max: RATE_LIMITS.twoFactorReplace }]);
+      const gate = await holdRateLimitOrReply(pool, [{ key: replaceKey, kind: "two_factor_replace", max: RATE_LIMITS.twoFactorReplace }], reply);
+      if (!gate) return;
       try {
         if (gate.locked) {
           return reply.code(429).send({ error: "Too many attempts. Try again later." });
@@ -183,7 +185,8 @@ export function registerSignInRoutes({ app, pool, auth }: AppContext) {
     const user = await requireUser(auth, pool, request, reply, { allowTwoFactorSetup: true });
     if (!user) return;
     const confirmKey = rateKey([user.id, "2fa-confirm"]);
-    const gate = await holdRateLimit(pool, [{ key: confirmKey, kind: "two_factor_confirm", max: RATE_LIMITS.twoFactorUser }]);
+    const gate = await holdRateLimitOrReply(pool, [{ key: confirmKey, kind: "two_factor_confirm", max: RATE_LIMITS.twoFactorUser }], reply);
+    if (!gate) return;
     try {
       if (gate.locked) {
         return reply.code(429).send({ error: "Too many attempts. Try again later." });

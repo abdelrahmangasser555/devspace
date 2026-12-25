@@ -11,7 +11,7 @@ import {
   passwordHashFor,
   randomToken,
 } from "./identity.js";
-import { holdRateLimit, RATE_LIMITS, rateKey } from "./rate-limit.js";
+import { holdRateLimitOrReply, RATE_LIMITS, rateKey } from "./rate-limit.js";
 import { decryptSecret, hashRecoveryCode, verifyTotp } from "./totp.js";
 import { env } from "./env.js";
 
@@ -27,11 +27,12 @@ export async function handlePasswordSignIn(pool: Pool, request: FastifyRequest, 
   const emailKey = rateKey([email || "missing", "password-email"]);
   const userId = email ? await findUserIdByEmail(pool, email) : null;
   const userKey = userId ? rateKey([userId, "password-user"]) : null;
-  const gate = await holdRateLimit(pool, [
+  const gate = await holdRateLimitOrReply(pool, [
     { key: ipKey, kind: "sign_in", max: RATE_LIMITS.signInIp },
     { key: emailKey, kind: "sign_in_email", max: RATE_LIMITS.signInEmail },
     ...(userKey ? [{ key: userKey, kind: "sign_in_user", max: RATE_LIMITS.signInUser }] : []),
-  ]);
+  ], reply);
+  if (!gate) return;
   try {
     if (gate.locked) {
       return reply.code(429).send({ error: "Too many attempts. Try again later." });
@@ -116,10 +117,11 @@ export async function handleTwoFactorVerify(pool: Pool, request: FastifyRequest,
   );
   const row = challenge.rows[0];
   const userKey = row?.user_id ? rateKey([row.user_id, "2fa-user"]) : null;
-  const gate = await holdRateLimit(pool, [
+  const gate = await holdRateLimitOrReply(pool, [
     { key, kind: "two_factor", max: RATE_LIMITS.twoFactorChallenge },
     ...(userKey ? [{ key: userKey, kind: "two_factor_user", max: RATE_LIMITS.twoFactorUser }] : []),
-  ]);
+  ], reply);
+  if (!gate) return;
   try {
     if (gate.locked) {
       return reply.code(429).send({ error: "Too many attempts. Try again later." });

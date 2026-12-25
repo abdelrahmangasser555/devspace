@@ -933,7 +933,7 @@ test("simultaneous password guesses cannot pass the lockout", async () => {
   await setupPassword(created.setupUrl!, "burst-password-pass");
   const results = await Promise.all(Array.from({ length: 20 }, () => signIn("burst-password@devspace.test", "wrong-password")));
   const unauthorized = results.filter((result) => result.status === 401).length;
-  const locked = results.filter((result) => result.status === 429).length;
+  const locked = results.filter((result) => result.status === 429 || result.status === 503).length;
   assert.equal(unauthorized + locked, 20);
   assert.ok(unauthorized <= 5, `expected at most 5 password guesses, got ${unauthorized}`);
   assert.ok(locked >= 15, `expected the extra guesses to be locked, got ${locked} locks`);
@@ -965,7 +965,7 @@ test("simultaneous 2FA and recovery guesses cannot pass the lockout", async () =
     ),
   );
   const totpRejected = totpGuesses.filter((result) => result.status === 401).length;
-  const totpLocked = totpGuesses.filter((result) => result.status === 429).length;
+  const totpLocked = totpGuesses.filter((result) => result.status === 429 || result.status === 503).length;
   assert.equal(totpRejected + totpLocked, 20);
   assert.ok(totpRejected <= 5, `expected at most 5 TOTP guesses, got ${totpRejected}`);
   assert.ok(totpLocked >= 1);
@@ -994,7 +994,7 @@ test("simultaneous 2FA and recovery guesses cannot pass the lockout", async () =
     ),
   );
   const recoveryRejected = recoveryGuesses.filter((result) => result.status === 401).length;
-  const recoveryLocked = recoveryGuesses.filter((result) => result.status === 429).length;
+  const recoveryLocked = recoveryGuesses.filter((result) => result.status === 429 || result.status === 503).length;
   assert.equal(recoveryRejected + recoveryLocked, 20);
   assert.ok(recoveryRejected <= 5, `expected at most 5 recovery guesses, got ${recoveryRejected}`);
   assert.ok(recoveryLocked >= 1);
@@ -1006,10 +1006,55 @@ test("simultaneous setup-link guesses cannot pass the lockout", async () => {
     Array.from({ length: 20 }, () => api(`/v1/setup/${token}`, { method: "POST", body: { password: "password12" } })),
   );
   const rejected = results.filter((result) => result.status === 400).length;
-  const locked = results.filter((result) => result.status === 429).length;
+  const locked = results.filter((result) => result.status === 429 || result.status === 503).length;
   assert.equal(rejected + locked, 20);
   assert.ok(rejected <= 8, `expected at most 8 setup-link guesses, got ${rejected}`);
   assert.ok(locked >= 12, `expected the extra setup guesses to be locked, got ${locked}`);
+});
+
+test("sign-in flood keeps database connections bounded", async () => {
+  const owner = await ownerCookie();
+  const victim = await createUser(owner, {
+    name: "Flood Victim",
+    emails: ["flood-victim@devspace.test"],
+    regionId: "roushdy",
+  });
+  await setupPassword(victim.setupUrl!, "flood-victim-pass");
+  const other = await createUser(owner, {
+    name: "Flood Other",
+    emails: ["flood-other@devspace.test"],
+    regionId: "roushdy",
+  });
+  await setupPassword(other.setupUrl!, "flood-other-pass");
+
+  const connectionCount = async () => {
+    const result = await pool.query(
+      `SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()`,
+    );
+    return result.rows[0].n as number;
+  };
+  const before = await connectionCount();
+  let peak = before;
+  const monitor = setInterval(() => {
+    void connectionCount().then((n) => {
+      if (n > peak) peak = n;
+    });
+  }, 15);
+
+  const flood = Promise.all(Array.from({ length: 120 }, () => signIn("flood-victim@devspace.test", "wrong-password")));
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  const otherDuringFlood = await signIn("flood-other@devspace.test", "flood-other-pass");
+  const results = await flood;
+  clearInterval(monitor);
+  peak = Math.max(peak, await connectionCount());
+
+  const statuses = results.map((result) => result.status);
+  const serverErrors = statuses.filter((status) => status >= 500 && status !== 503).length;
+  const rejected = statuses.filter((status) => status === 429 || status === 503).length;
+  assert.equal(serverErrors, 0, `flood produced ${serverErrors} HTTP 500s: ${JSON.stringify(statuses)}`);
+  assert.ok(rejected >= 1, `expected extra guesses to get 429 or 503, statuses ${JSON.stringify(statuses)}`);
+  assert.equal(otherDuringFlood.status, 200, JSON.stringify(otherDuringFlood.json));
+  assert.ok(peak <= before + 12, `connections peaked at ${peak} from ${before}; flood must not open a connection per guess`);
 });
 
 test("Better Auth passthrough exposes only needed endpoints", async () => {

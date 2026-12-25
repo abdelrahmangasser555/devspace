@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
-import pg from "pg";
-import type { Pool, PoolClient, Client } from "pg";
+import type { Pool, PoolClient } from "pg";
 
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_FAILURES = 5;
 const LOCK_MS = 15 * 60 * 1000;
+const PER_KEY_RUNNING = 2;
+const GLOBAL_RUNNING = 8;
+const PER_KEY_QUEUED = 24;
+const GLOBAL_QUEUED = 40;
 
 export const RATE_LIMITS = {
   signInIp: 5,
@@ -25,7 +28,23 @@ export type RateLimitHold = {
   release: () => Promise<void>;
 };
 
-type Queryable = Pool | PoolClient | Client;
+export class RateLimitBusyError extends Error {
+  constructor() {
+    super("Too many sign-in attempts are already in progress.");
+    this.name = "RateLimitBusyError";
+  }
+}
+
+type Queryable = Pool | PoolClient;
+
+let globalRunning = 0;
+let globalQueued = 0;
+const keyRunning = new Map<string, number>();
+const keyQueued = new Map<string, number>();
+let wakeWaiters: (() => void) | null = null;
+let waiterGate = new Promise<void>((resolve) => {
+  wakeWaiters = resolve;
+});
 
 export function rateKey(parts: string[]): string {
   return createHash("sha256").update(parts.join("|").toLowerCase()).digest("hex");
@@ -44,26 +63,92 @@ function sortSpecs(specs: RateLimitSpec[]): RateLimitSpec[] {
   });
 }
 
-function connectionStringOf(pool: Pool): string {
-  const connectionString = pool.options.connectionString;
-  if (!connectionString) {
-    throw new Error("Rate-limit locks need a database connection string.");
+function gateKeys(specs: RateLimitSpec[]): string[] {
+  return specs.map((spec) => `${spec.kind}:${spec.key}`);
+}
+
+function bump(map: Map<string, number>, key: string, delta: number) {
+  const next = (map.get(key) ?? 0) + delta;
+  if (next <= 0) map.delete(key);
+  else map.set(key, next);
+}
+
+function notifyWaiters() {
+  const wake = wakeWaiters;
+  wakeWaiters = null;
+  waiterGate = new Promise((resolve) => {
+    wakeWaiters = resolve;
+  });
+  wake?.();
+}
+
+function canRun(keys: string[]): boolean {
+  if (globalRunning >= GLOBAL_RUNNING) return false;
+  return keys.every((key) => (keyRunning.get(key) ?? 0) < PER_KEY_RUNNING);
+}
+
+async function acquire(specs: RateLimitSpec[]): Promise<() => void> {
+  const keys = gateKeys(specs);
+  if (globalQueued >= GLOBAL_QUEUED) throw new RateLimitBusyError();
+  for (const key of keys) {
+    if ((keyQueued.get(key) ?? 0) >= PER_KEY_QUEUED) throw new RateLimitBusyError();
   }
-  return connectionString;
+  globalQueued += 1;
+  for (const key of keys) bump(keyQueued, key, 1);
+  while (!canRun(keys)) {
+    await waiterGate;
+  }
+  globalRunning += 1;
+  for (const key of keys) bump(keyRunning, key, 1);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    globalRunning -= 1;
+    globalQueued -= 1;
+    for (const key of keys) {
+      bump(keyRunning, key, -1);
+      bump(keyQueued, key, -1);
+    }
+    notifyWaiters();
+  };
+}
+
+export function isRateLimitBusy(error: unknown): boolean {
+  return error instanceof RateLimitBusyError;
+}
+
+export async function holdRateLimitOrReply(
+  pool: Pool,
+  specs: RateLimitSpec[],
+  reply: { code: (status: number) => { send: (body: unknown) => unknown } },
+): Promise<RateLimitHold | null> {
+  try {
+    return await holdRateLimit(pool, specs);
+  } catch (error) {
+    if (isRateLimitBusy(error)) {
+      reply.code(503).send({ error: "Too many sign-in attempts are already in progress. Try again shortly." });
+      return null;
+    }
+    throw error;
+  }
 }
 
 export async function holdRateLimit(pool: Pool, specs: RateLimitSpec[]): Promise<RateLimitHold> {
-  // Session advisory locks must stay on one connection. Use a dedicated client so
-  // the request pool cannot deadlock while the lock holder runs other queries.
-  const client = new pg.Client({ connectionString: connectionStringOf(pool) });
-  await client.connect();
+  const releaseGate = await acquire(specs);
   const ordered = sortSpecs(specs);
-  const held: Array<[number, number]> = [];
+  let client: PoolClient;
   try {
+    client = await pool.connect();
+  } catch (error) {
+    releaseGate();
+    throw error;
+  }
+  try {
+    await client.query("BEGIN");
     for (const spec of ordered) {
       const ids = lockIds(spec);
-      await client.query("SELECT pg_advisory_lock($1, $2)", ids);
-      held.push(ids);
+      await client.query("SELECT pg_advisory_xact_lock($1, $2)", ids);
     }
     let locked = false;
     for (const spec of ordered) {
@@ -76,10 +161,18 @@ export async function holdRateLimit(pool: Pool, specs: RateLimitSpec[]): Promise
     const release = async () => {
       if (released) return;
       released = true;
-      for (const ids of [...held].reverse()) {
-        await client.query("SELECT pg_advisory_unlock($1, $2)", ids);
+      try {
+        await client.query("COMMIT");
+      } catch {
+        try {
+          await client.query("ROLLBACK");
+        } catch {
+          // The connection is released below even if rollback fails.
+        }
+      } finally {
+        client.release();
+        releaseGate();
       }
-      await client.end();
     };
     return {
       locked,
@@ -96,14 +189,13 @@ export async function holdRateLimit(pool: Pool, specs: RateLimitSpec[]): Promise
       release,
     };
   } catch (error) {
-    for (const ids of [...held].reverse()) {
-      try {
-        await client.query("SELECT pg_advisory_unlock($1, $2)", ids);
-      } catch {
-        // The connection is released below even if unlock fails.
-      }
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      // The connection is released below even if rollback fails.
     }
-    await client.end();
+    client.release();
+    releaseGate();
     throw error;
   }
 }

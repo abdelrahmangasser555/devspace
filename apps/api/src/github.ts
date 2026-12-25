@@ -4,7 +4,7 @@ import { newId } from "@devspace/db";
 import { env } from "./env.js";
 import { finishPrimarySignIn } from "./signin.js";
 import { findUserIdByEmail, hashSecret, loadUserAuth, normalizeEmail, randomToken } from "./identity.js";
-import { holdRateLimit, rateKey } from "./rate-limit.js";
+import { holdRateLimitOrReply, rateKey } from "./rate-limit.js";
 import { clearOauthStateCookie, readCookie, setOauthStateCookie } from "./cookies.js";
 import { timingSafeEqual } from "node:crypto";
 
@@ -44,7 +44,8 @@ export async function finishGithubSignIn(pool: Pool, request: FastifyRequest, re
   const query = request.query as { code?: string; state?: string };
   const ip = request.ip;
   const key = rateKey([query.state ?? "missing", ip, "github"]);
-  const gate = await holdRateLimit(pool, [{ key, kind: "sign_in" }]);
+  const gate = await holdRateLimitOrReply(pool, [{ key, kind: "sign_in" }], reply);
+  if (!gate) return;
   try {
     if (gate.locked) {
       return reply.code(429).send({ error: "Too many attempts. Try again later." });
