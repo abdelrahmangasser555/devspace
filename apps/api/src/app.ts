@@ -6,7 +6,6 @@ import { createAuth, type Auth } from "./auth.js";
 import { env } from "./env.js";
 import {
   can,
-  canManageUser,
   canSeeUserRegion,
   grantsWithinScope,
   hasAnyAdminAccess,
@@ -18,6 +17,7 @@ import {
 } from "./access.js";
 import { ALLOWED_AUTH_ROUTES, normalizeAuthPath } from "./auth-path.js";
 import { recordAction } from "./audit.js";
+import { proveCurrentFactor, refuseUnmanagedUser } from "./manage.js";
 import { isPermission, PERMISSIONS, type Permission } from "./permissions.js";
 import {
   isRecentSignIn,
@@ -103,40 +103,6 @@ export async function buildApp(deps: AppDeps = {}) {
       return reply.send(response.body ? await response.text() : null);
     },
   });
-
-  async function proveCurrentFactor(
-    userId: string,
-    secretEncrypted: string,
-    body: { code?: string; recoveryCode?: string },
-  ): Promise<boolean> {
-    if (body.recoveryCode) {
-      const used = await pool.query(
-        `SELECT id FROM user_recovery_codes WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL`,
-        [userId, hashRecoveryCode(body.recoveryCode)],
-      );
-      return Boolean(used.rowCount);
-    }
-    if (!body.code) return false;
-    const secret = decryptSecret(secretEncrypted, env.authSecret);
-    return verifyTotp(secret, body.code);
-  }
-
-  async function refuseUnmanagedUser(
-    admin: { access: Awaited<ReturnType<typeof loadEffectiveAccess>> },
-    existing: { id: string; regionId: string | null } | null,
-    permission: Parameters<typeof canSeeUserRegion>[1],
-    reply: FastifyReply,
-  ): Promise<boolean> {
-    if (!existing || !canSeeUserRegion(admin.access, permission, existing.regionId)) {
-      reply.code(404).send({ error: "User not found." });
-      return true;
-    }
-    if (!(await canManageUser(pool, admin.access, existing.id))) {
-      reply.code(403).send({ error: "You cannot change this user." });
-      return true;
-    }
-    return false;
-  }
 
   app.get("/health", async () => ({ ok: true, service: "api" }));
 
@@ -227,7 +193,7 @@ export async function buildApp(deps: AppDeps = {}) {
       if (!(await assertNotLocked(pool, replaceKey, "two_factor_replace"))) {
         return reply.code(429).send({ error: "Too many attempts. Try again later." });
       }
-      const proved = await proveCurrentFactor(user.id, confirmed.rows[0].secret_encrypted, body);
+      const proved = await proveCurrentFactor(pool, user.id, confirmed.rows[0].secret_encrypted, body);
       if (!proved) {
         await recordFailure(pool, replaceKey, "two_factor_replace", RATE_LIMITS.twoFactorReplace);
         return reply.code(403).send({ error: "The current two-factor code is required to replace 2FA." });
@@ -501,7 +467,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
-    if ((await refuseUnmanagedUser(admin, existing, "users.edit", reply)) || !existing) return;
+    if ((await refuseUnmanagedUser(pool, admin, existing, "users.edit", reply)) || !existing) return;
     const body = (request.body ?? {}) as { name?: string };
     const name = body.name?.trim();
     if (!name) return reply.code(400).send({ error: "name is required." });
@@ -522,7 +488,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
-    if ((await refuseUnmanagedUser(admin, existing, "users.disable", reply)) || !existing) return;
+    if ((await refuseUnmanagedUser(pool, admin, existing, "users.disable", reply)) || !existing) return;
     if (disabled && existing.isOwner && (await ownerCount(pool)) <= 1) {
       return reply.code(409).send({ error: "The last owner cannot be disabled." });
     }
@@ -550,7 +516,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
-    if ((await refuseUnmanagedUser(admin, existing, "users.edit", reply)) || !existing) return;
+    if ((await refuseUnmanagedUser(pool, admin, existing, "users.edit", reply)) || !existing) return;
     const body = (request.body ?? {}) as { email?: string; primary?: boolean };
     const email = normalizeEmail(body.email ?? "");
     if (!email) return reply.code(400).send({ error: "email is required." });
@@ -581,7 +547,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id, emailId } = request.params as { id: string; emailId: string };
     const existing = await loadAdminUser(pool, id);
-    if ((await refuseUnmanagedUser(admin, existing, "users.edit", reply)) || !existing) return;
+    if ((await refuseUnmanagedUser(pool, admin, existing, "users.edit", reply)) || !existing) return;
     if (existing.emails.length <= 1) {
       return reply.code(400).send({ error: "A user must keep at least one email." });
     }
@@ -612,7 +578,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
-    if ((await refuseUnmanagedUser(admin, existing, "users.edit", reply)) || !existing) return;
+    if ((await refuseUnmanagedUser(pool, admin, existing, "users.edit", reply)) || !existing) return;
     const body = (request.body ?? {}) as { password?: boolean; github?: boolean };
     const password = body.password ?? existing.signInMethods.password;
     const github = body.github ?? existing.signInMethods.github;
@@ -636,7 +602,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
-    if ((await refuseUnmanagedUser(admin, existing, "users.2fa", reply)) || !existing) return;
+    if ((await refuseUnmanagedUser(pool, admin, existing, "users.2fa", reply)) || !existing) return;
     const body = (request.body ?? {}) as { enforced?: boolean };
     if (typeof body.enforced !== "boolean") return reply.code(400).send({ error: "enforced is required." });
     await pool.query(`UPDATE "user" SET "twoFactorEnforced" = $2, "updatedAt" = now() WHERE id = $1`, [id, body.enforced]);
@@ -657,7 +623,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
-    if ((await refuseUnmanagedUser(admin, existing, "users.2fa", reply)) || !existing) return;
+    if ((await refuseUnmanagedUser(pool, admin, existing, "users.2fa", reply)) || !existing) return;
     await pool.query(`DELETE FROM user_totp WHERE user_id = $1`, [id]);
     await pool.query(`DELETE FROM user_recovery_codes WHERE user_id = $1`, [id]);
     await pool.query(`UPDATE "user" SET "twoFactorEnabled" = FALSE, "updatedAt" = now() WHERE id = $1`, [id]);
@@ -678,7 +644,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
-    if ((await refuseUnmanagedUser(admin, existing, "users.setup_links", reply)) || !existing) return;
+    if ((await refuseUnmanagedUser(pool, admin, existing, "users.setup_links", reply)) || !existing) return;
     if (!existing.signInMethods.password) {
       return reply.code(400).send({ error: "Password sign-in is not enabled for this user." });
     }
@@ -698,7 +664,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
-    if ((await refuseUnmanagedUser(admin, existing, "devbox.manage", reply)) || !existing) return;
+    if ((await refuseUnmanagedUser(pool, admin, existing, "devbox.manage", reply)) || !existing) return;
     const body = (request.body ?? {}) as { enabled?: boolean; regionId?: string | null };
     const enabled = body.enabled ?? existing.devboxEnabled;
     const regionId = body.regionId === undefined ? existing.regionId : body.regionId;
@@ -730,7 +696,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
-    if ((await refuseUnmanagedUser(admin, existing, "allowances.manage", reply)) || !existing) return;
+    if ((await refuseUnmanagedUser(pool, admin, existing, "allowances.manage", reply)) || !existing) return;
     const body = (request.body ?? {}) as {
       provider?: string;
       meterId?: string;
@@ -955,7 +921,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
-    if ((await refuseUnmanagedUser(admin, existing, "roles.assign", reply)) || !existing) return;
+    if ((await refuseUnmanagedUser(pool, admin, existing, "roles.assign", reply)) || !existing) return;
     const body = (request.body ?? {}) as { roleId?: string };
     if (!body.roleId) return reply.code(400).send({ error: "roleId is required." });
     const role = await pool.query(`SELECT id FROM roles WHERE id = $1`, [body.roleId]);
@@ -986,7 +952,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id, roleId } = request.params as { id: string; roleId: string };
     const existing = await loadAdminUser(pool, id);
-    if ((await refuseUnmanagedUser(admin, existing, "roles.assign", reply)) || !existing) return;
+    if ((await refuseUnmanagedUser(pool, admin, existing, "roles.assign", reply)) || !existing) return;
     const role = await pool.query(`SELECT id FROM roles WHERE id = $1`, [roleId]);
     if (!role.rowCount || !(await roleInScope(pool, admin.access, roleId))) {
       return reply.code(404).send({ error: "Role not found." });
