@@ -77,12 +77,30 @@ impl SessionStore {
     }
 
     pub fn set_cookie(&self, value: Option<String>) {
-        let origin = value.as_ref().map(|_| self.api_base());
+        self.store_cookie(value, self.api_base());
+    }
+
+    fn store_cookie(&self, value: Option<String>, issued_base: String) {
+        let origin = value.as_ref().map(|_| issued_base);
         *self.memory_cookie.lock().expect("cookie lock") = value.clone();
         *self.memory_cookie_origin.lock().expect("origin lock") = origin.clone();
         if !self.memory_only {
             self.keychain_set(COOKIE_USER, value.as_deref());
             self.keychain_set(COOKIE_ORIGIN_USER, origin.as_deref());
+        }
+    }
+
+    fn remember_cookie_from(&self, issued_base: &str, cookie: String) {
+        if self.api_base() != issued_base {
+            return;
+        }
+        if cookie.is_empty() {
+            self.store_cookie(None, issued_base.to_string());
+        } else {
+            self.store_cookie(Some(cookie), issued_base.to_string());
+        }
+        if self.api_base() != issued_base {
+            self.set_cookie(None);
         }
     }
 
@@ -148,8 +166,8 @@ pub async fn api_request(
     if !path.starts_with('/') {
         return Err("API path must start with /".into());
     }
-    let base = store.api_base();
-    let url = format!("{base}{path}");
+    let issued_base = store.api_base();
+    let url = format!("{issued_base}{path}");
     let client = reqwest::Client::new();
     let mut request = match method.to_uppercase().as_str() {
         "GET" => client.get(&url),
@@ -175,11 +193,7 @@ pub async fn api_request(
         .filter_map(|value| value.to_str().ok().map(str::to_string))
         .collect();
     if let Some(cookie) = cookie_from_set_cookie(&set_cookies) {
-        if cookie.is_empty() {
-            store.set_cookie(None);
-        } else {
-            store.set_cookie(Some(cookie));
-        }
+        store.remember_cookie_from(&issued_base, cookie);
     }
     let body = response.text().await.map_err(|err| err.to_string())?;
     Ok(ApiResult { status, body })
@@ -278,5 +292,71 @@ mod tests {
         let admin = SessionStore::in_memory("devspace-admin", "http://127.0.0.1:3001");
         let dev_box = SessionStore::in_memory("devspace-dev-box", "http://127.0.0.1:3001");
         assert_ne!(admin.service(), dev_box.service());
+    }
+
+    fn read_http_headers(stream: &mut std::net::TcpStream) {
+        use std::io::Read;
+        let mut buf = Vec::new();
+        let mut chunk = [0_u8; 512];
+        loop {
+            let read = stream.read(&mut chunk).expect("read request");
+            if read == 0 {
+                break;
+            }
+            buf.extend_from_slice(&chunk[..read]);
+            if buf.windows(4).any(|window| window == b"\r\n\r\n") {
+                break;
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn cookie_from_an_old_server_is_dropped_after_the_address_changes() {
+        use std::io::Write;
+        use std::sync::mpsc;
+        use std::sync::Arc;
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind test server");
+        let address = listener.local_addr().expect("test server address");
+        let (seen_tx, seen_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept request");
+            read_http_headers(&mut stream);
+            seen_tx.send(()).expect("signal request");
+            release_rx.recv().expect("wait to reply");
+            let response = concat!(
+                "HTTP/1.1 200 OK\r\n",
+                "Set-Cookie: better-auth.session_token=old-cookie; Path=/; HttpOnly\r\n",
+                "Content-Length: 2\r\n",
+                "Connection: close\r\n",
+                "\r\n",
+                "ok"
+            );
+            stream.write_all(response.as_bytes()).expect("write reply");
+        });
+
+        let store = Arc::new(SessionStore::in_memory(
+            "devspace-admin",
+            format!("http://{address}"),
+        ));
+        let request = {
+            let store = Arc::clone(&store);
+            tokio::spawn(async move { api_request(&store, "/v1/me", "GET", None).await })
+        };
+        tokio::task::spawn_blocking(move || seen_rx.recv())
+            .await
+            .expect("wait task")
+            .expect("request reached the old server");
+        store
+            .set_api_base("http://127.0.0.1:3999")
+            .expect("change api address");
+        release_tx.send(()).expect("release old reply");
+        request
+            .await
+            .expect("request task")
+            .expect("request finished");
+        assert_eq!(store.cookie_for_current_api(), None);
+        assert_eq!(store.api_base(), "http://127.0.0.1:3999");
     }
 }
