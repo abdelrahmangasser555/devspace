@@ -72,3 +72,8 @@ These rules apply to both desktop apps: the dev-box (`apps/dev-box`) and the adm
 **Dev-box specifics:** the top status bar shows the user's own consumption: one meter per provider, each a single locked default subscription with the percentage remaining. Usage comes from the core snapshot (`GET /v1/usage-summary`). Charts are lightweight EvilCharts (Recharts) widgets.
 
 Full rules also live in the root `AGENTS.md` under "Desktop UI rules".
+
+
+## OS desktop shell (Phase 1, 2026-12-26)
+
+After sign-in, the dev-box renders the shared Gaming OS desktop from `@devspace/ui` (`DesktopShell`, surface `dev-box`). `src/desktop-apps.tsx` registers the dock apps: `G3 Code` (external, main dock), `Explorer`, `Usage` (EvilCharts), `Connections`, `Settings` (user preferences plus admin-locked items), and `OpenBot` (external, separated companion pod). Sign-in, 2FA, tokens, and usage still come from `crates/dev-box-core` through `transport.ts`. External app launches currently show a launch notice; the native Tauri launcher is a later step.

@@ -70,3 +70,8 @@ These rules apply to both desktop apps: the dev-box (`apps/dev-box`) and the adm
 **Admin specifics:** the top status bar shows cluster and node health, gateway/network status, and usage across users. The Users app is the reference for continuous spatial motion: clicking a user expands them in place while the rest recedes, and closing glides everything back over the same background. Charts are dense live EvilCharts (Apache ECharts) telemetry.
 
 Full rules also live in the root `AGENTS.md` under "Desktop UI rules".
+
+
+## OS desktop shell (Phase 1, 2026-12-26)
+
+After sign-in, the admin desktop renders the shared Gaming OS desktop from `@devspace/ui` (`DesktopShell`, surface `admin`). `src/desktop-apps.tsx` registers `Users` (continuous in-place expand with `SpatialExpandList`), `Cluster` (ECharts telemetry), `Logs`, `Releases`, `Settings` (admin dev-box policy toggles), and `OpenBot` (separated companion pod). Users come from `GET /v1/admin/users`, and cluster health and logs from `/v1/admin/servers/*`, through `apiRequest` in `transport.ts`, which calls the Rust `api_request` command. Features and releases still use `@devspace/admin-core`.

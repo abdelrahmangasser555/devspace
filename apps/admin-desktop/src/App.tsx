@@ -1,9 +1,28 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createAdminCore, visibleAdminSections } from "@devspace/admin-core";
 import { createApiClient } from "@devspace/api-client";
 import { createDashboardSession } from "@devspace/dashboard-core";
-import { AppShell, SignInPanel } from "@devspace/ui";
-import { getApiBase, setApiBase, tauriTransport } from "./transport.js";
+import { ActivityIcon, CpuIcon, DesktopShell, RadialMeterChart, SignInPanel, WifiIcon, type AdminDesktopPolicy } from "@devspace/ui";
+import { apiRequest, getApiBase, setApiBase, tauriTransport } from "./transport.js";
+import {
+  adminApps,
+  defaultAdminPolicy,
+  type AdminUser,
+  type ClusterNode,
+  type LogLine,
+  type ReleaseRow,
+} from "./desktop-apps.js";
+
+type HealthResponse = {
+  servers: Array<{
+    id: string;
+    hostname: string;
+    regionId: string;
+    status: string;
+    metrics: { cpuPercent: number; memoryTotalBytes: number; memoryUsedBytes: number } | null;
+    lastHeartbeatOk: boolean | null;
+  }>;
+};
 
 export function App() {
   const client = useMemo(() => createApiClient(tauriTransport()), []);
@@ -19,40 +38,74 @@ export function App() {
     [client],
   );
   const state = useSyncExternalStore(session.subscribe, session.getState, session.getState);
-  const [features, setFeatures] = useState<string>("");
-  const [defaults, setDefaults] = useState<string>("");
-  const [releases, setReleases] = useState<string>("");
-  const [stubError, setStubError] = useState<string | null>(null);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [usersError, setUsersError] = useState<string | null>(null);
+  const [nodes, setNodes] = useState<ClusterNode[]>([]);
+  const [logs, setLogs] = useState<LogLine[]>([]);
+  const [releases, setReleases] = useState<ReleaseRow[]>([]);
+  const [features, setFeatures] = useState<Array<{ id: string; enabled: boolean }>>([]);
+  const [busy, setBusy] = useState(false);
+  const [policy, setPolicy] = useState<AdminDesktopPolicy>(defaultAdminPolicy);
 
   useEffect(() => {
     void session.load();
   }, [session]);
 
-  useEffect(() => {
+  const refresh = useCallback(async () => {
     if (state.status !== "signed-in" || !state.permissions) return;
     const sections = visibleAdminSections(state.permissions);
-    void (async () => {
-      try {
-        if (sections.some((item) => item.id === "features")) {
-          const listed = await admin.listFeatures();
-          setFeatures(listed.features.map((item) => `${item.id}:${item.enabled ? "on" : "off"}`).join(", "));
+    setBusy(true);
+    try {
+      if (sections.some((item) => item.id === "users")) {
+        try {
+          const listed = await apiRequest<{ users: AdminUser[] }>("/v1/admin/users");
+          setUsers(listed.users);
+          setUsersError(null);
+        } catch (error) {
+          setUsersError(error instanceof Error ? error.message : "Could not load users.");
         }
-        if (sections.some((item) => item.id === "defaults")) {
-          const loaded = await admin.defaults();
-          setDefaults(
-            `${loaded.defaults.apps.join("+")} · ${loaded.defaults.openbotInstance.displayName}`,
-          );
-        }
-        if (sections.some((item) => item.id === "releases")) {
-          const loaded = await admin.listReleases("t3code");
-          setReleases(loaded.current ? loaded.current.version : "none");
-        }
-        setStubError(null);
-      } catch (error) {
-        setStubError(error instanceof Error ? error.message : "Could not load admin control data.");
       }
-    })();
+      if (sections.some((item) => item.id === "features")) {
+        const listed = await admin.listFeatures();
+        setFeatures(listed.features.map((item) => ({ id: item.id, enabled: item.enabled })));
+      }
+      if (sections.some((item) => item.id === "releases")) {
+        const loaded = await admin.listReleases("t3code");
+        setReleases([{ app: "T3 Code", channel: "stable", version: loaded.current ? loaded.current.version : "none" }]);
+      }
+      try {
+        const health = await apiRequest<HealthResponse>("/v1/admin/servers/health");
+        setNodes(
+          health.servers.map((server) => ({
+            id: server.id,
+            hostname: server.hostname,
+            status: server.status,
+            online: Boolean(server.lastHeartbeatOk) || server.status === "online",
+            cpu: Math.round(server.metrics?.cpuPercent ?? 0),
+            memory: server.metrics && server.metrics.memoryTotalBytes
+              ? Math.round((server.metrics.memoryUsedBytes / server.metrics.memoryTotalBytes) * 100)
+              : 0,
+            regionId: server.regionId,
+          })),
+        );
+        const first = health.servers[0];
+        if (first) {
+          const logResponse = await apiRequest<{ logs: Array<{ id: string; level: string; source: string; message: string; loggedAt: string }> }>(
+            `/v1/admin/servers/${first.id}/logs`,
+          );
+          setLogs(logResponse.logs.slice(0, 40));
+        }
+      } catch {
+        // Cluster endpoints are permission-gated; leave the panes empty when unavailable.
+      }
+    } finally {
+      setBusy(false);
+    }
   }, [admin, state.permissions, state.status]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
   if (state.status !== "signed-in" || !state.user || !state.permissions) {
     return (
@@ -76,23 +129,93 @@ export function App() {
     );
   }
 
-  const sections = visibleAdminSections(state.permissions);
+  const online = nodes.filter((node) => node.online).length;
+  const region = state.user.regionId ?? policy.regionLabel;
 
   return (
-    <AppShell
-      title="Admin"
-      user={state.user}
-      permissions={state.permissions}
-      nav={sections}
+    <DesktopShell
+      surface="admin"
+      workspaceSuffix="ADMIN"
+      apps={adminApps({
+        users,
+        usersError,
+        nodes,
+        logs,
+        releases,
+        features,
+        busy,
+        onRefresh: () => void refresh(),
+        onToggleFeature: (id, enabled) => {
+          void admin.setFeature(id, enabled).then(() => refresh());
+        },
+      })}
+      policy={{ ...policy, regionLabel: String(region).toUpperCase() }}
+      onPolicyChange={setPolicy}
+      userName={state.user.name}
       onSignOut={() => {
         void session.signOut();
       }}
-    >
-      <p className="muted">Admin control stubs. Designed screens wait for owner approval.</p>
-      {stubError ? <p>{stubError}</p> : null}
-      {features ? <p>Features: {features}</p> : null}
-      {defaults ? <p>Defaults: {defaults}</p> : null}
-      {releases ? <p>T3 Code release: {releases}</p> : null}
-    </AppShell>
+      info="DevSpace admin desktop. Users expand in place over the live background. Policy here governs user desktops."
+      indicators={[
+        {
+          id: "fleet",
+          label: "Fleet",
+          value: nodes.length ? `${online}/${nodes.length}` : "—",
+          tone: nodes.length && online < nodes.length ? "warn" : "ok",
+          glyph: <CpuIcon size={15} />,
+          popover: (
+            <>
+              {nodes.map((node) => (
+                <div className="ds-kv" key={node.id}>
+                  <span>{node.hostname}</span>
+                  <strong>{node.online ? "online" : node.status}</strong>
+                </div>
+              ))}
+              {nodes.length === 0 ? <div className="ds-kv"><span>Nodes</span><strong>none</strong></div> : null}
+            </>
+          ),
+        },
+        {
+          id: "gateway",
+          label: "Gateway",
+          value: "OK",
+          tone: "ok",
+          glyph: <WifiIcon size={15} />,
+          popover: (
+            <>
+              <div className="ds-kv"><span>MCP gateway</span><strong>reachable</strong></div>
+              <div className="ds-kv"><span>API</span><strong>{state.apiBaseUrl.replace(/^https?:\/\//, "")}</strong></div>
+            </>
+          ),
+        },
+        {
+          id: "quota",
+          label: "Usage",
+          value: `${users.length} users`,
+          tone: "neutral",
+          glyph: <ActivityIcon size={15} />,
+          meter: users.length ? Math.round((users.filter((u) => u.devboxEnabled).length / users.length) * 100) : 0,
+          popover: (
+            <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+              <RadialMeterChart
+                size={92}
+                items={[
+                  {
+                    label: "Devbox enabled",
+                    value: users.length ? (users.filter((u) => u.devboxEnabled).length / users.length) * 100 : 0,
+                  },
+                ]}
+                centerValue={String(users.filter((u) => u.devboxEnabled).length)}
+                centerLabel="devbox"
+              />
+              <div style={{ flex: 1 }}>
+                <div className="ds-kv"><span>Users</span><strong>{users.length}</strong></div>
+                <div className="ds-kv"><span>Disabled</span><strong>{users.filter((u) => u.disabled).length}</strong></div>
+              </div>
+            </div>
+          ),
+        },
+      ]}
+    />
   );
 }

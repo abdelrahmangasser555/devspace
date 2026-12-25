@@ -1,0 +1,207 @@
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { AnimatePresence, LayoutGroup } from "motion/react";
+import { DesktopBackdrop, DEFAULT_SCENE_ID, SCENE_REGISTRY } from "../backdrop/DesktopBackdrop.js";
+import {
+  browserPreferencesStorage,
+  loadUserPreferences,
+  resolveDesktopConfig,
+  saveUserPreferences,
+} from "../config/resolve.js";
+import type {
+  AdminDesktopPolicy,
+  DesktopAppDefinition,
+  DesktopSurface,
+  ResolvedDesktopApp,
+  UserDesktopPreferences,
+} from "../config/types.js";
+import { DesktopThemeProvider, useDesktopTheme } from "../theme/DesktopThemeProvider.js";
+import { getTheme, THEME_REGISTRY } from "../theme/registry.js";
+import { DesktopDock } from "./DesktopDock.js";
+import { DesktopWindow, useEscape } from "./SpatialStage.js";
+import { TopStatusBar, type StatusIndicator } from "./TopStatusBar.js";
+
+export type DesktopAppRenderContext = {
+  close: () => void;
+  config: ReturnType<typeof resolveDesktopConfig>;
+  policy: AdminDesktopPolicy;
+  prefs: UserDesktopPreferences;
+  setPrefs: (patch: Partial<UserDesktopPreferences>) => void;
+  setPolicy: (patch: Partial<AdminDesktopPolicy>) => void;
+};
+
+export type DesktopShellApp = DesktopAppDefinition & {
+  render?: (context: DesktopAppRenderContext) => ReactNode;
+  info?: ReactNode;
+  actions?: (context: DesktopAppRenderContext) => ReactNode;
+};
+
+export type DesktopShellProps = {
+  surface: DesktopSurface;
+  workspaceSuffix: string;
+  apps: DesktopShellApp[];
+  policy: AdminDesktopPolicy;
+  onPolicyChange?: (policy: AdminDesktopPolicy) => void;
+  indicators: StatusIndicator[] | ((config: ReturnType<typeof resolveDesktopConfig>) => StatusIndicator[]);
+  userName?: string;
+  onSignOut?: () => void;
+  onLaunchExternal?: (app: ResolvedDesktopApp) => void;
+  info?: ReactNode;
+  /** Storage key for user preferences. */
+  preferencesKey?: string;
+};
+
+export function DesktopShell(props: DesktopShellProps) {
+  const storage = useMemo(() => browserPreferencesStorage(), []);
+  const key = props.preferencesKey ?? `devspace.desktop.prefs.${props.surface}`;
+  const [prefs, setPrefsState] = useState<UserDesktopPreferences>(() => loadUserPreferences(storage, key));
+
+  const setPrefs = useCallback(
+    (patch: Partial<UserDesktopPreferences>) => {
+      setPrefsState((current) => {
+        const next = { ...current, ...patch };
+        saveUserPreferences(storage, key, next);
+        return next;
+      });
+    },
+    [storage, key],
+  );
+
+  const themeDefaults = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const theme of Object.values(THEME_REGISTRY)) out[theme.id] = theme.defaultSceneId;
+    return out;
+  }, []);
+
+  const config = useMemo(
+    () =>
+      resolveDesktopConfig({
+        policy: props.policy,
+        prefs,
+        apps: props.apps,
+        surface: props.surface,
+        themeDefaults,
+        knownThemeIds: Object.keys(THEME_REGISTRY),
+        knownSceneIds: Object.keys(SCENE_REGISTRY),
+        fallbackSceneId: DEFAULT_SCENE_ID,
+      }),
+    [props.policy, prefs, props.apps, props.surface, themeDefaults],
+  );
+
+  return (
+    <DesktopThemeProvider themeId={config.themeId}>
+      <DesktopShellInner {...props} prefs={prefs} setPrefs={setPrefs} config={config} />
+    </DesktopThemeProvider>
+  );
+}
+
+function DesktopShellInner(
+  props: DesktopShellProps & {
+    prefs: UserDesktopPreferences;
+    setPrefs: (patch: Partial<UserDesktopPreferences>) => void;
+    config: ReturnType<typeof resolveDesktopConfig>;
+  },
+) {
+  const { theme } = useDesktopTheme();
+  const [openAppId, setOpenAppId] = useState<string | null>(null);
+  const [maximized, setMaximized] = useState(false);
+  const [launched, setLaunched] = useState<string[]>([]);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const openApp = props.apps.find((app) => app.id === openAppId) ?? null;
+  const openAllowed = openApp && props.config.availableApps.some((app) => app.id === openApp.id);
+
+  const close = useCallback(() => {
+    setOpenAppId(null);
+    setMaximized(false);
+  }, []);
+  useEscape(close, Boolean(openAppId));
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 2200);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const setPolicy = useCallback(
+    (patch: Partial<AdminDesktopPolicy>) => {
+      props.onPolicyChange?.({ ...props.policy, ...patch });
+    },
+    [props],
+  );
+
+  const context: DesktopAppRenderContext = {
+    close,
+    config: props.config,
+    policy: props.policy,
+    prefs: props.prefs,
+    setPrefs: props.setPrefs,
+    setPolicy,
+  };
+
+  function onSelect(app: ResolvedDesktopApp) {
+    if (app.kind === "external") {
+      setLaunched((current) => (current.includes(app.id) ? current : [...current, app.id]));
+      props.onLaunchExternal?.(app);
+      setToast(`Launching ${app.name}${app.version ? ` · ${app.version}` : ""}`);
+      return;
+    }
+    setOpenAppId((current) => (current === app.id ? null : app.id));
+    setMaximized(false);
+  }
+
+  const indicators = typeof props.indicators === "function" ? props.indicators(props.config) : props.indicators;
+
+  return (
+    <div className="ds-desktop" data-surface={props.surface} data-dock={props.config.dockSize}>
+      <DesktopBackdrop sceneId={props.config.sceneId} paused={props.config.backdropPaused} />
+      <LayoutGroup id={`ds-${props.surface}`}>
+        <TopStatusBar
+          workspaceLabel={`${props.config.regionLabel} · ${props.workspaceSuffix}`}
+          indicators={indicators}
+          showLabels={props.config.showStatusLabels}
+          backdropPaused={props.config.backdropPaused}
+          onToggleBackdrop={() => props.setPrefs({ backdropPaused: !props.prefs.backdropPaused })}
+          themeName={theme.name}
+          info={props.info}
+          userName={props.userName}
+          onSignOut={props.onSignOut}
+        />
+        <main className={`ds-stage ${maximized ? "is-max" : ""}`}>
+          <AnimatePresence>
+          {openApp && openAllowed ? (
+            <DesktopWindow
+              key={openApp.id}
+              appId={openApp.id}
+              title={openApp.name}
+              icon={openApp.icon}
+              info={openApp.info}
+              actions={openApp.actions?.(context)}
+              maximized={maximized}
+              onToggleMaximize={() => setMaximized((v) => !v)}
+              onClose={close}
+            >
+              {openApp.render?.(context)}
+            </DesktopWindow>
+          ) : null}
+          </AnimatePresence>
+        </main>
+        <DesktopDock
+          mainApps={props.config.mainDockApps}
+          companionApps={props.config.companionApps}
+          activeAppId={openAppId}
+          openAppIds={openAppId ? [openAppId] : []}
+          launchedExternalIds={launched}
+          size={props.config.dockSize}
+          onSelect={onSelect}
+        />
+      </LayoutGroup>
+      {toast ? (
+        <div className="ds-toast" role="status">
+          {toast}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export { getTheme };

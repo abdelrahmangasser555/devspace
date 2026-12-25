@@ -60,3 +60,22 @@ These rules apply to both desktop apps: the dev-box (`apps/dev-box`) and the adm
 - Use smooth in-place expand/collapse with shared-element spring transitions (`motion/react` `layoutId`).
 - Example: in the admin desktop, clicking a user expands that user in place while the surrounding items recede; closing glides everything back to where it was.
 - No hard page cuts, no route swaps that replace the whole screen, no opaque full-page views.
+
+
+## OS desktop shell (Phase 1, 2026-12-26)
+
+The shared OS desktop shell lives here and is used by both `apps/dev-box` and `apps/admin-desktop` through `DesktopShell`.
+
+| Path | What it holds |
+|---|---|
+| `src/theme/` | `DesktopThemeDefinition`, `THEME_REGISTRY`, `DesktopThemeProvider`, `useDesktopTheme`. Themes set `data-theme` and CSS variables on the document root. First theme: `gaming` (`gaming.ts`). Add a theme by adding one definition and registering it in `registry.ts`. |
+| `src/backdrop/` | `DesktopBackdrop`, `SCENE_REGISTRY`. Scenes are inline SVG animated with CSS `transform`/`opacity` only. Pauses when the document is hidden, on `prefers-reduced-motion`, or when the user pauses. Flagship scene: `gaming-turbo-rig` (carbon micro-grid, stray crimson circuit lines with pulses, two spinning turbo fans). Scene colors come from `--ds-scene-*` tokens. |
+| `src/config/` | `AdminDesktopPolicy`, `UserDesktopPreferences`, `DesktopAppDefinition`, and `resolveDesktopConfig(policy, prefs, apps)`. Admin enable/lock/enforce decisions govern availability; user preferences layer on top and persist through a storage adapter (`browserPreferencesStorage`). |
+| `src/shell/` | `DesktopShell`, `TopStatusBar`, `DesktopDock` (main dock plus separated companion pod for OpenBot), `DesktopWindow` / `SpatialStage` (motion `LayoutGroup` + `layoutId` expand from the dock icon), `SpatialExpandList` (in-place expand while siblings recede), and controls (`IconButton`, `InfoHint`, `Toggle`, `Segmented`, `MeterBar`). |
+| `src/charts/` | EvilCharts-aesthetic charts: `GlowingLineChart`, `DottedLineChart`, `GlowingBarChart`, `GradientAreaChart`, `ClippedAreaChart`, `RadialMeterChart`, `RadarTelemetryChart` (Recharts) and `EChartsTelemetry` (Apache ECharts) for dense admin telemetry. All colors read `--ds-chart-*` tokens. |
+| `src/icons/animated/` | Animate UI hover-animated action icons (`SettingsIcon`, `RefreshIcon`, `TerminalIcon`, `BellIcon`, `PowerIcon`, `SlidersIcon`, `MaximizeIcon`, `MinimizeIcon`, `CloseIcon`, `SearchIcon`, `InfoIcon`, `ShieldIcon`, `PlusIcon`, `TrashIcon`, `CopyIcon`, `CheckIcon`, `ExternalLinkIcon`, `ChevronIcon`, `ActivityIcon`, `CpuIcon`, `WifiIcon`, `UsersIcon`, `LayersIcon`, `SparklesIcon`, `PauseIcon`, `PlayIcon`). Wrap a control in `AnimatedIconHover` or use `IconButton` so the icon animates when the control is hovered. |
+| `src/icons/apps/` | Bespoke SVG app logos: `G3CodeLogo`, `OpenBotLogo` (furry mascot), `ExplorerLogo`, `ConnectionsLogo`, `UsageLogo`, `SettingsLogo`, `UsersLogo`, `ClusterLogo`, `LogsLogo`, `ReleasesLogo`. Interim designs until the owner finalizes them. |
+| `src/desktop.css` | Shell styles and static Gaming token fallbacks. Imported by `styles.css`. |
+| `src/fonts/` | Subset Chakra Petch (display), Geist (sans), Geist Mono (mono). |
+
+Each app registers its own dock apps (`DesktopShellApp`, with a `render` function for built-in apps) and status-bar indicators. Keep data loading in the apps; this package only renders.

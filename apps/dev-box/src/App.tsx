@@ -1,10 +1,9 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { AppShell, SignInPanel } from "@devspace/ui";
+import { useEffect, useState } from "react";
+import { DesktopShell, SignInPanel, ActivityIcon, CpuIcon, WifiIcon, RadialMeterChart, MicroSparkline } from "@devspace/ui";
 import {
   confirmTwoFactorSetup,
   createToken,
   loadCore,
-  loadProxyUsage,
   refreshDashboard,
   revokeToken,
   setCoreApiBase,
@@ -13,8 +12,8 @@ import {
   startTwoFactorSetup,
   verifyTwoFactor,
   type CoreSnapshot,
-  type ProviderSubscription,
 } from "./transport.js";
+import { devBoxApps, devBoxPolicy } from "./desktop-apps.js";
 
 const emptySnapshot: CoreSnapshot = {
   status: "loading",
@@ -34,9 +33,6 @@ const emptySnapshot: CoreSnapshot = {
 export function App() {
   const [state, setState] = useState<CoreSnapshot>(emptySnapshot);
   const [busy, setBusy] = useState(false);
-  const [tokenName, setTokenName] = useState("default");
-  const [proxyToken, setProxyToken] = useState("");
-  const [proxySubscriptions, setProxySubscriptions] = useState<ProviderSubscription[] | null>(null);
 
   async function run(action: () => Promise<CoreSnapshot>) {
     setBusy(true);
@@ -45,6 +41,7 @@ export function App() {
     } catch (error) {
       setState((current) => ({
         ...current,
+        status: current.status === "loading" ? "signed-out" : current.status,
         error: error instanceof Error ? error.message : "Request failed.",
       }));
     } finally {
@@ -86,137 +83,91 @@ export function App() {
     );
   }
 
-  async function onCreateToken(event: FormEvent) {
-    event.preventDefault();
-    await run(() => createToken(tokenName));
-  }
-
-  async function onLoadProxyUsage(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    try {
-      setProxySubscriptions(await loadProxyUsage(proxyToken));
-    } catch (error) {
-      setState((current) => ({
-        ...current,
-        error: error instanceof Error ? error.message : "Request failed.",
-      }));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const subs = state.subscriptions;
+  const remaining = subs.length ? Math.round(subs.reduce((sum, s) => sum + s.remainingPercent, 0) / subs.length) : 0;
+  const apps = devBoxApps({
+    userName: state.user.name,
+    userEmail: state.user.email,
+    region: state.user.regionId,
+    subscriptions: subs,
+    tokens: state.tokens,
+    issuedSecret: state.issuedToken?.secret ?? null,
+    busy,
+    error: state.error,
+    onRefresh: () => void run(refreshDashboard),
+    onCreateToken: async (name) => {
+      await run(() => createToken(name));
+    },
+    onRevokeToken: async (id) => {
+      await run(() => revokeToken(id));
+    },
+  });
 
   return (
-    <AppShell
-      title="Dev Box"
-      user={state.user}
-      permissions={state.permissions}
-      nav={[
-        { id: "usage", label: "Usage" },
-        { id: "tokens", label: "Tokens" },
+    <DesktopShell
+      surface="dev-box"
+      workspaceSuffix="DEV-BOX"
+      apps={apps}
+      policy={devBoxPolicy(state.user.regionId)}
+      userName={state.user.name}
+      onSignOut={() => void run(signOut)}
+      info="DevSpace dev-box desktop. Built-in apps open over the live background. G3 Code and OpenBot launch as native apps."
+      indicators={[
+        {
+          id: "health",
+          label: "System",
+          value: "OK",
+          tone: "ok",
+          glyph: <CpuIcon size={15} />,
+          popover: (
+            <>
+              <div className="ds-kv"><span>Box</span><strong>online</strong></div>
+              <div className="ds-kv"><span>Session</span><strong>active</strong></div>
+            </>
+          ),
+        },
+        {
+          id: "network",
+          label: "Network",
+          value: "API",
+          tone: state.error ? "warn" : "ok",
+          glyph: <WifiIcon size={15} />,
+          popover: (
+            <>
+              <div className="ds-kv"><span>API</span><strong>{state.apiBaseUrl.replace(/^https?:\/\//, "")}</strong></div>
+              <div className="ds-kv"><span>Proxy</span><strong>{state.proxyBaseUrl.replace(/^https?:\/\//, "")}</strong></div>
+            </>
+          ),
+        },
+        {
+          id: "quota",
+          label: "Allowance",
+          value: `${remaining}%`,
+          tone: remaining < 20 ? "warn" : "neutral",
+          meter: remaining,
+          glyph: <ActivityIcon size={15} />,
+          popover: (
+            <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+              <RadialMeterChart
+                size={96}
+                items={subs.length ? subs.map((s) => ({ label: s.label, value: s.remainingPercent })) : [{ label: "none", value: 0 }]}
+                centerValue={`${remaining}%`}
+              />
+              <div style={{ flex: 1 }}>
+                {subs.map((s) => (
+                  <div className="ds-kv" key={s.provider}>
+                    <span>{s.label}</span>
+                    <strong>{s.remainingPercent}%</strong>
+                  </div>
+                ))}
+                <div style={{ marginTop: 8 }}>
+                  <MicroSparkline values={subs.map((s) => s.remainingPercent).concat([remaining])} width={120} />
+                </div>
+              </div>
+            </div>
+          ),
+        },
       ]}
-      onSignOut={() => {
-        void run(signOut);
-      }}
-    >
-      <p className="muted">Functional stub. Designed screens wait for owner approval.</p>
-      {state.error ? <p className="error">{state.error}</p> : null}
-      {state.recoveryCodes ? (
-        <section>
-          <h2>Recovery codes</h2>
-          <p className="muted">Shown once after two-factor setup.</p>
-          <ul>
-            {state.recoveryCodes.map((code) => (
-              <li key={code}>{code}</li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      <section>
-        <h2>Pooled allowance</h2>
-        <p className="muted">Each provider is one locked default subscription. Percentages remaining only.</p>
-        <button type="button" disabled={busy} onClick={() => void run(refreshDashboard)}>
-          Refresh usage
-        </button>
-        {state.subscriptions.length === 0 ? <p className="muted">No allowance meters yet.</p> : null}
-        {state.subscriptions.map((subscription) => (
-          <article key={subscription.provider} className="user-card">
-            <strong>
-              {subscription.label} · locked default subscription
-            </strong>
-            <div>{subscription.remainingPercent}% remaining</div>
-            <ul>
-              {subscription.meters.map((meter) => (
-                <li key={meter.meterId}>
-                  {meter.label}: {meter.remainingPercent}% remaining
-                </li>
-              ))}
-            </ul>
-          </article>
-        ))}
-      </section>
-
-      <section>
-        <h2>AI proxy usage</h2>
-        <p className="muted">Reads GET /v1/usage with a DevSpace token. The session cookie is not sent.</p>
-        <form onSubmit={(event) => void onLoadProxyUsage(event)}>
-          <label className="field">
-            DevSpace token
-            <input value={proxyToken} onChange={(event) => setProxyToken(event.target.value)} />
-          </label>
-          <button type="submit" disabled={busy}>
-            Load proxy usage
-          </button>
-        </form>
-        {proxySubscriptions?.map((subscription) => (
-          <article key={`proxy-${subscription.provider}`} className="user-card">
-            <strong>
-              {subscription.label} · locked default subscription
-            </strong>
-            <div>{subscription.remainingPercent}% remaining</div>
-            <ul>
-              {subscription.meters.map((meter) => (
-                <li key={meter.meterId}>
-                  {meter.label}: {meter.remainingPercent}% remaining
-                </li>
-              ))}
-            </ul>
-          </article>
-        ))}
-      </section>
-
-      <section>
-        <h2>DevSpace tokens</h2>
-        <form onSubmit={(event) => void onCreateToken(event)}>
-          <label className="field">
-            Token name
-            <input value={tokenName} onChange={(event) => setTokenName(event.target.value)} />
-          </label>
-          <button type="submit" disabled={busy}>
-            Create token
-          </button>
-        </form>
-        {state.issuedToken ? (
-          <label className="field">
-            New token secret (shown once)
-            <input className="token-secret" readOnly value={state.issuedToken.secret} />
-          </label>
-        ) : null}
-        <ul>
-          {state.tokens.map((token) => (
-            <li key={token.id}>
-              {token.name} · {token.token_prefix}
-              {token.revoked_at ? " · revoked" : ""}
-              {!token.revoked_at ? (
-                <button type="button" disabled={busy} onClick={() => void run(() => revokeToken(token.id))}>
-                  Revoke
-                </button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      </section>
-    </AppShell>
+    />
   );
 }

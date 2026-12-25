@@ -29,3 +29,19 @@ export function getApiBase(): Promise<string> {
 export function setApiBase(url: string): Promise<string> {
   return invoke("set_api_base", { url });
 }
+
+/**
+ * Raw API call through the Rust session (cookie stays in Rust). Used for admin
+ * routes that the typed client does not wrap yet, such as the user list.
+ */
+export async function apiRequest<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  const result = await invoke<ApiResult>("api_request", {
+    path,
+    method,
+    body: body === undefined ? null : JSON.stringify(body),
+  });
+  if (result.status < 200 || result.status >= 300) {
+    throw new Error(`Request failed (${result.status})`);
+  }
+  return JSON.parse(result.body) as T;
+}
