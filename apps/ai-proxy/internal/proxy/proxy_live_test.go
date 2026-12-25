@@ -869,3 +869,128 @@ func TestGzipBombIsCappedAndNotCharged(t *testing.T) {
 		t.Fatalf("abusive unpacked reply charged %d units", used)
 	}
 }
+
+func TestInflightLimitRejectsExtraRequests(t *testing.T) {
+	pool := liveDB(t)
+	user := seedLiveUser(t, pool, "claude", 1_000_000)
+	started := make(chan struct{}, 4)
+	release := make(chan struct{})
+	upstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		started <- struct{}{}
+		<-release
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"msg_live","type":"message","role":"assistant","content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":12,"output_tokens":8}}`))
+	})
+	t.Setenv("AI_PROXY_MAX_INFLIGHT_PER_USER", "2")
+	t.Setenv("AI_PROXY_MAX_INFLIGHT", "8")
+	proxy := startProxy(t, pool, upstream)
+	body := []byte(`{"model":"claude-mock","stream":false,"max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`)
+
+	var wg sync.WaitGroup
+	codes := make([]int, 3)
+	bodies := make([][]byte, 3)
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			codes[i], bodies[i], _ = postClaude(proxy.URL, user.token, body)
+		}(i)
+	}
+	for i := 0; i < 2; i++ {
+		select {
+		case <-started:
+		case <-time.After(2 * time.Second):
+			close(release)
+			t.Fatal("held requests did not start")
+		}
+	}
+	thirdDone := make(chan struct{})
+	go func() {
+		defer close(thirdDone)
+		client := &http.Client{Timeout: 2 * time.Second}
+		req, err := http.NewRequest(http.MethodPost, proxy.URL+"/anthropic/v1/messages", bytes.NewReader(body))
+		if err != nil {
+			codes[2] = 0
+			return
+		}
+		req.Header.Set("Authorization", "Bearer "+user.token)
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := client.Do(req)
+		if err != nil {
+			codes[2] = 0
+			bodies[2] = []byte(err.Error())
+			return
+		}
+		bodies[2], _ = io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		codes[2] = resp.StatusCode
+	}()
+	select {
+	case <-thirdDone:
+	case <-time.After(3 * time.Second):
+		close(release)
+		wg.Wait()
+		t.Fatal("third in-flight request was not rejected quickly")
+	}
+	close(release)
+	wg.Wait()
+	if codes[2] != http.StatusTooManyRequests && codes[2] != http.StatusServiceUnavailable {
+		t.Fatalf("third in-flight request status %d body %s, want 429 or 503", codes[2], bodies[2])
+	}
+	if !bytes.Contains(bodies[2], []byte("in_flight")) && !bytes.Contains(bodies[2], []byte("busy")) && !bytes.Contains(bytes.ToLower(bodies[2]), []byte("too many")) {
+		t.Fatalf("in-flight rejection was not clear: %s", bodies[2])
+	}
+}
+
+func TestTotalInflightLimitRejectsExtraRequests(t *testing.T) {
+	pool := liveDB(t)
+	first := seedLiveUser(t, pool, "claude", 1_000_000)
+	second := seedLiveUser(t, pool, "claude", 1_000_000)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	upstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-release
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"msg_live","type":"message","role":"assistant","content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":12,"output_tokens":8}}`))
+	})
+	t.Setenv("AI_PROXY_MAX_INFLIGHT_PER_USER", "8")
+	t.Setenv("AI_PROXY_MAX_INFLIGHT", "1")
+	proxy := startProxy(t, pool, upstream)
+	body := []byte(`{"model":"claude-mock","stream":false,"max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _, _ = postClaude(proxy.URL, first.token, body)
+	}()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		close(release)
+		t.Fatal("held request did not start")
+	}
+	client := &http.Client{Timeout: 2 * time.Second}
+	req, err := http.NewRequest(http.MethodPost, proxy.URL+"/anthropic/v1/messages", bytes.NewReader(body))
+	if err != nil {
+		close(release)
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+second.token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		close(release)
+		<-done
+		t.Fatalf("second user was not rejected quickly: %v", err)
+	}
+	out, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	close(release)
+	<-done
+	if resp.StatusCode != http.StatusTooManyRequests && resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("total in-flight status %d body %s, want 429 or 503", resp.StatusCode, out)
+	}
+	if !bytes.Contains(out, []byte("in_flight")) && !bytes.Contains(bytes.ToLower(out), []byte("too many")) {
+		t.Fatalf("total in-flight rejection was not clear: %s", out)
+	}
+}

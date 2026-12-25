@@ -46,11 +46,16 @@ var secretHeaders = []string{
 }
 
 type Server struct {
-	pool           *pgxpool.Pool
-	upstream       *url.URL
-	upstreamKey    string
-	mux            *http.ServeMux
-	requestTimeout time.Duration
+	pool               *pgxpool.Pool
+	upstream           *url.URL
+	upstreamKey        string
+	mux                *http.ServeMux
+	requestTimeout     time.Duration
+	maxInflight        int
+	maxInflightPerUser int
+	inflightMu         sync.Mutex
+	inflightTotal      int
+	inflightUser       map[string]int
 }
 
 type identity struct {
@@ -65,11 +70,14 @@ func New(pool *pgxpool.Pool, cliproxyURL, cliproxyKey string) http.Handler {
 		panic(err)
 	}
 	s := &Server{
-		pool:           pool,
-		upstream:       u,
-		upstreamKey:    cliproxyKey,
-		mux:            http.NewServeMux(),
-		requestTimeout: envDuration("AI_PROXY_REQUEST_TIMEOUT", reservationTTL),
+		pool:               pool,
+		upstream:           u,
+		upstreamKey:        cliproxyKey,
+		mux:                http.NewServeMux(),
+		requestTimeout:     envDuration("AI_PROXY_REQUEST_TIMEOUT", reservationTTL),
+		maxInflight:        envInt("AI_PROXY_MAX_INFLIGHT", 64),
+		maxInflightPerUser: envInt("AI_PROXY_MAX_INFLIGHT_PER_USER", 8),
+		inflightUser:       map[string]int{},
 	}
 	s.mux.HandleFunc("/health", s.health)
 	s.mux.HandleFunc("/v1/usage", s.usage)
@@ -120,6 +128,17 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 			writeAuthError(w, err)
 			return
 		}
+		if !s.acquireInflight(id.UserID) {
+			writeJSON(w, http.StatusTooManyRequests, map[string]any{
+				"type": "error",
+				"error": map[string]any{
+					"type":    "in_flight_limit",
+					"message": "Too many requests are already in progress.",
+				},
+			})
+			return
+		}
+		defer s.releaseInflight(id.UserID)
 		if r.ContentLength > maxRequestBody {
 			writeTooLarge(w)
 			return
@@ -556,6 +575,42 @@ func writeAllowanceExhausted(w http.ResponseWriter) {
 			"message": "Your DevSpace allowance for this provider is used up.",
 		},
 	})
+}
+
+func envInt(name string, fallback int) int {
+	raw := strings.TrimSpace(os.Getenv(name))
+	if raw == "" {
+		return fallback
+	}
+	parsed, err := strconv.Atoi(raw)
+	if err != nil || parsed <= 0 {
+		return fallback
+	}
+	return parsed
+}
+
+func (s *Server) acquireInflight(userID string) bool {
+	s.inflightMu.Lock()
+	defer s.inflightMu.Unlock()
+	if s.inflightTotal >= s.maxInflight || s.inflightUser[userID] >= s.maxInflightPerUser {
+		return false
+	}
+	s.inflightTotal++
+	s.inflightUser[userID]++
+	return true
+}
+
+func (s *Server) releaseInflight(userID string) {
+	s.inflightMu.Lock()
+	defer s.inflightMu.Unlock()
+	if s.inflightTotal > 0 {
+		s.inflightTotal--
+	}
+	if s.inflightUser[userID] > 1 {
+		s.inflightUser[userID]--
+	} else {
+		delete(s.inflightUser, userID)
+	}
 }
 
 func envDuration(name string, fallback time.Duration) time.Duration {
