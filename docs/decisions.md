@@ -60,13 +60,13 @@ Choices made without stopping to ask:
 - Setup mail is not sent. `sendSetupEmail` is the empty hook for a later sender.
 - Server permissions exist now. Server management endpoints do not.
 - Allowances are unchanged. App, release, and quota controls stay for the next stage.
-- Role names are global. A caller can list, edit, delete, assign, or unassign a role only when every grant on that role is within the caller's own permissions and regions.
+- Role names are global. A caller can list, edit, delete, assign, or unassign a role only when every grant on that role is within the caller's own permissions and regions. A role with no permissions is visible only to the owner. Creating or changing a role and its permissions is one transaction, including the history row.
 - A non-owner admin cannot change the owner or anyone who holds a permission or region the caller does not hold. That check lives in `apps/api/src/manage.ts` and is used by every route that acts on another user.
 - `/api/auth/*` forwards only password sign-in and get-session. Other Better Auth routes stay closed so they cannot skip 2FA, disabled accounts, or DevSpace history.
 - GitHub OAuth state is bound to an HttpOnly cookie set when sign-in starts.
 - Replacing confirmed 2FA requires the current factor. The live secret stays in place until the new secret is confirmed.
 - Password and 2FA failures are limited per user as well as per IP. The per-user limits are higher so one address cannot lock a real user out as easily as the per-IP limit locks that address. Each guess takes a lock for its keys, then records the failure in one upsert, so simultaneous password, 2FA, recovery-code, and setup-link attempts cannot slip past the limit.
-- Ownership transfer updates both users in one database transaction.
+- Ownership transfer updates both users and writes the history row in one database transaction.
 - `apps/api/src/app.ts` only builds the Fastify app and registers route modules. Shared owner, region, and scope checks stay in `manage.ts` and `access.ts`.
 
 See [api-permissions.md](api-permissions.md) for the dashboard contract.

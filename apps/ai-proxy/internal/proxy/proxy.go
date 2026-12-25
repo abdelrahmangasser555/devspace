@@ -2,6 +2,8 @@ package proxy
 
 import (
 	"bytes"
+	"compress/flate"
+	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -206,6 +208,7 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 			req.Header.Del("X-Api-Key")
 			req.Header.Set("Authorization", "Bearer "+s.upstreamKey)
 			req.Header.Set("X-Api-Key", s.upstreamKey)
+			req.Header.Del("Accept-Encoding")
 		}
 		proxy.FlushInterval = -1
 		proxy.ErrorHandler = func(rw http.ResponseWriter, _ *http.Request, e error) {
@@ -221,7 +224,7 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 				resp.Header.Del(h)
 			}
 			resp.Header.Del("Www-Authenticate")
-			return nil
+			return decodeCompressedResponse(resp)
 		}
 
 		ctx, cancel := context.WithCancel(r.Context())
@@ -880,6 +883,51 @@ func writeAuthError(w http.ResponseWriter, err error) {
 			"error": map[string]any{"type": "invalid_token", "message": "A valid DevSpace token is required."},
 		})
 	}
+}
+
+type decodedBody struct {
+	io.Reader
+	closers []io.Closer
+}
+
+func (d *decodedBody) Close() error {
+	var err error
+	for _, closer := range d.closers {
+		if closeErr := closer.Close(); closeErr != nil && err == nil {
+			err = closeErr
+		}
+	}
+	return err
+}
+
+func decodeCompressedResponse(resp *http.Response) error {
+	encoding := strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Encoding")))
+	if encoding == "" || encoding == "identity" {
+		return nil
+	}
+	var reader io.Reader
+	var extra io.Closer
+	switch encoding {
+	case "gzip":
+		zr, err := gzip.NewReader(resp.Body)
+		if err != nil {
+			return err
+		}
+		reader = zr
+		extra = zr
+	case "deflate":
+		fr := flate.NewReader(resp.Body)
+		reader = fr
+		extra = fr
+	default:
+		return nil
+	}
+	resp.Body = &decodedBody{Reader: reader, closers: []io.Closer{extra, resp.Body}}
+	resp.Header.Del("Content-Encoding")
+	resp.Header.Del("Content-Length")
+	resp.ContentLength = -1
+	resp.Uncompressed = true
+	return nil
 }
 
 func writeTooLarge(w http.ResponseWriter) {

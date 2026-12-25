@@ -833,6 +833,96 @@ test("GitHub callback requires the browser that started sign-in", async () => {
   assert.equal(signed.status, 200);
 });
 
+test("role writes are atomic, empty roles stay owner-only, and transfer history is recorded", async () => {
+  const owner = await ownerCookie();
+  const created = await api("/v1/admin/roles", {
+    method: "POST",
+    cookie: owner,
+    body: {
+      name: "Atomic role",
+      permissions: [
+        { permission: "users.view", regionId: "roushdy" },
+        { permission: "users.view", regionId: "roushdy" },
+      ],
+    },
+  });
+  assert.equal(created.status, 500);
+  const leftover = await pool.query(`SELECT id FROM roles WHERE name = 'Atomic role'`);
+  assert.equal(leftover.rowCount, 0);
+
+  const role = await api("/v1/admin/roles", {
+    method: "POST",
+    cookie: owner,
+    body: { name: "Replace me", permissions: [{ permission: "users.view", regionId: "roushdy" }] },
+  });
+  assert.equal(role.status, 200, JSON.stringify(role.json));
+  const roleId = (role.json as { role: { id: string } }).role.id;
+  const replaced = await api(`/v1/admin/roles/${roleId}/permissions`, {
+    method: "PUT",
+    cookie: owner,
+    body: {
+      permissions: [
+        { permission: "roles.view", regionId: "roushdy" },
+        { permission: "roles.view", regionId: "roushdy" },
+      ],
+    },
+  });
+  assert.equal(replaced.status, 500);
+  const kept = await pool.query(`SELECT permission FROM role_permissions WHERE role_id = $1`, [roleId]);
+  assert.deepEqual(
+    kept.rows.map((row) => row.permission),
+    ["users.view"],
+  );
+
+  const empty = await api("/v1/admin/roles", {
+    method: "POST",
+    cookie: owner,
+    body: { name: "Empty role", permissions: [] },
+  });
+  assert.equal(empty.status, 200, JSON.stringify(empty.json));
+  const emptyId = (empty.json as { role: { id: string } }).role.id;
+  const manager = await scopedAdmin(owner, "empty-role-manager@devspace.test", [
+    { permission: "roles.view", regionId: "roushdy" },
+    { permission: "roles.manage", regionId: "roushdy" },
+    { permission: "roles.assign", regionId: "roushdy" },
+    { permission: "users.view", regionId: "roushdy" },
+  ]);
+  const list = await api("/v1/admin/roles", { cookie: manager.cookie });
+  const names = ((list.json?.roles as { name: string }[]) ?? []).map((row) => row.name);
+  assert.equal(names.includes("Empty role"), false);
+  const hidden = await api(`/v1/admin/roles/${emptyId}`, { cookie: manager.cookie });
+  assert.equal(hidden.status, 404);
+  const target = await createUser(owner, {
+    name: "Empty Role Target",
+    emails: ["empty-role-target@devspace.test"],
+    regionId: "roushdy",
+  });
+  const assigned = await api(`/v1/admin/users/${target.user.id}/roles`, {
+    method: "POST",
+    cookie: manager.cookie,
+    body: { roleId: emptyId },
+  });
+  assert.equal(assigned.status, 404);
+
+  const successor = await createUser(owner, {
+    name: "History Successor",
+    emails: ["history-successor@devspace.test"],
+    regionId: "roushdy",
+  });
+  const fresh = await ownerCookie();
+  const transferred = await api("/v1/admin/owner/transfer", {
+    method: "POST",
+    cookie: fresh,
+    body: { userId: successor.user.id, relinquish: false },
+  });
+  assert.equal(transferred.status, 200);
+  const history = await pool.query(
+    `SELECT action, target_user_id FROM admin_actions WHERE action = 'owner.transfer' AND target_user_id = $1`,
+    [successor.user.id],
+  );
+  assert.equal(history.rowCount, 1);
+});
+
 test("simultaneous password guesses cannot pass the lockout", async () => {
   const owner = await ownerCookie();
   const created = await createUser(owner, {

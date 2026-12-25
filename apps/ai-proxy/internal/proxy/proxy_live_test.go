@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -345,6 +346,48 @@ func TestClientDisconnectMidStreamChargesEstimate(t *testing.T) {
 	_, reserved, _ := waitSettled(t, pool, user.userID, "codex")
 	if reserved != 0 {
 		t.Fatalf("reserved leftover %d", reserved)
+	}
+}
+
+func TestGzipUpstreamUsageIsCounted(t *testing.T) {
+	pool := liveDB(t)
+	user := seedLiveUser(t, pool, "claude", 1_000_000)
+	upstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var buf bytes.Buffer
+		gz := gzip.NewWriter(&buf)
+		_, _ = gz.Write([]byte(`{"id":"msg_gzip","type":"message","role":"assistant","content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":12,"output_tokens":8}}`))
+		_ = gz.Close()
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Encoding", "gzip")
+		_, _ = w.Write(buf.Bytes())
+	})
+	proxy := startProxy(t, pool, upstream)
+	req, err := http.NewRequest(http.MethodPost, proxy.URL+"/anthropic/v1/messages", bytes.NewReader([]byte(`{"model":"claude-mock","stream":false,"max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+user.token)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept-Encoding", "gzip")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status %d body %s", resp.StatusCode, body)
+	}
+	used, _, _ := waitSettled(t, pool, user.userID, "claude")
+	if used != 20 {
+		t.Fatalf("gzip usage used=%d want 20", used)
+	}
+	var estimated bool
+	if err := pool.QueryRow(context.Background(), `SELECT estimated FROM usage_records WHERE user_id = $1`, user.userID).Scan(&estimated); err != nil {
+		t.Fatal(err)
+	}
+	if estimated {
+		t.Fatal("decoded gzip usage should be recorded as complete usage")
 	}
 }
 

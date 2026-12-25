@@ -39,6 +39,12 @@ export function registerOwnerRoutes({ app, pool, auth }: AppContext) {
         }
         await client.query(`UPDATE "user" SET "isOwner" = FALSE, role = 'admin', "updatedAt" = now() WHERE id = $1`, [user.id]);
       }
+      await recordAction(client, {
+        actorUserId: user.id,
+        action: "owner.transfer",
+        targetUserId: body.userId,
+        after: { relinquish: Boolean(body.relinquish) },
+      });
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK");
@@ -46,12 +52,6 @@ export function registerOwnerRoutes({ app, pool, auth }: AppContext) {
     } finally {
       client.release();
     }
-    await recordAction(pool, {
-      actorUserId: user.id,
-      action: "owner.transfer",
-      targetUserId: body.userId,
-      after: { relinquish: Boolean(body.relinquish) },
-    });
     return { ok: true };
   });
 }
