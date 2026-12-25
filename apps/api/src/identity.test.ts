@@ -41,6 +41,18 @@ function cookieFrom(response: Response): string {
   return session ? session.split(";")[0] : "";
 }
 
+function allCookies(response: Response): string {
+  const cookies = typeof response.headers.getSetCookie === "function" ? response.headers.getSetCookie() : [];
+  return cookies.map((value) => value.split(";")[0]).join("; ");
+}
+
+async function finishGithub(start: { response: Response }) {
+  const authorize = start.response.headers.get("location")!;
+  const back = await fetch(authorize, { redirect: "manual" });
+  const callback = back.headers.get("location")!;
+  return fetch(callback, { redirect: "manual", headers: { cookie: allCookies(start.response) } });
+}
+
 async function api(path: string, options: { method?: string; cookie?: string; body?: unknown; redirect?: RequestRedirect } = {}) {
   const response = await fetch(`${base}${path}`, {
     method: options.method ?? "GET",
@@ -221,23 +233,18 @@ test("GitHub sign-in matches verified registered email and never creates a user"
   githubState = { userId: 7, emails: [{ email: "gh-user@devspace.test", verified: true }] };
   const start = await api("/v1/auth/github/start");
   assert.equal(start.status, 302);
-  const authorize = start.response.headers.get("location")!;
-  const back = await fetch(authorize, { redirect: "manual" });
-  const callback = back.headers.get("location")!;
-  const signed = await fetch(callback, { redirect: "manual" });
+  const signed = await finishGithub(start);
   assert.equal(signed.status, 200);
   assert.ok(cookieFrom(signed));
 
   githubState = { userId: 8, emails: [{ email: "gh-user@devspace.test", verified: false }] };
   const unverifiedStart = await api("/v1/auth/github/start");
-  const unverifiedAuth = await fetch(unverifiedStart.response.headers.get("location")!, { redirect: "manual" });
-  const unverified = await fetch(unverifiedAuth.headers.get("location")!, { redirect: "manual" });
+  const unverified = await finishGithub(unverifiedStart);
   assert.equal(unverified.status, 401);
 
   githubState = { userId: 9, emails: [{ email: "other@devspace.test", verified: true }] };
   const mismatchStart = await api("/v1/auth/github/start");
-  const mismatchAuth = await fetch(mismatchStart.response.headers.get("location")!, { redirect: "manual" });
-  const mismatch = await fetch(mismatchAuth.headers.get("location")!, { redirect: "manual" });
+  const mismatch = await finishGithub(mismatchStart);
   assert.equal(mismatch.status, 401);
 
   await api(`/v1/admin/users/${created.user.id}/sign-in-methods`, {
@@ -247,8 +254,7 @@ test("GitHub sign-in matches verified registered email and never creates a user"
   });
   githubState = { userId: 7, emails: [{ email: "gh-user@devspace.test", verified: true }] };
   const deniedStart = await api("/v1/auth/github/start");
-  const deniedAuth = await fetch(deniedStart.response.headers.get("location")!, { redirect: "manual" });
-  const denied = await fetch(deniedAuth.headers.get("location")!, { redirect: "manual" });
+  const denied = await finishGithub(deniedStart);
   assert.equal(denied.status, 401);
 
   const afterCount = await pool.query(`SELECT COUNT(*)::int AS n FROM "user"`);
@@ -295,8 +301,7 @@ test("2FA is required after password and GitHub, with recovery codes and admin r
 
   githubState = { userId: 11, emails: [{ email: "twofa@devspace.test", verified: true }] };
   const start = await api("/v1/auth/github/start");
-  const authorize = await fetch(start.response.headers.get("location")!, { redirect: "manual" });
-  const github = await fetch(authorize.headers.get("location")!, { redirect: "manual" });
+  const github = await finishGithub(start);
   const githubJson = (await github.json()) as Json;
   assert.equal(githubJson.twoFactorRequired, true);
   assert.equal(cookieFrom(github), "");
@@ -574,4 +579,203 @@ test("owner can grant himself devbox access and read effective permissions", asy
 test("migration keeps a permanent user id", async () => {
   const id = newId("usr");
   assert.match(id, /^usr_/);
+});
+
+async function scopedAdmin(owner: string, email: string, permissions: { permission: string; regionId: string | null }[]) {
+  const role = await api("/v1/admin/roles", {
+    method: "POST",
+    cookie: owner,
+    body: { name: `role-${email}`, permissions },
+  });
+  assert.equal(role.status, 200, JSON.stringify(role.json));
+  const adminUser = await createUser(owner, { name: email, emails: [email], regionId: "roushdy" });
+  await setupPassword(adminUser.setupUrl!, "scoped-admin-pass");
+  await api(`/v1/admin/users/${adminUser.user.id}/roles`, {
+    method: "POST",
+    cookie: owner,
+    body: { roleId: (role.json as { role: { id: string } }).role.id },
+  });
+  const signed = await signIn(email, "scoped-admin-pass");
+  assert.equal(signed.status, 200, JSON.stringify(signed.json));
+  return { cookie: signed.cookie, roleId: (role.json as { role: { id: string } }).role.id, userId: adminUser.user.id };
+}
+
+test("regional admin cannot change the owner or a wider admin", async () => {
+  const owner = await ownerCookie();
+  await pool.query(`UPDATE "user" SET "regionId" = 'roushdy' WHERE id = 'usr_owner'`);
+  const scoped = await scopedAdmin(owner, "takeover-admin@devspace.test", [
+    { permission: "users.view", regionId: "roushdy" },
+    { permission: "users.edit", regionId: "roushdy" },
+    { permission: "users.disable", regionId: "roushdy" },
+    { permission: "users.2fa", regionId: "roushdy" },
+    { permission: "users.setup_links", regionId: "roushdy" },
+    { permission: "devbox.manage", regionId: "roushdy" },
+    { permission: "allowances.manage", regionId: "roushdy" },
+    { permission: "roles.assign", regionId: "roushdy" },
+    { permission: "roles.view", regionId: "roushdy" },
+  ]);
+
+  const ownerEmail = await pool.query(`SELECT id FROM user_emails WHERE user_id = 'usr_owner' AND is_primary = TRUE`);
+  const attacks: Array<[string, string, unknown?]> = [
+    ["POST", "/v1/admin/users/usr_owner/emails", { email: "attacker@devspace.test" }],
+    ["DELETE", `/v1/admin/users/usr_owner/emails/${ownerEmail.rows[0].id}`],
+    ["PUT", "/v1/admin/users/usr_owner/sign-in-methods", { password: true, github: true }],
+    ["PUT", "/v1/admin/users/usr_owner/2fa-policy", { enforced: false }],
+    ["POST", "/v1/admin/users/usr_owner/2fa-reset"],
+    ["POST", "/v1/admin/users/usr_owner/setup-link"],
+    ["PUT", "/v1/admin/users/usr_owner/devbox", { enabled: false }],
+    ["PUT", "/v1/admin/users/usr_owner/allowances", { provider: "claude", meterId: "m", limitUnits: 1 }],
+    ["PATCH", "/v1/admin/users/usr_owner", { name: "Hacked" }],
+    ["POST", "/v1/admin/users/usr_owner/disable", { disabled: true }],
+  ];
+  for (const [method, path, body] of attacks) {
+    const result = await api(path, { method, cookie: scoped.cookie, body });
+    assert.equal(result.status, 403, `${method} ${path} should refuse owner takeover, got ${result.status} ${JSON.stringify(result.json)}`);
+  }
+
+  const wider = await createUser(owner, {
+    name: "Wider",
+    emails: ["wider-admin@devspace.test"],
+    regionId: "roushdy",
+  });
+  await api(`/v1/admin/users/${wider.user.id}/roles`, {
+    method: "POST",
+    cookie: owner,
+    body: { roleId: "role_administrator" },
+  });
+  const widerReset = await api(`/v1/admin/users/${wider.user.id}/2fa-reset`, { method: "POST", cookie: scoped.cookie });
+  assert.equal(widerReset.status, 403);
+  const widerLink = await api(`/v1/admin/users/${wider.user.id}/setup-link`, { method: "POST", cookie: scoped.cookie });
+  assert.equal(widerLink.status, 403);
+});
+
+test("regional role manager cannot see or change another region's roles", async () => {
+  const owner = await ownerCookie();
+  await pool.query(`INSERT INTO regions (id, name) VALUES ('cairo', 'Cairo') ON CONFLICT DO NOTHING`);
+  const cairoRole = await api("/v1/admin/roles", {
+    method: "POST",
+    cookie: owner,
+    body: { name: "Cairo only", permissions: [{ permission: "users.view", regionId: "cairo" }] },
+  });
+  assert.equal(cairoRole.status, 200);
+  const cairoRoleId = (cairoRole.json as { role: { id: string } }).role.id;
+  const scoped = await scopedAdmin(owner, "role-scope-admin@devspace.test", [
+    { permission: "roles.view", regionId: "roushdy" },
+    { permission: "roles.manage", regionId: "roushdy" },
+    { permission: "roles.assign", regionId: "roushdy" },
+    { permission: "users.view", regionId: "roushdy" },
+  ]);
+  const list = await api("/v1/admin/roles", { cookie: scoped.cookie });
+  assert.equal(list.status, 200);
+  const names = ((list.json?.roles as { id: string; name: string }[]) ?? []).map((role) => role.name);
+  assert.equal(names.includes("Cairo only"), false);
+  assert.equal(names.includes("Administrator"), false);
+  const get = await api(`/v1/admin/roles/${cairoRoleId}`, { cookie: scoped.cookie });
+  assert.equal(get.status, 404);
+  const patch = await api(`/v1/admin/roles/${cairoRoleId}`, { method: "PATCH", cookie: scoped.cookie, body: { name: "Nope" } });
+  assert.equal(patch.status, 404);
+  const perms = await api(`/v1/admin/roles/${cairoRoleId}/permissions`, {
+    method: "PUT",
+    cookie: scoped.cookie,
+    body: { permissions: [{ permission: "users.view", regionId: "roushdy" }] },
+  });
+  assert.equal(perms.status, 404);
+  const del = await api(`/v1/admin/roles/${cairoRoleId}`, { method: "DELETE", cookie: scoped.cookie });
+  assert.equal(del.status, 404);
+});
+
+test("2FA guesses are limited per user across new challenges", async () => {
+  const owner = await ownerCookie();
+  const created = await createUser(owner, {
+    name: "Guess 2FA",
+    emails: ["guess-2fa@devspace.test"],
+    regionId: "roushdy",
+    twoFactorEnforced: true,
+  });
+  await setupPassword(created.setupUrl!, "guess-2fa-pass");
+  const first = await signIn("guess-2fa@devspace.test", "guess-2fa-pass");
+  const setup = await api("/v1/2fa/setup", { method: "POST", cookie: first.cookie });
+  const secret = String(setup.json?.secret);
+  await api("/v1/2fa/confirm", { method: "POST", cookie: first.cookie, body: { code: totpAt(secret) } });
+
+  let lastStatus = 0;
+  for (let i = 0; i < 12; i += 1) {
+    const challenged = await signIn("guess-2fa@devspace.test", "guess-2fa-pass");
+    const verify = await api("/v1/auth/2fa/verify", {
+      method: "POST",
+      body: { challengeToken: challenged.json?.challengeToken, code: "000000" },
+    });
+    lastStatus = verify.status;
+    if (verify.status === 429) break;
+  }
+  assert.equal(lastStatus, 429);
+});
+
+test("replacing confirmed 2FA requires the current factor", async () => {
+  const owner = await ownerCookie();
+  const created = await createUser(owner, {
+    name: "Replace 2FA",
+    emails: ["replace-2fa@devspace.test"],
+    regionId: "roushdy",
+  });
+  await setupPassword(created.setupUrl!, "replace-2fa-pass");
+  const signed = await signIn("replace-2fa@devspace.test", "replace-2fa-pass");
+  const setup = await api("/v1/2fa/setup", { method: "POST", cookie: signed.cookie });
+  const secret = String(setup.json?.secret);
+  await api("/v1/2fa/confirm", { method: "POST", cookie: signed.cookie, body: { code: totpAt(secret) } });
+  const again = await signIn("replace-2fa@devspace.test", "replace-2fa-pass");
+  const verified = await api("/v1/auth/2fa/verify", {
+    method: "POST",
+    body: { challengeToken: again.json?.challengeToken, code: totpAt(secret) },
+  });
+  const replace = await api("/v1/2fa/setup", { method: "POST", cookie: verified.cookie });
+  assert.equal(replace.status, 403);
+  const withCode = await api("/v1/2fa/setup", { method: "POST", cookie: verified.cookie, body: { code: totpAt(secret) } });
+  assert.equal(withCode.status, 200);
+});
+
+test("GitHub callback requires the browser that started sign-in", async () => {
+  const owner = await ownerCookie();
+  await createUser(owner, {
+    name: "GitHub State",
+    emails: ["gh-state@devspace.test"],
+    regionId: "roushdy",
+    allowPassword: true,
+    allowGithub: true,
+  });
+  githubState = { userId: 21, emails: [{ email: "gh-state@devspace.test", verified: true }] };
+  const start = await api("/v1/auth/github/start");
+  const authorize = start.response.headers.get("location")!;
+  const back = await fetch(authorize, { redirect: "manual" });
+  const callback = back.headers.get("location")!;
+  const stolen = await fetch(callback, { redirect: "manual" });
+  assert.equal(stolen.status, 401);
+  const restart = await api("/v1/auth/github/start");
+  const signed = await finishGithub(restart);
+  assert.equal(signed.status, 200);
+});
+
+test("Better Auth passthrough exposes only needed endpoints", async () => {
+  const paths = [
+    "/api/auth/sign-up/email",
+    "/api/auth/sign-up/email/",
+    "/api/auth/change-password",
+    "/api/auth/update-user",
+    "/api/auth/change-email",
+    "/api/auth/delete-user",
+    "/api/auth/request-password-reset",
+    "/api/auth/reset-password",
+    "/api/auth/ok",
+  ];
+  for (const path of paths) {
+    const result = await api(path, { method: "POST", body: { email: "x@example.com", password: "password123" } });
+    assert.ok(result.status === 403 || result.status === 404, `${path} should not be forwarded, got ${result.status}`);
+  }
+  const encoded = await api("/api/auth/sign-up%2Femail", {
+    method: "POST",
+    body: { email: "encoded@example.com", password: "password123", name: "Encoded" },
+  });
+  assert.ok(encoded.status === 403 || encoded.status === 404);
+  const users = await pool.query(`SELECT 1 FROM user_emails WHERE email = 'encoded@example.com'`);
+  assert.equal(users.rowCount, 0);
 });

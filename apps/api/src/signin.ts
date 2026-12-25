@@ -11,7 +11,7 @@ import {
   passwordHashFor,
   randomToken,
 } from "./identity.js";
-import { assertNotLocked, clearFailures, rateKey, recordFailure } from "./rate-limit.js";
+import { assertNotLocked, clearFailures, RATE_LIMITS, rateKey, recordFailure } from "./rate-limit.js";
 import { decryptSecret, hashRecoveryCode, verifyTotp } from "./totp.js";
 import { env } from "./env.js";
 
@@ -23,16 +23,21 @@ export async function handlePasswordSignIn(pool: Pool, request: FastifyRequest, 
   const email = (body.email ?? "").trim();
   const password = body.password ?? "";
   const ip = request.ip;
-  const key = rateKey([email || "missing", ip, "password"]);
-  if (!(await assertNotLocked(pool, key, "sign_in"))) {
+  const ipKey = rateKey([email || "missing", ip, "password"]);
+  const emailKey = rateKey([email || "missing", "password-email"]);
+  if (!(await assertNotLocked(pool, ipKey, "sign_in")) || !(await assertNotLocked(pool, emailKey, "sign_in_email"))) {
     return reply.code(429).send({ error: "Too many attempts. Try again later." });
   }
   if (!email || !password) {
-    await recordFailure(pool, key, "sign_in");
+    await recordPasswordFailure(pool, ipKey, emailKey, null);
     return reply.code(401).send(GENERIC_SIGN_IN);
   }
 
   const userId = await findUserIdByEmail(pool, email);
+  const userKey = userId ? rateKey([userId, "password-user"]) : null;
+  if (userKey && !(await assertNotLocked(pool, userKey, "sign_in_user"))) {
+    return reply.code(429).send({ error: "Too many attempts. Try again later." });
+  }
   const dummyHash = await passwordHashFor(pool, userId ?? "missing");
   if (!userId) {
     try {
@@ -40,7 +45,7 @@ export async function handlePasswordSignIn(pool: Pool, request: FastifyRequest, 
     } catch {
       // Keep the failure path identical whether or not the email exists.
     }
-    await recordFailure(pool, key, "sign_in");
+    await recordPasswordFailure(pool, ipKey, emailKey, null);
     return reply.code(401).send(GENERIC_SIGN_IN);
   }
 
@@ -48,12 +53,20 @@ export async function handlePasswordSignIn(pool: Pool, request: FastifyRequest, 
   const hash = await passwordHashFor(pool, userId);
   const passwordOk = hash ? await verifyPassword({ hash, password }) : false;
   if (!user || user.disabled || !user.methods.has("password") || !passwordOk) {
-    await recordFailure(pool, key, "sign_in");
+    await recordPasswordFailure(pool, ipKey, emailKey, userKey);
     return reply.code(401).send(GENERIC_SIGN_IN);
   }
 
-  await clearFailures(pool, key, "sign_in");
+  await clearFailures(pool, ipKey, "sign_in");
+  await clearFailures(pool, emailKey, "sign_in_email");
+  if (userKey) await clearFailures(pool, userKey, "sign_in_user");
   return finishPrimarySignIn(pool, request, reply, userId, "password");
+}
+
+async function recordPasswordFailure(pool: Pool, ipKey: string, emailKey: string, userKey: string | null) {
+  await recordFailure(pool, ipKey, "sign_in", RATE_LIMITS.signInIp);
+  await recordFailure(pool, emailKey, "sign_in_email", RATE_LIMITS.signInEmail);
+  if (userKey) await recordFailure(pool, userKey, "sign_in_user", RATE_LIMITS.signInUser);
 }
 
 export async function finishPrimarySignIn(
@@ -107,18 +120,24 @@ export async function handleTwoFactorVerify(pool: Pool, request: FastifyRequest,
     [hashSecret(challengeToken)],
   );
   const row = challenge.rows[0];
+  const userKey = row?.user_id ? rateKey([row.user_id, "2fa-user"]) : null;
+  if (userKey && !(await assertNotLocked(pool, userKey, "two_factor_user"))) {
+    return reply.code(429).send({ error: "Too many attempts. Try again later." });
+  }
   if (!row || row.consumed_at || new Date(row.expires_at).getTime() < Date.now() || row.kind !== "totp") {
-    await recordFailure(pool, key, "two_factor");
+    await recordFailure(pool, key, "two_factor", RATE_LIMITS.twoFactorChallenge);
     return reply.code(401).send(GENERIC_2FA);
   }
   if (row.attempts >= 5) {
-    await recordFailure(pool, key, "two_factor");
+    await recordFailure(pool, key, "two_factor", RATE_LIMITS.twoFactorChallenge);
+    if (userKey) await recordFailure(pool, userKey, "two_factor_user", RATE_LIMITS.twoFactorUser);
     return reply.code(429).send({ error: "Too many attempts. Try again later." });
   }
 
   const user = await loadUserAuth(pool, row.user_id);
   if (!user || user.disabled || !user.twoFactorEnabled) {
-    await recordFailure(pool, key, "two_factor");
+    await recordFailure(pool, key, "two_factor", RATE_LIMITS.twoFactorChallenge);
+    if (userKey) await recordFailure(pool, userKey, "two_factor_user", RATE_LIMITS.twoFactorUser);
     return reply.code(401).send(GENERIC_2FA);
   }
 
@@ -144,12 +163,14 @@ export async function handleTwoFactorVerify(pool: Pool, request: FastifyRequest,
 
   await pool.query(`UPDATE auth_challenges SET attempts = attempts + 1 WHERE id = $1`, [row.id]);
   if (!ok) {
-    await recordFailure(pool, key, "two_factor");
+    await recordFailure(pool, key, "two_factor", RATE_LIMITS.twoFactorChallenge);
+    if (userKey) await recordFailure(pool, userKey, "two_factor_user", RATE_LIMITS.twoFactorUser);
     return reply.code(401).send(GENERIC_2FA);
   }
 
   await pool.query(`UPDATE auth_challenges SET consumed_at = now() WHERE id = $1`, [row.id]);
   await clearFailures(pool, key, "two_factor");
+  if (userKey) await clearFailures(pool, userKey, "two_factor_user");
   const token = await createSession(pool, row.user_id, request.ip, request.headers["user-agent"]);
   await setSessionCookie(reply, token);
   return reply.send({ ok: true, user: { id: row.user_id } });

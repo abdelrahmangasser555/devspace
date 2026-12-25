@@ -1,6 +1,9 @@
 package proxy
 
-import "testing"
+import (
+	"bytes"
+	"testing"
+)
 
 func TestParseClaudeSSEUsage(t *testing.T) {
 	body := []byte("event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":11,\"output_tokens\":0}}}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":7}}\n\n")
@@ -21,6 +24,64 @@ func TestParseCodexSSEUsage(t *testing.T) {
 func TestBearer(t *testing.T) {
 	if hashToken("dsp_abc") == "dsp_abc" {
 		t.Fatal("hash must not equal plaintext")
+	}
+}
+
+func TestAllowedProxyRoute(t *testing.T) {
+	if _, ok := allowedProxyRoute("POST", "/anthropic/v1/messages", "claude", "/anthropic"); !ok {
+		t.Fatal("claude messages should be allowed")
+	}
+	if _, ok := allowedProxyRoute("POST", "/codex/v1/responses", "codex", "/codex"); !ok {
+		t.Fatal("codex responses should be allowed")
+	}
+	denied := [][4]string{
+		{"POST", "/anthropic/v1/responses", "claude", "/anthropic"},
+		{"POST", "/anthropic/v0/management", "claude", "/anthropic"},
+		{"GET", "/anthropic/v1/messages", "claude", "/anthropic"},
+		{"POST", "/codex/v1/messages", "codex", "/codex"},
+		{"POST", "/codex/v1/chat/completions", "codex", "/codex"},
+	}
+	for _, row := range denied {
+		if _, ok := allowedProxyRoute(row[0], row[1], row[2], row[3]); ok {
+			t.Fatalf("expected deny for %v", row)
+		}
+	}
+}
+
+func TestCleanProxyPathRejectsOddPaths(t *testing.T) {
+	if _, ok := cleanProxyPath("/anthropic/v1/../v0/management", ""); ok {
+		t.Fatal("dot segments must be rejected")
+	}
+	if _, ok := cleanProxyPath("/anthropic/v1/messages", "/anthropic/%2e%2e/v0/management"); ok {
+		t.Fatal("encoded traversal must be rejected")
+	}
+	cleaned, ok := cleanProxyPath("/anthropic/v1/messages", "/anthropic/v1/messages")
+	if !ok || cleaned != "/anthropic/v1/messages" {
+		t.Fatalf("got %q %v", cleaned, ok)
+	}
+}
+
+func TestModelMustMatchProvider(t *testing.T) {
+	if !modelAllowed("claude", "claude-mock") || modelAllowed("claude", "codex-mock") {
+		t.Fatal("claude provider must only accept claude models")
+	}
+	if !modelAllowed("codex", "codex-mock") || modelAllowed("codex", "claude-mock") {
+		t.Fatal("codex provider must only accept codex models")
+	}
+}
+
+func TestStreamingUsageSurvivesLongResponses(t *testing.T) {
+	var scanner usageScanner
+	padding := bytes.Repeat([]byte("event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}}\n\n"), 40000)
+	if len(padding) < 2_000_000 {
+		t.Fatalf("padding too small: %d", len(padding))
+	}
+	_, _ = scanner.Write([]byte("event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":11,\"output_tokens\":0}}}\n\n"))
+	_, _ = scanner.Write(padding)
+	_, _ = scanner.Write([]byte("event: message_delta\ndata: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":7}}\n\n"))
+	units, inTok, outTok := scanner.Usage()
+	if inTok != 11 || outTok != 7 || units != 18 {
+		t.Fatalf("got units=%d in=%d out=%d", units, inTok, outTok)
 	}
 }
 

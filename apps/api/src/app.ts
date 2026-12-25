@@ -6,12 +6,17 @@ import { createAuth, type Auth } from "./auth.js";
 import { env } from "./env.js";
 import {
   can,
+  canManageUser,
   canSeeUserRegion,
+  grantsWithinScope,
   hasAnyAdminAccess,
   holdsGrant,
   loadEffectiveAccess,
+  loadRoleGrants,
   regionsFor,
+  roleInScope,
 } from "./access.js";
+import { ALLOWED_AUTH_ROUTES, normalizeAuthPath } from "./auth-path.js";
 import { recordAction } from "./audit.js";
 import { isPermission, PERMISSIONS, type Permission } from "./permissions.js";
 import {
@@ -45,7 +50,7 @@ import {
   verifyTotp,
 } from "./totp.js";
 import { clearSessionCookie } from "./cookies.js";
-import { assertNotLocked, rateKey, recordFailure } from "./rate-limit.js";
+import { assertNotLocked, clearFailures, RATE_LIMITS, rateKey, recordFailure } from "./rate-limit.js";
 
 export type AppDeps = {
   pool?: DbPool;
@@ -68,14 +73,18 @@ export async function buildApp(deps: AppDeps = {}) {
     method: ["GET", "POST"],
     url: "/api/auth/*",
     async handler(request, reply) {
-      const path = request.url.split("?")[0];
+      const path = normalizeAuthPath(request.url);
+      if (!path) return reply.code(403).send({ error: "This auth endpoint is not available." });
       if (request.method === "POST" && path === "/api/auth/sign-in/email") {
         return handlePasswordSignIn(pool, request, reply);
       }
-      if (request.method === "POST" && (path === "/api/auth/sign-up/email" || path.startsWith("/api/auth/sign-up"))) {
+      if (path === "/api/auth/sign-up/email" || path.startsWith("/api/auth/sign-up")) {
         return reply.code(403).send({ error: "Public sign-up is disabled." });
       }
-      const url = new URL(request.url, env.authUrl);
+      if (!ALLOWED_AUTH_ROUTES.has(`${request.method} ${path}`)) {
+        return reply.code(403).send({ error: "This auth endpoint is not available." });
+      }
+      const url = new URL(path, env.authUrl);
       const headers = fromNodeHeaders(request.headers);
       const req = new Request(url.toString(), {
         method: request.method,
@@ -83,11 +92,51 @@ export async function buildApp(deps: AppDeps = {}) {
         ...(request.body ? { body: JSON.stringify(request.body) } : {}),
       });
       const response = await auth.handler(req);
+      if (path === "/api/auth/get-session") {
+        const sessionUser = await loadSessionUser(auth, pool, request);
+        if (sessionUser?.disabled) {
+          return reply.code(401).send(null);
+        }
+      }
       reply.status(response.status);
       response.headers.forEach((value, key) => reply.header(key, value));
       return reply.send(response.body ? await response.text() : null);
     },
   });
+
+  async function proveCurrentFactor(
+    userId: string,
+    secretEncrypted: string,
+    body: { code?: string; recoveryCode?: string },
+  ): Promise<boolean> {
+    if (body.recoveryCode) {
+      const used = await pool.query(
+        `SELECT id FROM user_recovery_codes WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL`,
+        [userId, hashRecoveryCode(body.recoveryCode)],
+      );
+      return Boolean(used.rowCount);
+    }
+    if (!body.code) return false;
+    const secret = decryptSecret(secretEncrypted, env.authSecret);
+    return verifyTotp(secret, body.code);
+  }
+
+  async function refuseUnmanagedUser(
+    admin: { access: Awaited<ReturnType<typeof loadEffectiveAccess>> },
+    existing: { id: string; regionId: string | null } | null,
+    permission: Parameters<typeof canSeeUserRegion>[1],
+    reply: FastifyReply,
+  ): Promise<boolean> {
+    if (!existing || !canSeeUserRegion(admin.access, permission, existing.regionId)) {
+      reply.code(404).send({ error: "User not found." });
+      return true;
+    }
+    if (!(await canManageUser(pool, admin.access, existing.id))) {
+      reply.code(403).send({ error: "You cannot change this user." });
+      return true;
+    }
+    return false;
+  }
 
   app.get("/health", async () => ({ ok: true, service: "api" }));
 
@@ -100,7 +149,8 @@ export async function buildApp(deps: AppDeps = {}) {
     const body = (request.body ?? {}) as { password?: string };
     const ip = request.ip;
     const key = rateKey([token, ip, "setup"]);
-    if (!(await assertNotLocked(pool, key, "setup"))) {
+    const tokenKey = rateKey([token, "setup-token"]);
+    if (!(await assertNotLocked(pool, key, "setup")) || !(await assertNotLocked(pool, tokenKey, "setup_token"))) {
       return reply.code(429).send({ error: "Too many attempts. Try again later." });
     }
     if (!body.password || body.password.length < 8) {
@@ -113,6 +163,7 @@ export async function buildApp(deps: AppDeps = {}) {
     const row = link.rows[0];
     if (!row || row.used_at || new Date(row.expires_at).getTime() < Date.now()) {
       await recordFailure(pool, key, "setup");
+      await recordFailure(pool, tokenKey, "setup_token", RATE_LIMITS.setupToken);
       return reply.code(400).send({ error: "This setup link is invalid or has expired." });
     }
     const user = await pool.query(`SELECT disabled FROM "user" WHERE id = $1`, [row.user_id]);
@@ -166,6 +217,22 @@ export async function buildApp(deps: AppDeps = {}) {
   app.post("/v1/2fa/setup", async (request, reply) => {
     const user = await requireUser(auth, pool, request, reply, { allowTwoFactorSetup: true });
     if (!user) return;
+    const body = (request.body ?? {}) as { code?: string; recoveryCode?: string };
+    const confirmed = await pool.query(
+      `SELECT secret_encrypted FROM user_totp WHERE user_id = $1 AND confirmed_at IS NOT NULL`,
+      [user.id],
+    );
+    if (confirmed.rowCount) {
+      const replaceKey = rateKey([user.id, "2fa-replace"]);
+      if (!(await assertNotLocked(pool, replaceKey, "two_factor_replace"))) {
+        return reply.code(429).send({ error: "Too many attempts. Try again later." });
+      }
+      const proved = await proveCurrentFactor(user.id, confirmed.rows[0].secret_encrypted, body);
+      if (!proved) {
+        await recordFailure(pool, replaceKey, "two_factor_replace", RATE_LIMITS.twoFactorReplace);
+        return reply.code(403).send({ error: "The current two-factor code is required to replace 2FA." });
+      }
+    }
     const secret = generateTotpSecret();
     await pool.query(
       `INSERT INTO user_totp (user_id, secret_encrypted, confirmed_at)
@@ -179,11 +246,16 @@ export async function buildApp(deps: AppDeps = {}) {
   app.post("/v1/2fa/confirm", async (request, reply) => {
     const user = await requireUser(auth, pool, request, reply, { allowTwoFactorSetup: true });
     if (!user) return;
+    const confirmKey = rateKey([user.id, "2fa-confirm"]);
+    if (!(await assertNotLocked(pool, confirmKey, "two_factor_confirm"))) {
+      return reply.code(429).send({ error: "Too many attempts. Try again later." });
+    }
     const body = (request.body ?? {}) as { code?: string };
     const row = await pool.query(`SELECT secret_encrypted FROM user_totp WHERE user_id = $1`, [user.id]);
     if (!row.rowCount) return reply.code(400).send({ error: "Start two-factor setup first." });
     const secret = decryptSecret(row.rows[0].secret_encrypted, env.authSecret);
     if (!body.code || !verifyTotp(secret, body.code)) {
+      await recordFailure(pool, confirmKey, "two_factor_confirm", RATE_LIMITS.twoFactorUser);
       return reply.code(400).send({ error: "Verification failed." });
     }
     const codes = generateRecoveryCodes();
@@ -196,6 +268,7 @@ export async function buildApp(deps: AppDeps = {}) {
       );
     }
     await pool.query(`UPDATE "user" SET "twoFactorEnabled" = TRUE, "updatedAt" = now() WHERE id = $1`, [user.id]);
+    await clearFailures(pool, confirmKey, "two_factor_confirm");
     return { ok: true, recoveryCodes: codes };
   });
 
@@ -428,12 +501,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
-    if (!existing || !canSeeUserRegion(admin.access, "users.edit", existing.regionId)) {
-      return reply.code(404).send({ error: "User not found." });
-    }
-    if (existing.isOwner && !admin.isOwner) {
-      return reply.code(403).send({ error: "Only the owner can change the owner." });
-    }
+    if ((await refuseUnmanagedUser(admin, existing, "users.edit", reply)) || !existing) return;
     const body = (request.body ?? {}) as { name?: string };
     const name = body.name?.trim();
     if (!name) return reply.code(400).send({ error: "name is required." });
@@ -454,12 +522,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
-    if (!existing || !canSeeUserRegion(admin.access, "users.disable", existing.regionId)) {
-      return reply.code(404).send({ error: "User not found." });
-    }
-    if (existing.isOwner && !admin.isOwner) {
-      return reply.code(403).send({ error: "Only the owner can change the owner." });
-    }
+    if ((await refuseUnmanagedUser(admin, existing, "users.disable", reply)) || !existing) return;
     if (disabled && existing.isOwner && (await ownerCount(pool)) <= 1) {
       return reply.code(409).send({ error: "The last owner cannot be disabled." });
     }
@@ -487,9 +550,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
-    if (!existing || !canSeeUserRegion(admin.access, "users.edit", existing.regionId)) {
-      return reply.code(404).send({ error: "User not found." });
-    }
+    if ((await refuseUnmanagedUser(admin, existing, "users.edit", reply)) || !existing) return;
     const body = (request.body ?? {}) as { email?: string; primary?: boolean };
     const email = normalizeEmail(body.email ?? "");
     if (!email) return reply.code(400).send({ error: "email is required." });
@@ -520,9 +581,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id, emailId } = request.params as { id: string; emailId: string };
     const existing = await loadAdminUser(pool, id);
-    if (!existing || !canSeeUserRegion(admin.access, "users.edit", existing.regionId)) {
-      return reply.code(404).send({ error: "User not found." });
-    }
+    if ((await refuseUnmanagedUser(admin, existing, "users.edit", reply)) || !existing) return;
     if (existing.emails.length <= 1) {
       return reply.code(400).send({ error: "A user must keep at least one email." });
     }
@@ -553,9 +612,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
-    if (!existing || !canSeeUserRegion(admin.access, "users.edit", existing.regionId)) {
-      return reply.code(404).send({ error: "User not found." });
-    }
+    if ((await refuseUnmanagedUser(admin, existing, "users.edit", reply)) || !existing) return;
     const body = (request.body ?? {}) as { password?: boolean; github?: boolean };
     const password = body.password ?? existing.signInMethods.password;
     const github = body.github ?? existing.signInMethods.github;
@@ -579,9 +636,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
-    if (!existing || !canSeeUserRegion(admin.access, "users.2fa", existing.regionId)) {
-      return reply.code(404).send({ error: "User not found." });
-    }
+    if ((await refuseUnmanagedUser(admin, existing, "users.2fa", reply)) || !existing) return;
     const body = (request.body ?? {}) as { enforced?: boolean };
     if (typeof body.enforced !== "boolean") return reply.code(400).send({ error: "enforced is required." });
     await pool.query(`UPDATE "user" SET "twoFactorEnforced" = $2, "updatedAt" = now() WHERE id = $1`, [id, body.enforced]);
@@ -602,9 +657,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
-    if (!existing || !canSeeUserRegion(admin.access, "users.2fa", existing.regionId)) {
-      return reply.code(404).send({ error: "User not found." });
-    }
+    if ((await refuseUnmanagedUser(admin, existing, "users.2fa", reply)) || !existing) return;
     await pool.query(`DELETE FROM user_totp WHERE user_id = $1`, [id]);
     await pool.query(`DELETE FROM user_recovery_codes WHERE user_id = $1`, [id]);
     await pool.query(`UPDATE "user" SET "twoFactorEnabled" = FALSE, "updatedAt" = now() WHERE id = $1`, [id]);
@@ -625,9 +678,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
-    if (!existing || !canSeeUserRegion(admin.access, "users.setup_links", existing.regionId)) {
-      return reply.code(404).send({ error: "User not found." });
-    }
+    if ((await refuseUnmanagedUser(admin, existing, "users.setup_links", reply)) || !existing) return;
     if (!existing.signInMethods.password) {
       return reply.code(400).send({ error: "Password sign-in is not enabled for this user." });
     }
@@ -647,9 +698,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
-    if (!existing || !canSeeUserRegion(admin.access, "devbox.manage", existing.regionId)) {
-      return reply.code(404).send({ error: "User not found." });
-    }
+    if ((await refuseUnmanagedUser(admin, existing, "devbox.manage", reply)) || !existing) return;
     const body = (request.body ?? {}) as { enabled?: boolean; regionId?: string | null };
     const enabled = body.enabled ?? existing.devboxEnabled;
     const regionId = body.regionId === undefined ? existing.regionId : body.regionId;
@@ -681,9 +730,7 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
-    if (!existing || !canSeeUserRegion(admin.access, "allowances.manage", existing.regionId)) {
-      return reply.code(404).send({ error: "User not found." });
-    }
+    if ((await refuseUnmanagedUser(admin, existing, "allowances.manage", reply)) || !existing) return;
     const body = (request.body ?? {}) as {
       provider?: string;
       meterId?: string;
@@ -762,14 +809,15 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const roles = await pool.query(`SELECT id, name, description, built_in, created_at FROM roles ORDER BY name`);
     const permissions = await pool.query(`SELECT role_id, permission, region_id FROM role_permissions`);
-    return {
-      roles: roles.rows.map((role) => ({
-        ...role,
-        permissions: permissions.rows
-          .filter((row) => row.role_id === role.id)
-          .map((row) => ({ permission: row.permission, regionId: row.region_id })),
-      })),
-    };
+    const visible = [];
+    for (const role of roles.rows) {
+      const grants = permissions.rows
+        .filter((row) => row.role_id === role.id)
+        .map((row) => ({ permission: row.permission as string, regionId: (row.region_id as string | null) ?? null }));
+      if (!admin.access.isOwner && !grantsWithinScope(admin.access, grants)) continue;
+      visible.push({ ...role, permissions: grants });
+    }
+    return { roles: visible };
   });
 
   app.post("/v1/admin/roles", async (request, reply) => {
@@ -813,15 +861,14 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const role = await pool.query(`SELECT id, name, description, built_in, created_at FROM roles WHERE id = $1`, [id]);
-    if (!role.rowCount) return reply.code(404).send({ error: "Role not found." });
-    const permissions = await pool.query(
-      `SELECT permission, region_id FROM role_permissions WHERE role_id = $1`,
-      [id],
-    );
+    if (!role.rowCount || !(await roleInScope(pool, admin.access, id))) {
+      return reply.code(404).send({ error: "Role not found." });
+    }
+    const grants = await loadRoleGrants(pool, id);
     return {
       role: {
         ...role.rows[0],
-        permissions: permissions.rows.map((row) => ({ permission: row.permission, regionId: row.region_id })),
+        permissions: grants,
       },
     };
   });
@@ -831,7 +878,9 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const role = await pool.query(`SELECT id, name, description, built_in FROM roles WHERE id = $1`, [id]);
-    if (!role.rowCount) return reply.code(404).send({ error: "Role not found." });
+    if (!role.rowCount || !(await roleInScope(pool, admin.access, id))) {
+      return reply.code(404).send({ error: "Role not found." });
+    }
     if (role.rows[0].built_in && !admin.isOwner) {
       return reply.code(403).send({ error: "Only the owner can change a built-in role." });
     }
@@ -854,7 +903,9 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const role = await pool.query(`SELECT id, built_in FROM roles WHERE id = $1`, [id]);
-    if (!role.rowCount) return reply.code(404).send({ error: "Role not found." });
+    if (!role.rowCount || !(await roleInScope(pool, admin.access, id))) {
+      return reply.code(404).send({ error: "Role not found." });
+    }
     if (role.rows[0].built_in && !admin.isOwner) {
       return reply.code(403).send({ error: "Only the owner can change a built-in role." });
     }
@@ -885,7 +936,9 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const role = await pool.query(`SELECT id, name, built_in FROM roles WHERE id = $1`, [id]);
-    if (!role.rowCount) return reply.code(404).send({ error: "Role not found." });
+    if (!role.rowCount || !(await roleInScope(pool, admin.access, id))) {
+      return reply.code(404).send({ error: "Role not found." });
+    }
     if (role.rows[0].built_in) return reply.code(400).send({ error: "Built-in roles cannot be deleted." });
     await pool.query(`DELETE FROM roles WHERE id = $1`, [id]);
     await recordAction(pool, {
@@ -902,21 +955,17 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
-    if (!existing || !canSeeUserRegion(admin.access, "roles.assign", existing.regionId)) {
-      return reply.code(404).send({ error: "User not found." });
-    }
-    if (existing.isOwner && !admin.isOwner) {
-      return reply.code(403).send({ error: "Only the owner can change the owner." });
-    }
+    if ((await refuseUnmanagedUser(admin, existing, "roles.assign", reply)) || !existing) return;
     const body = (request.body ?? {}) as { roleId?: string };
     if (!body.roleId) return reply.code(400).send({ error: "roleId is required." });
-    const grants = await pool.query(`SELECT permission, region_id FROM role_permissions WHERE role_id = $1`, [body.roleId]);
     const role = await pool.query(`SELECT id FROM roles WHERE id = $1`, [body.roleId]);
-    if (!role.rowCount) return reply.code(404).send({ error: "Role not found." });
-    const denied = grants.rows.find(
-      (grant) => !isPermission(grant.permission) || !holdsGrant(admin.access, grant.permission, grant.region_id),
-    );
-    if (denied) return reply.code(403).send({ error: "You cannot grant a permission or region you do not hold." });
+    if (!role.rowCount || !(await roleInScope(pool, admin.access, body.roleId))) {
+      return reply.code(404).send({ error: "Role not found." });
+    }
+    const grants = await loadRoleGrants(pool, body.roleId);
+    if (!grantsWithinScope(admin.access, grants)) {
+      return reply.code(403).send({ error: "You cannot grant a permission or region you do not hold." });
+    }
     await pool.query(
       `INSERT INTO user_roles (user_id, role_id, assigned_by) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
       [id, body.roleId, admin.id],
@@ -937,8 +986,10 @@ export async function buildApp(deps: AppDeps = {}) {
     if (!admin) return;
     const { id, roleId } = request.params as { id: string; roleId: string };
     const existing = await loadAdminUser(pool, id);
-    if (!existing || !canSeeUserRegion(admin.access, "roles.assign", existing.regionId)) {
-      return reply.code(404).send({ error: "User not found." });
+    if ((await refuseUnmanagedUser(admin, existing, "roles.assign", reply)) || !existing) return;
+    const role = await pool.query(`SELECT id FROM roles WHERE id = $1`, [roleId]);
+    if (!role.rowCount || !(await roleInScope(pool, admin.access, roleId))) {
+      return reply.code(404).send({ error: "Role not found." });
     }
     await pool.query(`DELETE FROM user_roles WHERE user_id = $1 AND role_id = $2`, [id, roleId]);
     await recordAction(pool, {
@@ -1016,15 +1067,38 @@ export async function buildApp(deps: AppDeps = {}) {
     }
     const body = (request.body ?? {}) as { userId?: string; relinquish?: boolean };
     if (!body.userId) return reply.code(400).send({ error: "userId is required." });
-    const target = await loadAdminUser(pool, body.userId);
-    if (!target) return reply.code(404).send({ error: "User not found." });
-    if (target.disabled) return reply.code(400).send({ error: "Cannot transfer ownership to a disabled user." });
-    await pool.query(`UPDATE "user" SET "isOwner" = TRUE, role = 'owner', "updatedAt" = now() WHERE id = $1`, [body.userId]);
-    if (body.relinquish && body.userId !== user.id) {
-      if ((await ownerCount(pool)) <= 1) {
-        return reply.code(409).send({ error: "The system cannot be left without an owner." });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const actor = await client.query(`SELECT id, "isOwner", disabled FROM "user" WHERE id = $1 FOR UPDATE`, [user.id]);
+      if (!actor.rowCount || !actor.rows[0].isOwner || actor.rows[0].disabled) {
+        await client.query("ROLLBACK");
+        return reply.code(403).send({ error: "Only the owner can change the owner." });
       }
-      await pool.query(`UPDATE "user" SET "isOwner" = FALSE, role = 'admin', "updatedAt" = now() WHERE id = $1`, [user.id]);
+      const target = await client.query(`SELECT id, disabled FROM "user" WHERE id = $1 FOR UPDATE`, [body.userId]);
+      if (!target.rowCount) {
+        await client.query("ROLLBACK");
+        return reply.code(404).send({ error: "User not found." });
+      }
+      if (target.rows[0].disabled) {
+        await client.query("ROLLBACK");
+        return reply.code(400).send({ error: "Cannot transfer ownership to a disabled user." });
+      }
+      await client.query(`UPDATE "user" SET "isOwner" = TRUE, role = 'owner', "updatedAt" = now() WHERE id = $1`, [body.userId]);
+      if (body.relinquish && body.userId !== user.id) {
+        const owners = await client.query(`SELECT COUNT(*)::int AS n FROM "user" WHERE "isOwner" = TRUE`);
+        if (owners.rows[0].n <= 1) {
+          await client.query("ROLLBACK");
+          return reply.code(409).send({ error: "The system cannot be left without an owner." });
+        }
+        await client.query(`UPDATE "user" SET "isOwner" = FALSE, role = 'admin', "updatedAt" = now() WHERE id = $1`, [user.id]);
+      }
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
     }
     await recordAction(pool, {
       actorUserId: user.id,

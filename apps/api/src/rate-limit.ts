@@ -5,6 +5,16 @@ const WINDOW_MS = 15 * 60 * 1000;
 const MAX_FAILURES = 5;
 const LOCK_MS = 15 * 60 * 1000;
 
+export const RATE_LIMITS = {
+  signInIp: 5,
+  signInEmail: 20,
+  signInUser: 20,
+  twoFactorChallenge: 5,
+  twoFactorUser: 10,
+  setupToken: 8,
+  twoFactorReplace: 5,
+} as const;
+
 export function rateKey(parts: string[]): string {
   return createHash("sha256").update(parts.join("|").toLowerCase()).digest("hex");
 }
@@ -18,7 +28,7 @@ export async function assertNotLocked(pool: Pool, key: string, kind: string): Pr
   return !(lockedUntil && new Date(lockedUntil).getTime() > Date.now());
 }
 
-export async function recordFailure(pool: Pool, key: string, kind: string): Promise<void> {
+export async function recordFailure(pool: Pool, key: string, kind: string, maxFailures = MAX_FAILURES): Promise<void> {
   const now = new Date();
   const existing = await pool.query(
     `SELECT failures, window_started_at FROM auth_rate_limits WHERE key = $1 AND kind = $2`,
@@ -33,7 +43,7 @@ export async function recordFailure(pool: Pool, key: string, kind: string): Prom
   }
   const windowStarted = new Date(existing.rows[0].window_started_at).getTime();
   const failures = now.getTime() - windowStarted > WINDOW_MS ? 1 : Number(existing.rows[0].failures) + 1;
-  const lockedUntil = failures >= MAX_FAILURES ? new Date(now.getTime() + LOCK_MS) : null;
+  const lockedUntil = failures >= maxFailures ? new Date(now.getTime() + LOCK_MS) : null;
   await pool.query(
     `UPDATE auth_rate_limits
      SET failures = $3,
