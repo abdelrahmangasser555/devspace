@@ -29,6 +29,7 @@ The owner asked to approve dashboard design before any UI is built. `apps/admin`
 - Usage is parsed as the stream passes, so a long response is not capped by a 2 MB capture buffer. If the client disconnects, the deferred handler still settles from the usage seen so far.
 - If final usage is missing, the proxy charges a fair estimate from what was sent and received: input tokens as `ceil(request bytes / 3)`, output tokens as `ceil(received bytes / 4)`, each raised to any usage already parsed. The usage row is marked `estimated`. A silent stream is not billed as 1 unit.
 - Only `POST /anthropic/v1/messages` and `POST /codex/v1/responses` are forwarded. The model name must match the provider being charged.
+- The proxy checks the DevSpace token before reading the body. Request bodies may be up to 32 MB so a coding request with images can pass. A larger body returns `413` with `request_too_large`.
 
 ## Local upstream
 

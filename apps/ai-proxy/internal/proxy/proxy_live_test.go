@@ -348,6 +348,50 @@ func TestClientDisconnectMidStreamChargesEstimate(t *testing.T) {
 	}
 }
 
+func TestOversizedBodyIsRejectedAfterAuth(t *testing.T) {
+	pool := liveDB(t)
+	user := seedLiveUser(t, pool, "claude", 1_000_000)
+	proxy := startProxy(t, pool, slowClaudeUpstream(0))
+
+	unauth, err := http.NewRequest(http.MethodPost, proxy.URL+"/anthropic/v1/messages", bytes.NewReader(bytes.Repeat([]byte("x"), 9<<20)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unauth.Header.Set("Content-Type", "application/json")
+	unauthResp, err := http.DefaultClient.Do(unauth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unauthBody, _ := io.ReadAll(unauthResp.Body)
+	_ = unauthResp.Body.Close()
+	if unauthResp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated oversized body status %d body %s, want 401 before reading the body as a model error", unauthResp.StatusCode, unauthBody)
+	}
+
+	tooBig := append([]byte(`{"model":"claude-mock","pad":"`), bytes.Repeat([]byte("a"), (32<<20)+8)...)
+	tooBig = append(tooBig, []byte(`"}`)...)
+	code, out, err := postClaude(proxy.URL, user.token, tooBig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized body status %d body %s", code, out)
+	}
+	if !bytes.Contains(out, []byte("request_too_large")) || !bytes.Contains(out, []byte("32 MB")) {
+		t.Fatalf("too-large error was not clear: %s", out)
+	}
+
+	largeOK := append([]byte(`{"model":"claude-mock","stream":false,"max_tokens":16,"messages":[{"role":"user","content":"`), bytes.Repeat([]byte("b"), 9<<20)...)
+	largeOK = append(largeOK, []byte(`"}]}`)...)
+	code, out, err = postClaude(proxy.URL, user.token, largeOK)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code != http.StatusOK {
+		t.Fatalf("9 MB coding request should be accepted, status %d body %s", code, out)
+	}
+}
+
 func TestParallelRequestsWithPlentyOfAllowance(t *testing.T) {
 	pool := liveDB(t)
 	user := seedLiveUser(t, pool, "claude", 1_000_000)

@@ -27,6 +27,7 @@ const (
 	defaultMaxOutput   = 8192
 	maxOutputCap       = 128000
 	bytesPerInputToken = 3
+	maxRequestBody     = 32 << 20
 )
 
 var hopHeaders = []string{
@@ -102,12 +103,25 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found."})
 			return
 		}
-		body, err := io.ReadAll(io.LimitReader(r.Body, 8<<20))
+		id, err := s.authenticate(r)
+		if err != nil {
+			writeAuthError(w, err)
+			return
+		}
+		if r.ContentLength > maxRequestBody {
+			writeTooLarge(w)
+			return
+		}
+		body, err := io.ReadAll(io.LimitReader(r.Body, maxRequestBody+1))
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Could not read request."})
 			return
 		}
 		_ = r.Body.Close()
+		if len(body) > maxRequestBody {
+			writeTooLarge(w)
+			return
+		}
 		model := requestModel(body)
 		if !modelAllowed(provider, model) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{
@@ -122,12 +136,6 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		r.URL.Path = cleaned
 		r.URL.RawPath = ""
-
-		id, err := s.authenticate(r)
-		if err != nil {
-			writeAuthError(w, err)
-			return
-		}
 		reservationIDs, err := s.reserve(r.Context(), id, provider, reservationEstimate(body))
 		if err != nil {
 			if errors.Is(err, errAllowanceExhausted) {
@@ -872,6 +880,16 @@ func writeAuthError(w http.ResponseWriter, err error) {
 			"error": map[string]any{"type": "invalid_token", "message": "A valid DevSpace token is required."},
 		})
 	}
+}
+
+func writeTooLarge(w http.ResponseWriter) {
+	writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{
+		"type": "error",
+		"error": map[string]any{
+			"type":    "request_too_large",
+			"message": "The request body is larger than 32 MB.",
+		},
+	})
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
