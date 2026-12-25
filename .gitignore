@@ -17,3 +17,8 @@ tmp/
 apps/ai-proxy/bin/
 playwright-report/
 test-results/
+target/
+apps/admin-desktop/src-tauri/gen/
+apps/admin-desktop/src-tauri/target/
+apps/dev-box/src-tauri/gen/
+apps/dev-box/src-tauri/target/

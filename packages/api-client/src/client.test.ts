@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { ApiError, createApiClient, type ApiTransport } from "./index.js";
+
+function jsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+test("sign-in posts email and password through the transport", async () => {
+  const calls: Array<{ path: string; init?: RequestInit }> = [];
+  const transport: ApiTransport = {
+    async request(path, init) {
+      calls.push({ path, init });
+      return jsonResponse(200, { ok: true, user: { id: "usr_1" } });
+    },
+  };
+  const client = createApiClient(transport);
+  const result = await client.signIn("admin@devspace.local", "secret");
+  assert.equal(calls[0]?.path, "/api/auth/sign-in/email");
+  assert.equal(calls[0]?.init?.method, "POST");
+  assert.deepEqual(result, { ok: true, user: { id: "usr_1" } });
+});
+
+test("failed responses become ApiError", async () => {
+  const transport: ApiTransport = {
+    async request() {
+      return jsonResponse(401, { error: "Sign-in failed." });
+    },
+  };
+  const client = createApiClient(transport);
+  await assert.rejects(() => client.signIn("a", "b"), (error: unknown) => {
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.status, 401);
+    assert.equal(error.message, "Sign-in failed.");
+    return true;
+  });
+});

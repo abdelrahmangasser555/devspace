@@ -1,0 +1,23 @@
+import { createConnectionsClient } from "./connections.js";
+import { createDevboxClient } from "./devbox.js";
+import { createIdentityClient } from "./identity.js";
+import { createServersClient } from "./servers.js";
+import type { ApiTransport } from "./http.js";
+
+export type { ApiTransport } from "./http.js";
+export { ApiError, cookieTransport } from "./http.js";
+export { createIdentityClient } from "./identity.js";
+export { createDevboxClient } from "./devbox.js";
+export { createServersClient } from "./servers.js";
+export { createConnectionsClient } from "./connections.js";
+
+export function createApiClient(transport: ApiTransport) {
+  return {
+    ...createIdentityClient(transport),
+    ...createDevboxClient(transport),
+    ...createServersClient(transport),
+    ...createConnectionsClient(transport),
+  };
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>;
