@@ -24,6 +24,19 @@ test("sign-in posts email and password through the transport", async () => {
   assert.deepEqual(result, { ok: true, user: { id: "usr_1" } });
 });
 
+test("listServers calls the servers admin route", async () => {
+  const calls: Array<{ path: string }> = [];
+  const transport: ApiTransport = {
+    async request(path) {
+      calls.push({ path });
+      return jsonResponse(200, { servers: [] });
+    },
+  };
+  const client = createApiClient(transport);
+  await client.listServers("roushdy");
+  assert.equal(calls[0]?.path, "/v1/admin/servers?regionId=roushdy");
+});
+
 test("failed responses become ApiError", async () => {
   const transport: ApiTransport = {
     async request() {
