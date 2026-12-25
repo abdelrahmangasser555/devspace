@@ -76,6 +76,18 @@ See [api-permissions.md](api-permissions.md) for the dashboard contract.
 
 Harnesses authenticate with the same DevSpace token as the proxy. A user will later store Google Drive or public MCP connections in `mcp_connections` once, for every app.
 
+## MCP gateway choice (2026-12-25)
+
+DevSpace needs one MCP address per user. T3 Code and OpenBot each present that user's DevSpace bearer token. The gateway must list registered harnesses, the cloud app, and whatever the user connected once, then route each call with credentials that match the backend. A DevSpace token must never be forwarded to a third-party HTTP MCP server.
+
+Ready-made gateways were compared with a thin custom gateway in this repo:
+
+- **Obot** is a full MCP platform: catalog, virtual MCP servers that aggregate several backends, per-user upstream OAuth, hosting on Docker or Kubernetes, and its own LLM gateway. Clients authenticate with Obot tokens or Obot API keys after Obot's own sign-in. Production hosting expects a container runtime beside the gateway. Mapping DevSpace `dsp_` tokens, hashed token storage, disabled users, and 2FA policy onto Obot would still need a custom identity adapter, and the extra control plane would sit beside `apps/api`.
+- **IBM ContextForge** federates MCP, REST, and A2A behind virtual servers, with JWT or API tokens, team RBAC, and upstream authorization headers. Its identity plane is ContextForge users, teams, and JWTs, not DevSpace users. Token scoping is server- and team-oriented, and the project has had MCP-path gaps in that enforcement. Running it would add a Python service, its own admin UI, and a second place to store connection secrets.
+- **A thin custom gateway** in `apps/mcp-gateway` can stay on the existing TypeScript and Fastify workspace. It checks the DevSpace token through `apps/api`, loads that user's connections from the API, prefixes tools so two backends cannot collide, forwards the DevSpace token only to internal harnesses and the cloud app, and attaches the stored connection secret when it calls a public MCP or Google Drive.
+
+**Recommendation:** build the thin custom gateway. Obot and ContextForge already solve generic aggregation, and they do not match DevSpace's per-user hashed tokens, multi-harness registry, or the rule that pods hold only a DevSpace token. Adopting either product would add a second identity system and still leave the DevSpace-specific routing and secret-stripping work.
+
 ## Codebase frame (2026-12-25)
 
 The owner asked for this layout. Choices made while building it:
