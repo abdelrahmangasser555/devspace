@@ -14,6 +14,9 @@ importers:
 
   apps/admin-desktop:
     dependencies:
+      '@devspace/admin-core':
+        specifier: workspace:*
+        version: link:../../packages/admin-core
       '@devspace/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
@@ -192,6 +195,25 @@ importers:
       '@devspace/mcp-kit':
         specifier: workspace:*
         version: link:../../packages/mcp-kit
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.30
+        version: 22.20.8
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.16
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  packages/admin-core:
+    dependencies:
+      '@devspace/api-client':
+        specifier: workspace:*
+        version: link:../api-client
+      '@devspace/contracts':
+        specifier: workspace:*
+        version: link:../contracts
     devDependencies:
       '@types/node':
         specifier: ^22.15.30
