@@ -1,8 +1,72 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { renderUserPods } from "./render.mjs";
 
-test("cluster folder is reserved for later manifests", () => {
-  const readme = readFileSync(new URL("./README.md", import.meta.url), "utf8");
+const root = dirname(fileURLToPath(import.meta.url));
+
+function walk(dir, files = []) {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) walk(path, files);
+    else files.push(path);
+  }
+  return files;
+}
+
+function read(rel) {
+  return readFileSync(join(root, rel), "utf8");
+}
+
+test("cluster folder describes k3s and the two on-demand pods", () => {
+  const readme = read("README.md");
   assert.match(readme, /k3s/);
+  assert.match(readme, /OpenBot/);
+  assert.match(readme, /T3 Code/);
+  assert.match(readme, /BuildKit/);
+});
+
+test("Longhorn V1 storage is 2 replicas and ReadWriteOnce", () => {
+  const storage = read("longhorn/storageclass.yaml");
+  assert.match(storage, /driver.longhorn.io/);
+  assert.match(storage, /numberOfReplicas: "2"/);
+  const pvc = read("longhorn/pvc.yaml");
+  assert.match(pvc, /ReadWriteOnce/);
+  assert.match(pvc, /longhorn-rwo/);
+});
+
+test("Kata runtime class is required for user pods", () => {
+  const runtime = read("kata/runtimeclass.yaml");
+  assert.match(runtime, /name: kata/);
+  assert.match(read("pods/openbot.yaml"), /runtimeClassName: kata/);
+  assert.match(read("pods/t3code.yaml"), /runtimeClassName: kata/);
+});
+
+test("only OpenBot and T3 Code user pods exist, pinned to the same node", () => {
+  const rendered = renderUserPods({
+    userId: "usr_123",
+    nodeName: "roushdy-pc-1",
+    secretName: "dsp-usr-123",
+  });
+  assert.match(rendered.openbot, /name: openbot-usr_123/);
+  assert.match(rendered.t3code, /name: t3code-usr_123/);
+  assert.match(rendered.openbot, /kubernetes.io\/hostname: roushdy-pc-1/);
+  assert.match(rendered.t3code, /kubernetes.io\/hostname: roushdy-pc-1/);
+  assert.match(rendered.openbot, /devspace.io\/on-demand: "true"/);
+  assert.match(rendered.t3code, /DEVSPACE_TOKEN/);
+  assert.doesNotMatch(rendered.openbot, /USER_ID|NODE_NAME|TOKEN_SECRET/);
+});
+
+test("manifests exclude BuildKit, user-container pods, and real AI credentials", () => {
+  const files = walk(root).filter(
+    (path) => !path.endsWith("check.test.mjs") && !path.endsWith("render.mjs") && !path.endsWith("README.md"),
+  );
+  const blob = files.map((path) => readFileSync(path, "utf8")).join("\n");
+  assert.doesNotMatch(blob, /buildkit/i);
+  assert.doesNotMatch(blob, /kind:\s*Deployment[\s\S]*user-container/);
+  assert.doesNotMatch(blob, /ANTHROPIC_API_KEY|OPENAI_API_KEY|CLIPROXY_API_KEY/);
+  const podFiles = readdirSync(join(root, "pods")).filter((name) => name.endsWith(".yaml"));
+  assert.deepEqual(podFiles.sort(), ["openbot.yaml", "t3code.yaml"]);
 });

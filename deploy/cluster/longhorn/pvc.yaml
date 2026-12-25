@@ -1,0 +1,15 @@
+# Per-user disk. Render USER_ID before apply. Access is ReadWriteOnce.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: user-USER_ID-disk
+  namespace: devspace
+  labels:
+    devspace.io/user: USER_ID
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-rwo
+  resources:
+    requests:
+      storage: 20Gi

@@ -1,0 +1,7 @@
+# Drop-in for K3s containerd. Kata handles the user pods.
+[plugins.opt]
+  [plugins.opt.containerd]
+    default_runtime_name = "runc"
+
+[plugins.opt.containerd.runtimes.kata]
+  runtime_type = "io.containerd.kata.v2"
