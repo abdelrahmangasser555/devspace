@@ -10,7 +10,7 @@ The owner must approve the design first. If there is no written approval, stop a
 ## Steps
 
 1. Confirm design approval in the task or in `docs/areas/admin-desktop/decisions.md`. If it is missing, stop.
-2. Read `apps/admin-desktop/AGENTS.md`.
+2. Read `apps/admin-desktop/AGENTS.md` and follow its "Desktop UI rules" (also in the root `AGENTS.md` and `packages/ui/AGENTS.md`): OS desktop with no sidebars, live animated SVG background, no card grids, EvilCharts, bespoke logos and Animate UI action icons, 4–5 curated themes, no over-explanation, top status bar and bottom dock, and continuous spatial motion over the same background. Build shared shell pieces in `packages/ui`.
 3. Add shared pieces to `packages/ui` only when both dashboards need them. Keep sign-in and data-loading logic in `@devspace/dashboard-core`. Keep admin control logic in `@devspace/admin-core` and `crates/admin-core`.
 4. Load data through `@devspace/api-client` and the Tauri transport, or through the Rust admin commands. Do not `fetch` the API from the webview. Do not open Postgres. Do not copy session code out of `crates/desktop-session`.
 5. Hide actions the user cannot perform, and still rely on the server permission check.

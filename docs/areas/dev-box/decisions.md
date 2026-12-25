@@ -13,3 +13,7 @@ The developer dashboard keeps API, auth, and business logic out of React so a la
 - `GET /v1/usage` on the AI proxy is also wired. That call sends a DevSpace bearer token and never the session cookie.
 - Token list, create, and revoke use the existing `/v1/tokens` routes. The secret is returned once.
 - Dashboard screens stay stubs until the owner approves a design.
+
+## Desktop UI rules (owner, 2026-12-26)
+
+The owner locked the desktop UI rules for both desktop apps. See "Desktop UI rules" in `apps/dev-box/AGENTS.md` and the root `AGENTS.md`. Screens still need approved mockups before they are built.
