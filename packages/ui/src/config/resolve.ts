@@ -26,6 +26,11 @@ export const DEFAULT_USER_PREFERENCES: UserDesktopPreferences = {
   dockSize: "regular",
   pinnedAppIds: null,
   showStatusLabels: false,
+  accentByTheme: {},
+  soundEnabled: true,
+  soundVolume: 60,
+  soundProfile: "auto",
+  widgets: [],
 };
 
 export function resolveDesktopConfig(input: {
@@ -37,6 +42,8 @@ export function resolveDesktopConfig(input: {
   knownThemeIds: string[];
   knownSceneIds: string[];
   fallbackSceneId: string;
+  /** Scene id -> theme ids it was designed for. */
+  sceneThemes?: Record<string, string[]>;
 }): ResolvedDesktopConfig {
   const { policy, prefs } = input;
 
@@ -52,8 +59,12 @@ export function resolveDesktopConfig(input: {
     themeId = allowed[0] ?? input.knownThemeIds[0] ?? "gaming";
   }
 
-  const preferredScene = prefs.sceneId ?? input.themeDefaults[themeId] ?? input.fallbackSceneId;
+  const themeScene = input.themeDefaults[themeId] ?? input.fallbackSceneId;
+  // A scene chosen under another theme does not carry over: fall back to this theme's own scene.
+  const sceneThemeOk = (id: string) => !input.sceneThemes || !input.sceneThemes[id] || input.sceneThemes[id]!.includes(themeId);
+  const preferredScene = prefs.sceneId && input.knownSceneIds.includes(prefs.sceneId) && sceneThemeOk(prefs.sceneId) ? prefs.sceneId : themeScene;
   const sceneId = input.knownSceneIds.includes(preferredScene) ? preferredScene : input.fallbackSceneId;
+  const accentId = prefs.accentByTheme?.[themeId] ?? null;
 
   const surfaceApps = input.apps.filter((app) => !app.surfaces || app.surfaces.includes(input.surface));
   const enabled = surfaceApps.filter(
@@ -70,6 +81,11 @@ export function resolveDesktopConfig(input: {
   const pinned = resolved.filter((app) => app.pinned);
   return {
     themeId,
+    accentId,
+    soundEnabled: prefs.soundEnabled !== false,
+    soundVolume: Math.max(0, Math.min(100, Number(prefs.soundVolume ?? 60))),
+    soundProfile: prefs.soundProfile ?? "auto",
+    widgets: Array.isArray(prefs.widgets) ? prefs.widgets : [],
     themeLocked: Boolean(policy.enforceThemeId),
     allowedThemeIds: policy.allowedThemeIds,
     sceneId,
@@ -111,7 +127,12 @@ export function loadUserPreferences(storage: PreferencesStorage, key: string): U
   if (!raw) return { ...DEFAULT_USER_PREFERENCES };
   try {
     const parsed = JSON.parse(raw) as Partial<UserDesktopPreferences>;
-    return { ...DEFAULT_USER_PREFERENCES, ...parsed };
+    return {
+      ...DEFAULT_USER_PREFERENCES,
+      ...parsed,
+      accentByTheme: { ...(parsed.accentByTheme ?? {}) },
+      widgets: Array.isArray(parsed.widgets) ? parsed.widgets : [],
+    };
   } catch {
     return { ...DEFAULT_USER_PREFERENCES };
   }

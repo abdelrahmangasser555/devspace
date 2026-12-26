@@ -1,4 +1,5 @@
 import type { DesktopThemeDefinition } from "./types.js";
+import { GAMING_ACCENTS } from "./accents.js";
 
 /**
  * Gaming — ASUS ROG / stealth-hardware desktop feel.
@@ -29,6 +30,7 @@ export const gamingTheme: DesktopThemeDefinition = {
     "--ds-accent-soft": "rgba(255, 30, 60, 0.14)",
     "--ds-accent-line": "rgba(255, 30, 60, 0.55)",
     "--ds-accent-glow": "rgba(255, 30, 60, 0.35)",
+    "--ds-accent-rgb": "255, 30, 60",
     "--ds-titanium": "#D5DAE3",
     "--ds-steel": "#8A92A3",
     "--ds-ok": "#3DDC97",
@@ -74,5 +76,8 @@ export const gamingTheme: DesktopThemeDefinition = {
   dockShape: "chamfered",
   dockCornerCutPx: 14,
   iconStyle: "precision-line",
+  iconMode: "gaming",
+  accents: GAMING_ACCENTS,
+  defaultAccentId: "crimson",
   swatch: ["#06070A", "#FF1E3C", "#D5DAE3"],
 };

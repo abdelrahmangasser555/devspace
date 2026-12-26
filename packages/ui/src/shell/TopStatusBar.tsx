@@ -23,8 +23,8 @@ export function DevSpaceMark(props: { size?: number }) {
     <svg width={s} height={s} viewBox="0 0 24 24" aria-hidden="true" style={{ display: "block" }}>
       <path d="M5 2 H15 L22 9 V19 L19 22 H9 L2 15 V5 Z" fill="#0E1015" stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
       <path d="M7 7 H13 L17 11 V17 H11 L7 13 Z" fill="none" stroke="#E6E9EF" strokeWidth="1.6" strokeLinejoin="miter" />
-      <path d="M13 7 L17 11" stroke="#FF1E3C" strokeWidth="1.8" />
-      <path d="M2 15 L9 22" stroke="#FF1E3C" strokeWidth="1.6" />
+      <path d="M13 7 L17 11" stroke="var(--ds-accent, #FF1E3C)" strokeWidth="1.8" />
+      <path d="M2 15 L9 22" stroke="var(--ds-accent, #FF1E3C)" strokeWidth="1.6" />
     </svg>
   );
 }

@@ -1,37 +1,79 @@
 import type { BackdropSceneProps } from "../theme/types.js";
 
-/** One swept aerodynamic fan blade, drawn around the origin pointing up. */
+/**
+ * Rough-edged industrial turbine blade: chamfered, faceted leading edge,
+ * stepped trailing edge and a machined vent slot. Drawn around the origin,
+ * pointing up.
+ */
 const BLADE =
-  "M -5 -21 C -9 -36, -12 -52, -30 -70 C -40 -80, -36 -92, -24 -93 C -8 -94, 4 -80, 9 -62 C 12 -50, 9 -34, 5 -21 Z";
-const BLADE_EDGE = "M -27 -72 C -35 -82, -31 -90, -22 -91 C -10 -92, 1 -80, 6 -66";
+  "M -6 -22 L -12 -36 L -10 -44 L -17 -52 L -15 -60 L -24 -70 L -22 -78 L -31 -86 L -26 -93 L -14 -96 L -4 -92 L 4 -84 L 8 -72 L 7 -62 L 10 -52 L 7 -42 L 8 -32 L 5 -22 Z";
+/** Facet lines that split the blade into machined planes. */
+const BLADE_FACETS = ["M -12 -36 L -2 -40 L 8 -32", "M -17 -52 L -3 -56 L 10 -52", "M -24 -70 L -8 -74 L 8 -72", "M -31 -86 L -16 -88 L 4 -84"];
+const BLADE_EDGE = "M -26 -93 L -14 -96 L -4 -92 L 4 -84 L 8 -72";
 const BLADES = Array.from({ length: 11 }, (_, i) => i * (360 / 11));
+
+function polar(r: number, deg: number): [number, number] {
+  const a = ((deg - 90) * Math.PI) / 180;
+  return [Math.round(Math.cos(a) * r * 100) / 100, Math.round(Math.sin(a) * r * 100) / 100];
+}
+
+/** Notched, stepped outer shroud: a gear-like industrial ring with chamfered teeth. */
+function notchedRing(teeth: number, rOuter: number, rInner: number): string {
+  const pts: string[] = [];
+  const step = 360 / teeth;
+  for (let i = 0; i < teeth; i++) {
+    const base = i * step;
+    const seq: Array<[number, number]> = [
+      [rInner, base + step * 0.08],
+      [rOuter, base + step * 0.2],
+      [rOuter, base + step * 0.46],
+      [rInner, base + step * 0.58],
+      [rInner - 3, base + step * 0.72],
+      [rInner, base + step * 0.86],
+    ];
+    for (const [r, deg] of seq) {
+      const [x, y] = polar(r, deg);
+      pts.push(`${x} ${y}`);
+    }
+  }
+  return `M ${pts.join(" L ")} Z`;
+}
+
+const SHROUD = notchedRing(16, 132, 121);
+const SHROUD_INNER = notchedRing(16, 124, 116);
 
 function TurboFan(props: { uid: string; cx: number; cy: number; scale: number; reverse?: boolean; delay?: string }) {
   const { uid } = props;
   return (
     <g transform={`translate(${props.cx} ${props.cy}) scale(${props.scale})`}>
-      {/* outer housing */}
-      <circle r="124" fill={`url(#${uid}-housing)`} />
-      <circle r="124" fill="none" stroke="var(--ds-scene-ring)" strokeOpacity="0.35" strokeWidth="1.2" />
+      {/* notched industrial shroud */}
+      <path d={SHROUD} fill={`url(#${uid}-housing)`} stroke="var(--ds-scene-ring)" strokeOpacity="0.45" strokeWidth="1" strokeLinejoin="miter" />
+      <path d={SHROUD_INNER} fill="none" stroke="var(--ds-scene-line)" strokeOpacity="0.35" strokeWidth="0.8" strokeLinejoin="miter" />
+      {/* machined vent slots on the shroud */}
+      {Array.from({ length: 16 }, (_, i) => i * (360 / 16) + 360 / 32).map((deg) => (
+        <g key={deg} transform={`rotate(${deg})`}>
+          <path d="M -2.2 -128 H 2.2 L 1.4 -122 H -1.4 Z" fill="#000" fillOpacity="0.65" />
+        </g>
+      ))}
       <circle r="118" fill="none" stroke="#000" strokeOpacity="0.7" strokeWidth="5" />
       <circle r="112" fill="var(--ds-bg-deep)" />
       <circle r="112" fill={`url(#${uid}-intake)`} />
-      {/* crimson rim accent */}
-      <circle r="121" fill="none" stroke="var(--ds-scene-line)" strokeOpacity="0.55" strokeWidth="1" strokeDasharray="38 152" />
-      {/* housing screws */}
+      {/* accent rim: dashed segments follow the accent color */}
+      <circle r="115" fill="none" stroke="var(--ds-scene-line)" strokeOpacity="0.6" strokeWidth="1.2" strokeDasharray="26 18 4 18" />
+      {/* housing bolts on chamfered plates */}
       {[45, 135, 225, 315].map((deg) => {
         const a = (deg * Math.PI) / 180;
         return (
-          <g key={deg} transform={`translate(${Math.cos(a) * 118} ${Math.sin(a) * 118})`}>
-            <circle r="3.2" fill="var(--ds-scene-hub-a)" stroke="#000" strokeOpacity="0.6" strokeWidth="0.6" />
+          <g key={deg} transform={`translate(${Math.cos(a) * 118} ${Math.sin(a) * 118}) rotate(${deg})`}>
+            <path d="M -4 -3 H 3 L 4 -2 V 3 L 3 4 H -3 L -4 3 Z" fill="var(--ds-scene-hub-a)" stroke="#000" strokeOpacity="0.6" strokeWidth="0.6" />
             <path d="M -1.8 0 H 1.8" stroke="#000" strokeOpacity="0.7" strokeWidth="0.7" />
           </g>
         );
       })}
-      {/* stators behind the rotor */}
-      <g opacity="0.35">
+      {/* stators behind the rotor: angular struts */}
+      <g opacity="0.38">
         {[15, 75, 135, 195, 255, 315].map((deg) => (
-          <path key={deg} d="M 0 -30 L 3 -108 L -3 -108 Z" fill="var(--ds-scene-blade-edge)" transform={`rotate(${deg})`} />
+          <path key={deg} d="M -2 -30 L 2 -30 L 4 -104 L 1 -108 L -4 -104 Z" fill="var(--ds-scene-blade-edge)" transform={`rotate(${deg})`} />
         ))}
       </g>
       {/* rotor */}
@@ -41,18 +83,26 @@ function TurboFan(props: { uid: string; cx: number; cy: number; scale: number; r
       >
         {BLADES.map((deg) => (
           <g key={deg} transform={`rotate(${deg})`}>
-            <path d={BLADE} fill={`url(#${uid}-blade)`} stroke="var(--ds-scene-blade-edge)" strokeOpacity="0.55" strokeWidth="0.8" />
-            <path d={BLADE_EDGE} fill="none" stroke="#FFFFFF" strokeOpacity="0.40" strokeWidth="1.1" />
+            <path d={BLADE} fill={`url(#${uid}-blade)`} stroke="var(--ds-scene-blade-edge)" strokeOpacity="0.7" strokeWidth="0.9" strokeLinejoin="miter" />
+            <g stroke="#FFFFFF" strokeOpacity="0.12" strokeWidth="0.6">
+              {BLADE_FACETS.map((d) => (
+                <path key={d} d={d} />
+              ))}
+            </g>
+            {/* machined vent slot */}
+            <path d="M -8 -64 L -3 -66 L -2 -58 L -7 -56 Z" fill="#000" fillOpacity="0.55" stroke="var(--ds-scene-blade-edge)" strokeOpacity="0.5" strokeWidth="0.5" />
+            <path d={BLADE_EDGE} fill="none" stroke="#FFFFFF" strokeOpacity="0.42" strokeWidth="1.1" strokeLinejoin="miter" />
+            <path d="M 7 -62 L 10 -52 L 7 -42" fill="none" stroke="var(--ds-scene-line)" strokeOpacity="0.45" strokeWidth="0.9" />
           </g>
         ))}
         {/* motion smear */}
         <circle r="92" fill="none" stroke="#FFFFFF" strokeOpacity="0.025" strokeWidth="40" />
-        {/* hub */}
-        <circle r="27" fill={`url(#${uid}-hub)`} stroke="var(--ds-scene-ring)" strokeOpacity="0.5" strokeWidth="0.8" />
-        <circle r="21" fill="none" stroke="#FFFFFF" strokeOpacity="0.08" strokeWidth="0.8" />
-        <circle r="15" fill="none" stroke="var(--ds-scene-line)" strokeOpacity="0.7" strokeWidth="1.2" />
-        <circle r="6" fill="var(--ds-scene-hub-b)" stroke="var(--ds-scene-ring)" strokeOpacity="0.6" strokeWidth="0.8" />
-        <path d="M 0 -27 L 0 -22" stroke="var(--ds-scene-line)" strokeWidth="2" strokeLinecap="round" />
+        {/* hub: chamfered octagon */}
+        <path d="M -11 -27 H 11 L 27 -11 V 11 L 11 27 H -11 L -27 11 V -11 Z" fill={`url(#${uid}-hub)`} stroke="var(--ds-scene-ring)" strokeOpacity="0.55" strokeWidth="0.8" />
+        <path d="M -8 -21 H 8 L 21 -8 V 8 L 8 21 H -8 L -21 8 V -8 Z" fill="none" stroke="#FFFFFF" strokeOpacity="0.08" strokeWidth="0.8" />
+        <circle r="15" fill="none" stroke="var(--ds-scene-line)" strokeOpacity="0.75" strokeWidth="1.2" strokeDasharray="14 6" />
+        <path d="M -3 -6 H 3 L 6 -3 V 3 L 3 6 H -3 L -6 3 V -3 Z" fill="var(--ds-scene-hub-b)" stroke="var(--ds-scene-ring)" strokeOpacity="0.6" strokeWidth="0.8" />
+        <path d="M 0 -27 L 0 -22" stroke="var(--ds-scene-line)" strokeWidth="2" strokeLinecap="butt" />
       </g>
       {/* rim light */}
       <circle r="112" fill="none" stroke="var(--ds-scene-line)" strokeOpacity="0.12" strokeWidth="10" />
@@ -61,9 +111,10 @@ function TurboFan(props: { uid: string; cx: number; cy: number; scale: number; r
 }
 
 /**
- * Flagship Gaming scene: matte obsidian base, carbon micro-grid, stray crimson
- * circuit lines with traveling pulses, and two precision turbo fans spinning
- * in the center. All colors come from theme CSS variables.
+ * Flagship Gaming scene: matte obsidian base, carbon micro-grid, stray accent
+ * circuit lines with traveling pulses, and two rough-edged industrial turbo
+ * fans spinning in the center. All colors come from theme CSS variables, so
+ * the Gaming accent color re-tints the threads, pulses and rim lights.
  */
 export function GamingTurboRigScene({ uid }: BackdropSceneProps) {
   return (
@@ -139,7 +190,7 @@ export function GamingTurboRigScene({ uid }: BackdropSceneProps) {
       {/* vignette */}
       <rect width="1600" height="1000" fill={`url(#${uid}-vignette)`} />
 
-      {/* crimson PCB traces / circuit threads */}
+      {/* accent PCB traces / circuit threads */}
       <g fill="none" strokeLinecap="square" strokeLinejoin="miter">
         {/* original stray lines */}
         <path d="M0 214 H214 L262 262 H470" stroke="var(--ds-scene-line-soft)" strokeWidth="1" />
@@ -249,15 +300,14 @@ export function GamingTurboRigScene({ uid }: BackdropSceneProps) {
       {/* center glow */}
       <ellipse cx="800" cy="500" rx="680" ry="420" fill={`url(#${uid}-center-glow)`} />
 
-      {/* connector bridge between the two fans */}
-      <g opacity="0.8">
-        <path d="M760 500 H840" stroke="var(--ds-scene-ring)" strokeOpacity="0.25" strokeWidth="18" />
-        <path d="M760 500 H840" stroke="var(--ds-scene-line)" strokeOpacity="0.35" strokeWidth="1" strokeDasharray="6 6" />
+      {/* angular connector bridge between the two fans */}
+      <g opacity="0.85">
+        <path d="M770 486 H830 L838 500 L830 514 H770 L762 500 Z" fill="none" stroke="var(--ds-scene-ring)" strokeOpacity="0.35" strokeWidth="1.2" />
+        <path d="M768 500 H832" stroke="var(--ds-scene-line)" strokeOpacity="0.45" strokeWidth="1" strokeDasharray="6 6" />
       </g>
 
       <TurboFan uid={uid} cx={578} cy={500} scale={1.8} />
       <TurboFan uid={uid} cx={1022} cy={500} scale={1.8} reverse delay="-1.3s" />
-
     </svg>
   );
 }

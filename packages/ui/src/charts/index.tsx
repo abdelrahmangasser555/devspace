@@ -497,7 +497,7 @@ export function EChartsTelemetry(props: {
     const surface = readToken("--ds-bg-raise", "#0B0D12");
     const text = readToken("--ds-text", "#F2F4F8");
     const defaults = [
-      readToken("--ds-chart-1", "#FF1E3C"),
+      readToken("--ds-chart-1", "var(--ds-accent, #FF1E3C)"),
       readToken("--ds-chart-2", "#E6E9EF"),
       readToken("--ds-chart-3", "#8A92A3"),
       readToken("--ds-chart-4", "#FF7A59"),
@@ -531,7 +531,7 @@ export function EChartsTelemetry(props: {
         axisLabel: { color: text3, fontFamily: mono, fontSize: 10 },
       },
       series: props.series.map((series, index) => {
-        const color = series.color ?? defaults[index % defaults.length] ?? "#FF1E3C";
+        const color = series.color ?? defaults[index % defaults.length] ?? "var(--ds-accent, #FF1E3C)";
         if (series.kind === "bar") {
           return {
             name: series.name,

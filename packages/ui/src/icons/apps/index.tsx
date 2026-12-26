@@ -1,9 +1,15 @@
 import { useId, type ReactNode } from "react";
+import { useDesktopTheme } from "../../theme/DesktopThemeProvider.js";
+import { SketchLogo, StudioLogo, type SketchLogoId } from "./theme-variants.js";
+
+export type IconThemeMode = "gaming" | "sketchbook" | "studio";
 
 export type AppLogoProps = {
   size?: number;
   className?: string;
   title?: string;
+  /** Force a theme variant; defaults to the active desktop theme. */
+  themeMode?: IconThemeMode;
 };
 
 function useUid() {
@@ -32,9 +38,9 @@ function Tile(props: { uid: string; children: ReactNode; tint?: string }) {
           <stop offset="100%" stopColor="#6C7382" />
         </linearGradient>
         <linearGradient id={`${uid}-red`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#FF5A6E" />
-          <stop offset="50%" stopColor="#FF1E3C" />
-          <stop offset="100%" stopColor="#9C0E22" />
+          <stop offset="0%" stopColor="var(--ds-accent-hot, #FF5A6E)" />
+          <stop offset="50%" stopColor="var(--ds-accent, #FF1E3C)" />
+          <stop offset="100%" stopColor="var(--ds-accent-deep, #9C0E22)" />
         </linearGradient>
         <linearGradient id={`${uid}-glass`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.16" />
@@ -53,7 +59,7 @@ function Tile(props: { uid: string; children: ReactNode; tint?: string }) {
           <path d="M-10 20 L20 -10 M-10 32 L32 -10 M-10 44 L44 -10 M-10 56 L56 -10 M2 68 L68 2 M14 68 L68 14 M26 68 L68 26 M38 68 L68 38" />
         </g>
         {props.children}
-        <path d="M3 57 H61 V61 H3 Z" fill={props.tint ?? "#FF1E3C"} opacity="0.0" />
+        <path d="M3 57 H61 V61 H3 Z" fill={props.tint ?? "var(--ds-accent, #FF1E3C)"} opacity="0.0" />
       </g>
       <path
         d="M14 3 H50 L61 14 V50 L50 61 H14 L3 50 V14 Z"
@@ -62,7 +68,7 @@ function Tile(props: { uid: string; children: ReactNode; tint?: string }) {
         strokeWidth="1.2"
       />
       {/* crimson precision cut on the lower-left chamfer */}
-      <path d="M3 50 L14 61" stroke="#FF1E3C" strokeWidth="1.6" strokeLinecap="round" opacity="0.9" />
+      <path d="M3 50 L14 61" stroke="var(--ds-accent, #FF1E3C)" strokeWidth="1.6" strokeLinecap="round" opacity="0.9" />
     </>
   );
 }
@@ -86,7 +92,7 @@ function LogoSvg(props: AppLogoProps & { children: ReactNode }) {
 }
 
 /** G3 Code — dark-titanium blade with a crimson-lit geometric G3 and terminal chevron. */
-export function G3CodeLogo(props: AppLogoProps) {
+function G3CodeLogoGaming(props: AppLogoProps) {
   const uid = useUid();
   return (
     <LogoSvg {...props}>
@@ -100,7 +106,7 @@ export function G3CodeLogo(props: AppLogoProps) {
         <linearGradient id={`${uid}-rim`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#C9D0DB" stopOpacity="0.7" />
           <stop offset="50%" stopColor="#FFFFFF" stopOpacity="0.08" />
-          <stop offset="100%" stopColor="#FF1E3C" stopOpacity="0.75" />
+          <stop offset="100%" stopColor="var(--ds-accent, #FF1E3C)" stopOpacity="0.75" />
         </linearGradient>
         <linearGradient id={`${uid}-g`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#FFFFFF" />
@@ -108,13 +114,13 @@ export function G3CodeLogo(props: AppLogoProps) {
           <stop offset="100%" stopColor="#8B93A2" />
         </linearGradient>
         <linearGradient id={`${uid}-three`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#FF6B7D" />
-          <stop offset="50%" stopColor="#FF1E3C" />
-          <stop offset="100%" stopColor="#A50F25" />
+          <stop offset="0%" stopColor="var(--ds-accent-hot, #FF5A6E)" />
+          <stop offset="50%" stopColor="var(--ds-accent, #FF1E3C)" />
+          <stop offset="100%" stopColor="var(--ds-accent-deep, #9C0E22)" />
         </linearGradient>
         <radialGradient id={`${uid}-lit`} cx="70%" cy="75%" r="60%">
-          <stop offset="0%" stopColor="#FF1E3C" stopOpacity="0.45" />
-          <stop offset="100%" stopColor="#FF1E3C" stopOpacity="0" />
+          <stop offset="0%" stopColor="var(--ds-accent, #FF1E3C)" stopOpacity="0.45" />
+          <stop offset="100%" stopColor="var(--ds-accent, #FF1E3C)" stopOpacity="0" />
         </radialGradient>
         <clipPath id={`${uid}-clip`}>
           <path d="M12 2 H44 L62 20 V52 L52 62 H20 L2 44 V12 Z" />
@@ -132,8 +138,8 @@ export function G3CodeLogo(props: AppLogoProps) {
         {/* bevel highlight along the top edge */}
         <path d="M12 3.5 H43.5" stroke="#FFFFFF" strokeOpacity="0.35" strokeWidth="1" />
         {/* crimson light seam */}
-        <path d="M4 46 L18 60" stroke="#FF1E3C" strokeWidth="2" opacity="0.95" />
-        <path d="M46 4 L60 18" stroke="#FF1E3C" strokeWidth="1.2" opacity="0.55" />
+        <path d="M4 46 L18 60" stroke="var(--ds-accent, #FF1E3C)" strokeWidth="2" opacity="0.95" />
+        <path d="M46 4 L60 18" stroke="var(--ds-accent, #FF1E3C)" strokeWidth="1.2" opacity="0.55" />
       </g>
       <path d="M12 2 H44 L62 20 V52 L52 62 H20 L2 44 V12 Z" fill="none" stroke={`url(#${uid}-rim)`} strokeWidth="1.3" />
 
@@ -156,13 +162,13 @@ export function G3CodeLogo(props: AppLogoProps) {
       />
       <path d="M44 32 H49" stroke={`url(#${uid}-three)`} strokeWidth="4.2" />
       {/* terminal chevron */}
-      <path d="M27 55 L31 58 L27 61" fill="none" stroke="#FF1E3C" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" opacity="0" />
+      <path d="M27 55 L31 58 L27 61" fill="none" stroke="var(--ds-accent, #FF1E3C)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" opacity="0" />
     </LogoSvg>
   );
 }
 
 /** OpenBot — fluffy creature mascot with a glowing visor. */
-export function OpenBotLogo(props: AppLogoProps) {
+function OpenBotLogoGaming(props: AppLogoProps) {
   const uid = useUid();
   // Outer silhouette: pointed fox ears, sculpted cheek tufts, tapered chin.
   const silhouette =
@@ -190,7 +196,7 @@ export function OpenBotLogo(props: AppLogoProps) {
           <stop offset="100%" stopColor="#B9AC9D" />
         </linearGradient>
         <linearGradient id={`${uid}-ear`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#FF6B7D" />
+          <stop offset="0%" stopColor="var(--ds-accent-hot, #FF5A6E)" />
           <stop offset="100%" stopColor="#A3122A" />
         </linearGradient>
         <linearGradient id={`${uid}-visor`} x1="0" y1="0" x2="1" y2="1">
@@ -201,16 +207,16 @@ export function OpenBotLogo(props: AppLogoProps) {
         <linearGradient id={`${uid}-rim`} x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stopColor="#8A92A3" stopOpacity="0.9" />
           <stop offset="50%" stopColor="#FFFFFF" stopOpacity="0.25" />
-          <stop offset="100%" stopColor="#FF1E3C" stopOpacity="0.8" />
+          <stop offset="100%" stopColor="var(--ds-accent, #FF1E3C)" stopOpacity="0.8" />
         </linearGradient>
         <linearGradient id={`${uid}-eye`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#FFE3E7" />
           <stop offset="35%" stopColor="#FF4D63" />
-          <stop offset="100%" stopColor="#FF1E3C" />
+          <stop offset="100%" stopColor="var(--ds-accent, #FF1E3C)" />
         </linearGradient>
         <radialGradient id={`${uid}-eyeglow`} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#FF1E3C" stopOpacity="0.55" />
-          <stop offset="100%" stopColor="#FF1E3C" stopOpacity="0" />
+          <stop offset="0%" stopColor="var(--ds-accent, #FF1E3C)" stopOpacity="0.55" />
+          <stop offset="100%" stopColor="var(--ds-accent, #FF1E3C)" stopOpacity="0" />
         </radialGradient>
         <filter id={`${uid}-glow`} x="-60%" y="-60%" width="220%" height="220%">
           <feGaussianBlur stdDeviation="1.4" result="b" />
@@ -277,33 +283,33 @@ export function OpenBotLogo(props: AppLogoProps) {
 
       {/* precision collar */}
       <path d="M22 58.5 C26 60.4 38 60.4 42 58.5" fill="none" stroke="#8A92A3" strokeWidth="1.6" strokeLinecap="round" />
-      <rect x="30" y="58.2" width="4" height="3" rx="0.8" fill="#FF1E3C" />
+      <rect x="30" y="58.2" width="4" height="3" rx="0.8" fill="var(--ds-accent, #FF1E3C)" />
 
       {/* antenna */}
       <path d="M32 12 V7.5" stroke="#8A92A3" strokeWidth="1.2" strokeLinecap="round" />
-      <circle cx="32" cy="6.2" r="1.7" fill="#FF1E3C" />
-      <circle cx="32" cy="6.2" r="3" fill="none" stroke="#FF1E3C" strokeOpacity="0.35" strokeWidth="0.6" />
+      <circle cx="32" cy="6.2" r="1.7" fill="var(--ds-accent, #FF1E3C)" />
+      <circle cx="32" cy="6.2" r="3" fill="none" stroke="var(--ds-accent, #FF1E3C)" strokeOpacity="0.35" strokeWidth="0.6" />
     </LogoSvg>
   );
 }
-export function ExplorerLogo(props: AppLogoProps) {
+function ExplorerLogoGaming(props: AppLogoProps) {
   const uid = useUid();
   return (
     <LogoSvg {...props}>
       <Tile uid={uid}>
         {/* back folder plate */}
-        <path d="M13 20 H26 L30 24 H51 V46 H13 Z" fill="#3A151C" stroke="#FF1E3C" strokeOpacity="0.55" strokeWidth="1" strokeLinejoin="round" />
+        <path d="M13 20 H26 L30 24 H51 V46 H13 Z" fill="#3A151C" stroke="var(--ds-accent, #FF1E3C)" strokeOpacity="0.55" strokeWidth="1" strokeLinejoin="round" />
         {/* front plate */}
         <path d="M11 28 H53 L49 47 H15 Z" fill={`url(#${uid}-metal)`} stroke="#FFFFFF" strokeOpacity="0.35" strokeWidth="0.8" strokeLinejoin="round" />
         <path d="M17 33 H40" stroke="#3A404C" strokeOpacity="0.55" strokeWidth="1.4" strokeLinecap="round" />
         <path d="M17 38 H33" stroke="#3A404C" strokeOpacity="0.4" strokeWidth="1.4" strokeLinecap="round" />
-        <circle cx="44" cy="38" r="2" fill="#FF1E3C" />
+        <circle cx="44" cy="38" r="2" fill="var(--ds-accent, #FF1E3C)" />
       </Tile>
     </LogoSvg>
   );
 }
 
-export function ConnectionsLogo(props: AppLogoProps) {
+function ConnectionsLogoGaming(props: AppLogoProps) {
   const uid = useUid();
   return (
     <LogoSvg {...props}>
@@ -312,7 +318,7 @@ export function ConnectionsLogo(props: AppLogoProps) {
           <path d="M22 24 L32 34 L42 24" />
           <path d="M32 34 V46" />
         </g>
-        <path d="M22 24 L32 34 L42 24" fill="none" stroke="#FF1E3C" strokeOpacity="0.0" strokeWidth="2" />
+        <path d="M22 24 L32 34 L42 24" fill="none" stroke="var(--ds-accent, #FF1E3C)" strokeOpacity="0.0" strokeWidth="2" />
         {/* plugs */}
         <g>
           <rect x="15" y="15" width="12" height="10" rx="2.5" fill={`url(#${uid}-metal)`} />
@@ -321,13 +327,13 @@ export function ConnectionsLogo(props: AppLogoProps) {
           <path d="M40 15 V11 M46 15 V11" stroke="#D5DAE3" strokeWidth="1.6" strokeLinecap="round" />
           <rect x="26" y="44" width="12" height="9" rx="2.5" fill={`url(#${uid}-red)`} />
         </g>
-        <circle cx="32" cy="34" r="3.2" fill="#0B0C10" stroke="#FF1E3C" strokeWidth="1.6" />
+        <circle cx="32" cy="34" r="3.2" fill="#0B0C10" stroke="var(--ds-accent, #FF1E3C)" strokeWidth="1.6" />
       </Tile>
     </LogoSvg>
   );
 }
 
-export function UsageLogo(props: AppLogoProps) {
+function UsageLogoGaming(props: AppLogoProps) {
   const uid = useUid();
   return (
     <LogoSvg {...props}>
@@ -337,7 +343,7 @@ export function UsageLogo(props: AppLogoProps) {
         <g>
           <rect x="23" y="36" width="4" height="9" rx="1" fill={`url(#${uid}-metal)`} />
           <rect x="30" y="31" width="4" height="14" rx="1" fill={`url(#${uid}-metal)`} />
-          <rect x="37" y="27" width="4" height="18" rx="1" fill="#FF1E3C" />
+          <rect x="37" y="27" width="4" height="18" rx="1" fill="var(--ds-accent, #FF1E3C)" />
         </g>
         <path d="M32 40 L41 29" stroke="#FFFFFF" strokeOpacity="0.85" strokeWidth="1.4" strokeLinecap="round" />
         <circle cx="32" cy="40" r="2" fill="#FFFFFF" />
@@ -346,7 +352,7 @@ export function UsageLogo(props: AppLogoProps) {
   );
 }
 
-export function SettingsLogo(props: AppLogoProps) {
+function SettingsLogoGaming(props: AppLogoProps) {
   const uid = useUid();
   const teeth = Array.from({ length: 10 }, (_, i) => i * 36);
   return (
@@ -358,7 +364,7 @@ export function SettingsLogo(props: AppLogoProps) {
           ))}
           <circle r="16" fill={`url(#${uid}-metal)`} />
           <circle r="12.5" fill="#14171D" stroke="#000" strokeOpacity="0.5" strokeWidth="0.8" />
-          <circle r="8" fill="none" stroke="#FF1E3C" strokeWidth="1.6" strokeDasharray="30 20" transform="rotate(-40)" />
+          <circle r="8" fill="none" stroke="var(--ds-accent, #FF1E3C)" strokeWidth="1.6" strokeDasharray="30 20" transform="rotate(-40)" />
           <circle r="3.4" fill={`url(#${uid}-metal)`} />
         </g>
       </Tile>
@@ -366,7 +372,7 @@ export function SettingsLogo(props: AppLogoProps) {
   );
 }
 
-export function UsersLogo(props: AppLogoProps) {
+function UsersLogoGaming(props: AppLogoProps) {
   const uid = useUid();
   return (
     <LogoSvg {...props}>
@@ -377,13 +383,13 @@ export function UsersLogo(props: AppLogoProps) {
         {/* front person */}
         <circle cx="26" cy="23" r="7.5" fill={`url(#${uid}-metal)`} />
         <path d="M13 48 C13 37 18 32 26 32 C34 32 39 37 39 48 Z" fill={`url(#${uid}-metal)`} />
-        <path d="M13 48 H39" stroke="#FF1E3C" strokeWidth="2" strokeLinecap="round" />
+        <path d="M13 48 H39" stroke="var(--ds-accent, #FF1E3C)" strokeWidth="2" strokeLinecap="round" />
       </Tile>
     </LogoSvg>
   );
 }
 
-export function ClusterLogo(props: AppLogoProps) {
+function ClusterLogoGaming(props: AppLogoProps) {
   const uid = useUid();
   return (
     <LogoSvg {...props}>
@@ -393,7 +399,7 @@ export function ClusterLogo(props: AppLogoProps) {
             <rect x="14" y={y} width="36" height="9" rx="2" fill={i === 1 ? "#1B1F27" : "#20242D"} stroke={`url(#${uid}-metal)`} strokeOpacity="0.7" strokeWidth="0.9" />
             <path d={`M18 ${y + 4.5} H32`} stroke="#8A92A3" strokeOpacity="0.6" strokeWidth="1" />
             <circle cx="44" cy={y + 4.5} r="1.6" fill={i === 2 ? "#F5B942" : "#3DDC97"} />
-            <circle cx="39" cy={y + 4.5} r="1.6" fill="#FF1E3C" opacity={i === 0 ? 1 : 0.55} />
+            <circle cx="39" cy={y + 4.5} r="1.6" fill="var(--ds-accent, #FF1E3C)" opacity={i === 0 ? 1 : 0.55} />
           </g>
         ))}
       </Tile>
@@ -401,17 +407,17 @@ export function ClusterLogo(props: AppLogoProps) {
   );
 }
 
-export function LogsLogo(props: AppLogoProps) {
+function LogsLogoGaming(props: AppLogoProps) {
   const uid = useUid();
   return (
     <LogoSvg {...props}>
       <Tile uid={uid}>
         <rect x="13" y="15" width="38" height="34" rx="3" fill="#0A0B0F" stroke={`url(#${uid}-metal)`} strokeOpacity="0.6" strokeWidth="1" />
         <path d="M13 21 H51" stroke="#FFFFFF" strokeOpacity="0.12" strokeWidth="0.8" />
-        <circle cx="17" cy="18" r="1.1" fill="#FF1E3C" />
+        <circle cx="17" cy="18" r="1.1" fill="var(--ds-accent, #FF1E3C)" />
         <circle cx="20.5" cy="18" r="1.1" fill="#5B6272" />
-        <path d="M18 28 L22 31 L18 34" fill="none" stroke="#FF1E3C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M25 34 H32" stroke="#FF1E3C" strokeWidth="1.8" strokeLinecap="round" />
+        <path d="M18 28 L22 31 L18 34" fill="none" stroke="var(--ds-accent, #FF1E3C)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M25 34 H32" stroke="var(--ds-accent, #FF1E3C)" strokeWidth="1.8" strokeLinecap="round" />
         <path d="M18 40 H42" stroke="#B9C0CC" strokeOpacity="0.7" strokeWidth="1.6" strokeLinecap="round" />
         <path d="M18 44.5 H36" stroke="#B9C0CC" strokeOpacity="0.4" strokeWidth="1.6" strokeLinecap="round" />
       </Tile>
@@ -419,7 +425,7 @@ export function LogsLogo(props: AppLogoProps) {
   );
 }
 
-export function ReleasesLogo(props: AppLogoProps) {
+function ReleasesLogoGaming(props: AppLogoProps) {
   const uid = useUid();
   return (
     <LogoSvg {...props}>
@@ -428,12 +434,56 @@ export function ReleasesLogo(props: AppLogoProps) {
         <path d="M32 13 L49 21 L32 29 L15 21 Z" fill={`url(#${uid}-metal)`} />
         <path d="M15 21 L32 29 V50 L15 42 Z" fill="#6C7382" />
         <path d="M49 21 L32 29 V50 L49 42 Z" fill="#3E4450" />
-        <path d="M23.5 17 L40.5 25" stroke="#FF1E3C" strokeWidth="2" />
-        <path d="M32 29 V50" stroke="#FF1E3C" strokeOpacity="0.8" strokeWidth="1.2" />
+        <path d="M23.5 17 L40.5 25" stroke="var(--ds-accent, #FF1E3C)" strokeWidth="2" />
+        <path d="M32 29 V50" stroke="var(--ds-accent, #FF1E3C)" strokeOpacity="0.8" strokeWidth="1.2" />
         <path d="M40 44 L45 41.5" stroke="#FFFFFF" strokeOpacity="0.5" strokeWidth="1.2" />
       </Tile>
     </LogoSvg>
   );
+}
+
+export function G3CodeLogo(props: AppLogoProps) {
+  return <ThemedLogo id="g3-code" props={props} gaming={G3CodeLogoGaming} />;
+}
+export function OpenBotLogo(props: AppLogoProps) {
+  return <ThemedLogo id="openbot" props={props} gaming={OpenBotLogoGaming} />;
+}
+export function ExplorerLogo(props: AppLogoProps) {
+  return <ThemedLogo id="explorer" props={props} gaming={ExplorerLogoGaming} />;
+}
+export function ConnectionsLogo(props: AppLogoProps) {
+  return <ThemedLogo id="connections" props={props} gaming={ConnectionsLogoGaming} />;
+}
+export function UsageLogo(props: AppLogoProps) {
+  return <ThemedLogo id="usage" props={props} gaming={UsageLogoGaming} />;
+}
+export function SettingsLogo(props: AppLogoProps) {
+  return <ThemedLogo id="settings" props={props} gaming={SettingsLogoGaming} />;
+}
+export function UsersLogo(props: AppLogoProps) {
+  return <ThemedLogo id="users" props={props} gaming={UsersLogoGaming} />;
+}
+export function ClusterLogo(props: AppLogoProps) {
+  return <ThemedLogo id="cluster" props={props} gaming={ClusterLogoGaming} />;
+}
+export function LogsLogo(props: AppLogoProps) {
+  return <ThemedLogo id="logs" props={props} gaming={LogsLogoGaming} />;
+}
+export function ReleasesLogo(props: AppLogoProps) {
+  return <ThemedLogo id="releases" props={props} gaming={ReleasesLogoGaming} />;
+}
+
+function ThemedLogo(props: {
+  id: SketchLogoId;
+  props: AppLogoProps;
+  gaming: (p: AppLogoProps) => ReactNode;
+}) {
+  const { iconMode } = useDesktopTheme();
+  const mode = props.props.themeMode ?? iconMode;
+  if (mode === "sketchbook") return <SketchLogo id={props.id} {...props.props} />;
+  if (mode === "studio") return <StudioLogo id={props.id} {...props.props} />;
+  const Gaming = props.gaming;
+  return <Gaming {...props.props} />;
 }
 
 export const APP_LOGOS = {

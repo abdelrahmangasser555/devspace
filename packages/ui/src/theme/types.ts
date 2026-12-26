@@ -1,4 +1,7 @@
 import type { ReactNode } from "react";
+import type { AccentDefinition } from "./accents.js";
+
+export type IconThemeMode = "gaming" | "sketchbook" | "studio";
 
 /**
  * A curated desktop theme. Themes are token sets: switching a theme updates
@@ -24,10 +27,15 @@ export type DesktopThemeDefinition = {
   };
   defaultSceneId: string;
   /** Dock and companion-pod corner geometry for this theme. */
-  dockShape: "chamfered" | "rounded" | "sharp";
+  dockShape: "chamfered" | "rounded" | "sharp" | "sketch";
   /** 45° corner cut, in px, used when dockShape is chamfered. */
   dockCornerCutPx?: number;
   iconStyle: "precision-line" | "rounded-line" | "solid";
+  /** Which bespoke app-logo variant this theme uses. */
+  iconMode: IconThemeMode;
+  /** Optional accent sub-palettes the user can pick (Gaming ships five). */
+  accents?: AccentDefinition[];
+  defaultAccentId?: string;
   /** Small swatch colors for theme pickers. */
   swatch: [string, string, string];
 };

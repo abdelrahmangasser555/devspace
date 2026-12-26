@@ -3,6 +3,8 @@ import { GamingTurboRigScene } from "./GamingTurboRigScene.js";
 import { HexCoreReactorScene } from "./HexCoreReactorScene.js";
 import { SiliconBusMatrixScene } from "./SiliconBusMatrixScene.js";
 import { StealthHorizonScene } from "./StealthHorizonScene.js";
+import { SketchbookStudioScene } from "./SketchbookStudioScene.js";
+import { StudioAuroraGridScene } from "./StudioAuroraGridScene.js";
 
 /** Backdrop scenes. Add a scene by registering one definition here. */
 export const SCENE_REGISTRY: Record<string, BackdropSceneDefinition> = {
@@ -29,6 +31,18 @@ export const SCENE_REGISTRY: Record<string, BackdropSceneDefinition> = {
     name: "Stealth Horizon",
     themeIds: ["gaming"],
     Component: StealthHorizonScene,
+  },
+  "sketchbook-studio": {
+    id: "sketchbook-studio",
+    name: "Drafting Desk",
+    themeIds: ["sketchbook"],
+    Component: SketchbookStudioScene,
+  },
+  "studio-aurora-grid": {
+    id: "studio-aurora-grid",
+    name: "Aurora Grid",
+    themeIds: ["studio"],
+    Component: StudioAuroraGridScene,
   },
 };
 

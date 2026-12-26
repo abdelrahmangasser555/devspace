@@ -209,7 +209,7 @@ function UsageApp({ data }: { data: DevBoxData }) {
                     <span
                       key={hour}
                       className="ds-heat-cell"
-                      style={{ background: `rgba(255, 30, 60, ${0.08 + value * 0.82})`, boxShadow: value > 0.72 ? "0 0 6px rgba(255,30,60,0.45)" : undefined }}
+                      style={{ background: `rgba(var(--ds-accent-rgb, 255, 30, 60), ${0.08 + value * 0.82})`, boxShadow: value > 0.72 ? "0 0 6px rgba(var(--ds-accent-rgb, 255, 30, 60), 0.45)" : undefined }}
                       title={`${DAYS[di]} ${String(hour).padStart(2, "0")}:00`}
                     />
                   ))}

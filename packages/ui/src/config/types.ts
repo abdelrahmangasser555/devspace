@@ -51,6 +51,26 @@ export type UserDesktopPreferences = {
   dockSize: "compact" | "regular" | "large";
   pinnedAppIds: string[] | null;
   showStatusLabels: boolean;
+  /** Accent sub-palette per theme id (e.g. { gaming: "cyan" }). */
+  accentByTheme: Record<string, string>;
+  /** Sound haptics. */
+  soundEnabled: boolean;
+  /** 0–100 */
+  soundVolume: number;
+  soundProfile: "auto" | "mechanical" | "paper" | "glass";
+  /** Desktop widgets placed on the home screen. */
+  widgets: DesktopWidgetInstance[];
+  /** Widget ids the user has removed or never added are tracked implicitly by absence. */
+};
+
+export type DesktopWidgetInstance = {
+  id: string;
+  type: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  config?: Record<string, unknown>;
 };
 
 export type ResolvedDesktopApp = DesktopAppDefinition & {
@@ -61,6 +81,11 @@ export type ResolvedDesktopApp = DesktopAppDefinition & {
 
 export type ResolvedDesktopConfig = {
   themeId: string;
+  accentId: string | null;
+  soundEnabled: boolean;
+  soundVolume: number;
+  soundProfile: UserDesktopPreferences["soundProfile"];
+  widgets: DesktopWidgetInstance[];
   themeLocked: boolean;
   allowedThemeIds: string[] | null;
   sceneId: string;

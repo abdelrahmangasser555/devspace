@@ -82,13 +82,14 @@ export function DesktopShell(props: DesktopShellProps) {
         themeDefaults,
         knownThemeIds: Object.keys(THEME_REGISTRY),
         knownSceneIds: Object.keys(SCENE_REGISTRY),
+        sceneThemes: Object.fromEntries(Object.values(SCENE_REGISTRY).map((scene) => [scene.id, scene.themeIds])),
         fallbackSceneId: DEFAULT_SCENE_ID,
       }),
     [props.policy, prefs, props.apps, props.surface, themeDefaults],
   );
 
   return (
-    <DesktopThemeProvider themeId={config.themeId}>
+    <DesktopThemeProvider themeId={config.themeId} accentId={config.accentId}>
       <DesktopShellInner {...props} prefs={prefs} setPrefs={setPrefs} config={config} />
     </DesktopThemeProvider>
   );
@@ -167,7 +168,9 @@ function DesktopShellInner(
           backdropPaused={props.config.backdropPaused}
           onToggleBackdrop={() => props.setPrefs({ backdropPaused: !props.prefs.backdropPaused })}
           themeName={theme.name}
-          scenes={listScenes().map((scene) => ({ id: scene.id, name: scene.name }))}
+          scenes={listScenes()
+            .filter((scene) => scene.themeIds.includes(props.config.themeId))
+            .map((scene) => ({ id: scene.id, name: scene.name }))}
           sceneId={props.config.sceneId}
           onSceneChange={(sceneId) => props.setPrefs({ sceneId })}
           info={props.info}
