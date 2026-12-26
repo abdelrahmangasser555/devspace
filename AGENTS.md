@@ -339,3 +339,12 @@ T3 Code upstream: `pingdotgg/t3code`. OpenBot upstream: `openbot-hub/openbot`. F
 **Frameless app overlay (v2).** A built-in app opens directly on the desktop, not inside a window box or tab frame. The live backdrop stays full-bleed and blurs slightly (blur 8px) under a light dark scrim, so the turbo fans remain visible. The app fills the space from just under the top status bar to just above the floating dock. Its only chrome is a minimal floating header: app name, a quiet i info button, and close. Esc or the active dock icon closes it. HUD sections float on that canvas with translucent surfaces (rgba(10, 12, 16, 0.55)) and 1px hairlines.
 
 **PowerBarMeter.** Reusable segmented quota control in packages/ui/src/shell/PowerBarMeter.tsx. Slanted glowing segments, click or drag, + / - fine steps, and a live readout. MiniPowerBars is the compact read-only version used on admin user pods.
+
+## Desktop OS v4 systems
+
+- Themes: `packages/ui/src/theme/` registers `gaming`, `sketchbook`, and `studio`. Gaming has accent sub-palettes (`accentId`: crimson, cyan, lime, amber, violet) stored per theme in `accentByTheme`. Scenes are filtered by theme. App logos pick a theme variant automatically.
+- Sound haptics: `packages/ui/src/sound/` is a procedural Web Audio engine. Preferences: `soundEnabled`, `soundVolume`, `soundProfile` (`auto` | `mechanical` | `paper` | `glass`).
+- Widgets: `packages/ui/src/widgets/`. The top-bar Widgets button opens the library drawer. Widgets drag, resize, and remove on the home desktop and persist in `prefs.widgets` (`null` = starter layout, `[]` = none).
+- Settings: `packages/ui/src/shell/DesktopSettings.tsx` is shared by both desktop apps.
+- API: desktop routes live in `apps/api/src/routes/desktop.ts`; RBAC capability mapping in `apps/api/src/rbac.ts`. Demo data seeds only when `DEVSPACE_SEED_DEMO=1`.
+- Rollback tags: `checkpoint/gaming-shell-v1`, `checkpoint/gaming-shell-v2`, `checkpoint/gaming-shell-v3`.

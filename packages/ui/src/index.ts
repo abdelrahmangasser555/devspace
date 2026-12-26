@@ -76,3 +76,6 @@ export { WidgetCanvas } from "./widgets/WidgetCanvas.js";
 export { WidgetDrawer } from "./widgets/WidgetDrawer.js";
 export { WIDGET_REGISTRY, listWidgets, defaultWidgetLayout, placeWidget, clampWidget } from "./widgets/registry.js";
 export type { WidgetData, WidgetDefinition } from "./widgets/types.js";
+
+export { DesktopSettings } from "./shell/DesktopSettings.js";
+export type { SettingsSection } from "./shell/DesktopSettings.js";

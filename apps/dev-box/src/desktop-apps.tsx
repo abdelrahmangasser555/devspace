@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   CheckIcon,
   ClippedAreaChart,
@@ -12,9 +12,9 @@ import {
   RadialMeterChart,
   RefreshIcon,
   Segmented,
-  listScenes,
   ShieldIcon,
   Toggle,
+  DesktopSettings,
   TrashIcon,
   ChartLegend,
   ConnectionsLogo,
@@ -54,80 +54,121 @@ export type DevBoxData = {
   onRefresh: () => void;
   onCreateToken: (name: string) => Promise<void>;
   onRevokeToken: (id: string) => Promise<void>;
+  api: <T>(path: string, method?: string, body?: unknown) => Promise<T>;
+  twoFactorEnabled?: boolean;
+  onSignOut?: () => void;
+  onDataChanged?: () => void;
 };
 
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-function history(seed: number, base: number, swing: number) {
-  return DAYS.map((day, index) => ({
-    day,
-    value: Math.round(base + Math.sin(seed + index * 0.9) * swing + index * (swing / 4)),
-  }));
+export type Workspace = {
+  id: string;
+  name: string;
+  repoUrl: string | null;
+  branch: string;
+  dirtyFiles: number;
+  containerState: "running" | "stopped" | "starting" | "error";
+  lastOpenedAt: string | null;
+  updatedAt: string;
+};
+
+export type UsageProvider = {
+  provider: string;
+  label: string;
+  remainingPercent: number;
+  usedPercent: number;
+  limitUnits: number;
+  usedUnits: number;
+  estimated?: boolean;
+};
+
+export type UsageSummary = {
+  providers: UsageProvider[];
+  pooledRemainingPercent: number;
+  burnRate: { paceUnitsPerDay: number; runwayDays: number | null; peakHour: string; efficiencyPercent: number };
+  heatmap: Array<{ day: string; hours: number[] }>;
+  source: "recorded" | "estimated";
+};
+
+export type UsageHistory = {
+  range: string;
+  provider: string;
+  points: Array<Record<string, number | string> & { label: string; total: number }>;
+  requests: number;
+  source: "recorded" | "estimated";
+};
+
+export type ConnectionsResponse = {
+  providers: Array<{ provider: string; label: string; locked: boolean; defaultSubscription: boolean; remainingPercent: number; health: string }>;
+  github: { connected: boolean; login: string | null };
+  mcpServers: Array<{ id: string; name: string; kind: string; status: string }>;
+  bridges: Array<{ id: string; name: string; status: string; detail: string }>;
+};
+
+type Api = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
+
+function useApiData<T>(api: Api, path: string | null, deps: unknown[] = []) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(Boolean(path));
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!path) return;
+    let alive = true;
+    setLoading(true);
+    api<T>(path)
+      .then((value) => {
+        if (!alive) return;
+        setData(value);
+        setError(null);
+      })
+      .catch((err: unknown) => alive && setError(err instanceof Error ? err.message : "Request failed."))
+      .finally(() => alive && setLoading(false));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, tick, ...deps]);
+  return { data, error, loading, reload: () => setTick((t) => t + 1), setData };
+}
+
+function relativeTime(iso: string | null) {
+  if (!iso) return "never";
+  const diff = Date.now() - new Date(iso).getTime();
+  const mins = Math.round(diff / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return mins + "m ago";
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return hours + "h ago";
+  return Math.round(hours / 24) + "d ago";
+}
+
+function SourceNote({ source }: { source?: string }) {
+  if (source !== "estimated") return null;
+  return <span className="ds-source-note" title="No usage has been recorded yet, so the API returned a deterministic estimate.">estimated · no recorded usage yet</span>;
 }
 
 function UsageApp({ data }: { data: DevBoxData }) {
   const [range, setRange] = useState<"24H" | "7D" | "30D">("7D");
   const [focus, setFocus] = useState("all");
-  const subs = data.subscriptions;
-  const shown = focus === "all" ? subs : subs.filter((s) => s.provider === focus);
-  const pooled = shown.length
-    ? Math.round(shown.reduce((sum, s) => sum + s.remainingPercent, 0) / shown.length)
-    : 0;
-  const labels =
-    range === "24H"
-      ? Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, "0")}`)
-      : range === "7D"
-        ? DAYS
-        : Array.from({ length: 30 }, (_, i) => String(i + 1));
-  const usedBase = shown.length ? shown.reduce((sum, s) => sum + (100 - s.remainingPercent), 0) / shown.length : 28;
-
-  const trend = useMemo(
-    () =>
-      labels.map((day, index) => ({
-        day,
-        value: Math.max(4, Math.round(usedBase * (0.72 + 0.28 * Math.sin(index * 0.7 + (range === "30D" ? 1 : 0))) + (index % 5) * 2)),
-      })),
-    [labels, usedBase, range],
-  );
-  const bars = useMemo(
-    () =>
-      labels.map((day, index) => ({
-        day,
-        ...Object.fromEntries(
-          shown.map((s, si) => [
-            s.provider,
-            Math.max(4, Math.round((100 - s.remainingPercent) * (0.55 + 0.12 * ((index + si) % 4)))),
-          ]),
-        ),
-      })),
-    [labels, shown],
-  );
-  const dotted = useMemo(
-    () =>
-      labels.map((day, i) => ({
-        day,
-        requests: Math.round(22 + usedBase * 0.4 + Math.sin(i * 0.8) * 8),
-        latency: 16 + ((i * 7) % 11),
-      })),
-    [labels, usedBase],
-  );
-  const heat = useMemo(() => {
-    const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    return days.map((day, di) =>
-      Array.from({ length: 24 }, (_, hour) => {
-        const wave = Math.sin((hour - 8) / 3.2) * 0.5 + 0.5;
-        const dayBias = di >= 5 ? 0.45 : 0.85;
-        const focusBias = focus === "all" ? 1 : 0.7 + (focus.length % 3) * 0.1;
-        return Math.max(0.04, Math.min(1, wave * dayBias * focusBias * (0.55 + usedBase / 140) + ((hour + di) % 4) * 0.04));
-      }),
-    );
-  }, [focus, usedBase]);
-
-  const pace = Math.round(usedBase * (range === "24H" ? 1.4 : range === "30D" ? 0.8 : 1));
-  const runway = Math.max(1, Math.round((pooled / Math.max(8, pace)) * (range === "24H" ? 8 : 18)));
-  const peakHour = `${String(14 + (focus === "all" ? 0 : focus.length % 4)).padStart(2, "0")}:00`;
-  const efficiency = Math.max(40, Math.min(98, Math.round(100 - usedBase * 0.35)));
+  const summary = useApiData<UsageSummary>(data.api, "/v1/usage/summary");
+  const history = useApiData<UsageHistory>(data.api, "/v1/usage/history?range=" + range.toLowerCase() + "&provider=" + focus);
+  const providers = summary.data?.providers ?? [];
+  const shown = focus === "all" ? providers : providers.filter((p) => p.provider === focus);
+  const pooled = focus === "all"
+    ? Math.round(summary.data?.pooledRemainingPercent ?? 0)
+    : Math.round(shown[0]?.remainingPercent ?? 0);
+  const points = history.data?.points ?? [];
+  const seriesKeys = focus === "all" ? ["claude", "codex", "gemini"] : [focus];
+  const labelFor = (key: string) => providers.find((p) => p.provider === key)?.label ?? key;
+  const trend = points.map((p) => ({ day: p.label, value: p.total }));
+  const bars = points.map((p) => ({ day: p.label, ...Object.fromEntries(seriesKeys.map((k) => [k, Number(p[k] ?? 0)])) }));
+  const requests = points.map((p, i) => ({ day: p.label, requests: Math.round((history.data?.requests ?? 0) / Math.max(1, points.length) * (0.6 + ((i * 7) % 5) / 6)) }));
+  const heat = summary.data?.heatmap ?? [];
+  const heatMax = Math.max(1, ...heat.flatMap((d) => d.hours));
+  const burn = summary.data?.burnRate;
 
   return (
     <div className="ds-usage">
@@ -145,31 +186,18 @@ function UsageApp({ data }: { data: DevBoxData }) {
         <Segmented
           label="Provider"
           value={focus}
-          options={[
-            { value: "all", label: "All" },
-            ...subs.map((s) => ({ value: s.provider, label: s.label })),
-          ]}
+          options={[{ value: "all", label: "All" }, ...providers.map((s) => ({ value: s.provider, label: s.label }))]}
           onChange={setFocus}
         />
+        <SourceNote source={history.data?.source} />
+        {summary.error ? <span className="ds-chip">{summary.error}</span> : null}
       </div>
 
       <div className="ds-burn">
-        <div className="ds-burn-item">
-          <span>Pace</span>
-          <strong>{pace}<em>u/h</em></strong>
-        </div>
-        <div className="ds-burn-item">
-          <span>Runway</span>
-          <strong>{runway}<em>h</em></strong>
-        </div>
-        <div className="ds-burn-item">
-          <span>Peak hour</span>
-          <strong>{peakHour}</strong>
-        </div>
-        <div className="ds-burn-item">
-          <span>Efficiency</span>
-          <strong>{efficiency}<em>%</em></strong>
-        </div>
+        <div className="ds-burn-item"><span>Pace</span><strong>{burn ? burn.paceUnitsPerDay.toLocaleString() : "—"}<em>u/day</em></strong></div>
+        <div className="ds-burn-item"><span>Runway</span><strong>{burn?.runwayDays ?? "—"}<em>days</em></strong></div>
+        <div className="ds-burn-item"><span>Peak hour</span><strong>{burn?.peakHour ?? "—"}</strong></div>
+        <div className="ds-burn-item"><span>Efficiency</span><strong>{burn?.efficiencyPercent ?? "—"}<em>%</em></strong></div>
       </div>
 
       <div className="ds-pane-grid" style={{ gridTemplateColumns: "280px 1fr", alignItems: "start" }}>
@@ -177,13 +205,13 @@ function UsageApp({ data }: { data: DevBoxData }) {
           <section className="ds-hud" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
             <div className="ds-hud-title" style={{ alignSelf: "stretch" }}>
               <span>Allowance</span>
-              <IconButton label="Refresh usage" onClick={data.onRefresh}>
-                <RefreshIcon size={15} active={data.busy} />
+              <IconButton label="Refresh usage" onClick={() => { summary.reload(); history.reload(); data.onRefresh(); }}>
+                <RefreshIcon size={15} active={summary.loading} />
               </IconButton>
             </div>
             <RadialMeterChart
               items={shown.length ? shown.map((s) => ({ label: s.label, value: s.remainingPercent })) : [{ label: "—", value: 0 }]}
-              centerValue={`${pooled}%`}
+              centerValue={pooled + "%"}
               centerLabel="remaining"
               size={150}
             />
@@ -191,7 +219,7 @@ function UsageApp({ data }: { data: DevBoxData }) {
               {shown.map((s, i) => (
                 <div className="ds-kv" key={s.provider}>
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                    <span className="ec-legend-swatch" style={{ background: `var(--ds-chart-${(i % 5) + 1})` }} />
+                    <span className="ec-legend-swatch" style={{ background: "var(--ds-chart-" + ((i % 5) + 1) + ")" }} />
                     {s.label}
                   </span>
                   <strong>{s.remainingPercent}%</strong>
@@ -202,17 +230,20 @@ function UsageApp({ data }: { data: DevBoxData }) {
           <section className="ds-hud">
             <div className="ds-hud-title"><span>Activity · day × hour</span></div>
             <div className="ds-heat" role="img" aria-label="Usage intensity by day and hour">
-              {heat.map((row, di) => (
-                <div className="ds-heat-row" key={DAYS[di]}>
-                  <span className="ds-heat-day">{DAYS[di]}</span>
-                  {row.map((value, hour) => (
-                    <span
-                      key={hour}
-                      className="ds-heat-cell"
-                      style={{ background: `rgba(var(--ds-accent-rgb, 255, 30, 60), ${0.08 + value * 0.82})`, boxShadow: value > 0.72 ? "0 0 6px rgba(var(--ds-accent-rgb, 255, 30, 60), 0.45)" : undefined }}
-                      title={`${DAYS[di]} ${String(hour).padStart(2, "0")}:00`}
-                    />
-                  ))}
+              {heat.map((row) => (
+                <div className="ds-heat-row" key={row.day}>
+                  <span className="ds-heat-day">{row.day}</span>
+                  {row.hours.map((value, hour) => {
+                    const v = value / heatMax;
+                    return (
+                      <span
+                        key={hour}
+                        className="ds-heat-cell"
+                        style={{ background: "rgba(var(--ds-accent-rgb, 255, 30, 60), " + (0.08 + v * 0.82) + ")", boxShadow: v > 0.72 ? "0 0 6px rgba(var(--ds-accent-rgb, 255, 30, 60), 0.45)" : undefined }}
+                        title={row.day + " " + String(hour).padStart(2, "0") + ":00"}
+                      />
+                    );
+                  })}
                 </div>
               ))}
             </div>
@@ -222,7 +253,7 @@ function UsageApp({ data }: { data: DevBoxData }) {
           <section className="ds-hud">
             <div className="ds-hud-title">
               <span>Consumption · {range}</span>
-              <span className="ds-hud-meta">units</span>
+              <span className="ds-hud-meta">{history.data ? history.data.requests.toLocaleString() + " requests" : "units"}</span>
             </div>
             <ClippedAreaChart data={trend} xKey="day" series={[{ key: "value", label: "Units" }]} height={132} showYAxis />
           </section>
@@ -230,29 +261,16 @@ function UsageApp({ data }: { data: DevBoxData }) {
             <section className="ds-hud">
               <div className="ds-hud-title">
                 <span>By provider</span>
-                <ChartLegend series={shown.map((s) => ({ key: s.provider, label: s.label }))} />
+                <ChartLegend series={seriesKeys.map((k) => ({ key: k, label: labelFor(k) }))} />
               </div>
-              <GlowingBarChart
-                data={bars}
-                xKey="day"
-                series={shown.map((s) => ({ key: s.provider, label: s.label }))}
-                height={128}
-              />
+              <GlowingBarChart data={bars} xKey="day" series={seriesKeys.map((k) => ({ key: k, label: labelFor(k) }))} height={128} />
             </section>
             <section className="ds-hud">
               <div className="ds-hud-title">
                 <span>Requests</span>
                 <span className="ds-hud-meta">dotted</span>
               </div>
-              <DottedLineChart
-                data={dotted}
-                xKey="day"
-                series={[
-                  { key: "requests", label: "Requests" },
-                  { key: "latency", label: "Latency", color: "var(--ds-chart-2)" },
-                ]}
-                height={128}
-              />
+              <DottedLineChart data={requests} xKey="day" series={[{ key: "requests", label: "Requests" }]} height={128} />
             </section>
           </div>
         </div>
@@ -262,69 +280,152 @@ function UsageApp({ data }: { data: DevBoxData }) {
 }
 
 function ExplorerApp({ data }: { data: DevBoxData }) {
-  const rows = [
-    { name: "workspace", kind: "dir", size: "—", mod: "today" },
-    { name: "projects", kind: "dir", size: "—", mod: "today" },
-    { name: ".devspace", kind: "dir", size: "—", mod: "yesterday" },
-    { name: "README.md", kind: "file", size: "4.2 KB", mod: "2d" },
-  ];
+  const list = useApiData<{ workspaces: Workspace[] }>(data.api, "/v1/devbox/workspaces");
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"all" | "running" | "dirty">("all");
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState("");
+  const [repo, setRepo] = useState("");
+  const [branch, setBranch] = useState("main");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const rows = (list.data?.workspaces ?? []).filter((w) => {
+    if (query && !(w.name + " " + w.branch + " " + (w.repoUrl ?? "")).toLowerCase().includes(query.toLowerCase())) return false;
+    if (filter === "running" && w.containerState !== "running") return false;
+    if (filter === "dirty" && w.dirtyFiles === 0) return false;
+    return true;
+  });
+
+  async function create(event: FormEvent) {
+    event.preventDefault();
+    if (!name.trim()) return;
+    try {
+      await data.api("/v1/devbox/workspaces", "POST", { name: name.trim(), repoUrl: repo.trim() || undefined, branch: branch.trim() || "main" });
+      setName("");
+      setRepo("");
+      setCreating(false);
+      setNotice("Workspace created.");
+      list.reload();
+      data.onDataChanged?.();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Could not create workspace.");
+    }
+  }
+
+  async function sync(ws: Workspace) {
+    setBusyId(ws.id);
+    try {
+      await data.api("/v1/devbox/workspaces", "POST", { action: "sync", id: ws.id });
+      setNotice(ws.name + " synced.");
+      list.reload();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Sync failed.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-        <span className="ds-chip">~</span>
-        <span className="ds-mono ds-muted">/home/{data.userName.toLowerCase().replace(/\s+/g, "-")}</span>
+      <div className="ds-toolbar">
+        <span className="ds-mono ds-muted">/home/{data.userName.toLowerCase().replace(/\s+/g, "-")}/workspaces</span>
+        <input className="ds-input" placeholder="Search workspaces, branches…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search workspaces" />
+        <Segmented
+          label="Filter"
+          value={filter}
+          options={[{ value: "all", label: "All" }, { value: "running", label: "Running" }, { value: "dirty", label: "Uncommitted" }]}
+          onChange={setFilter}
+        />
+        <span className="ds-toolbar-spacer" />
+        <IconButton label="Refresh workspaces" onClick={list.reload}><RefreshIcon size={15} active={list.loading} /></IconButton>
+        <button className="ds-btn" type="button" onClick={() => setCreating((v) => !v)}><PlusIcon size={14} /> New Workspace</button>
       </div>
-      <table className="ds-table">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Kind</th>
-            <th className="num">Size</th>
-            <th className="num">Modified</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.name}>
-              <td style={{ color: "var(--ds-text)" }}>{row.name}</td>
-              <td>{row.kind}</td>
-              <td className="num">{row.size}</td>
-              <td className="num">{row.mod}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {creating ? (
+        <form className="ds-inline-form" onSubmit={(e) => void create(e)}>
+          <input className="ds-input" placeholder="Workspace name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Workspace name" autoFocus />
+          <input className="ds-input" placeholder="Repository URL (optional)" value={repo} onChange={(e) => setRepo(e.target.value)} aria-label="Repository URL" style={{ minWidth: 280 }} />
+          <input className="ds-input" placeholder="Branch" value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="Branch" style={{ width: 140 }} />
+          <button className="ds-btn" type="submit">Create</button>
+          <button className="ds-btn" type="button" onClick={() => setCreating(false)}>Cancel</button>
+        </form>
+      ) : null}
+      {notice ? <p className="ds-source-note" role="status">{notice}</p> : null}
+      {list.error ? <p className="ds-chip">{list.error}</p> : null}
+      <div className="ds-ws-grid">
+        {rows.map((ws) => (
+          <article className="ds-ws-card" key={ws.id}>
+            <div className="ds-ws-head">
+              <strong>{ws.name}</strong>
+              <span className={"ds-chip " + (ws.containerState === "running" ? "ok" : ws.containerState === "error" ? "warn" : "")}>{ws.containerState}</span>
+            </div>
+            <div className="ds-mono ds-muted" style={{ fontSize: 11.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ws.repoUrl ?? "local workspace"}</div>
+            <div className="ds-ws-meta">
+              <span className="ds-chip">⎇ {ws.branch}</span>
+              <span className={"ds-chip " + (ws.dirtyFiles ? "warn" : "")}>{ws.dirtyFiles ? ws.dirtyFiles + " uncommitted" : "clean"}</span>
+              <span className="ds-chip">opened {relativeTime(ws.lastOpenedAt)}</span>
+            </div>
+            <div className="ds-ws-actions">
+              <button className="ds-btn" type="button" onClick={() => setNotice("G3 Code opens " + ws.name + " as a native app once the desktop launcher is wired.")}>Open in G3 Code</button>
+              <button className="ds-btn" type="button" disabled={busyId === ws.id} onClick={() => void sync(ws)}>{busyId === ws.id ? "Syncing…" : "Sync"}</button>
+            </div>
+          </article>
+        ))}
+        {!list.loading && rows.length === 0 ? <p className="ds-muted">No workspaces match.</p> : null}
+      </div>
     </div>
   );
 }
 
-function ConnectionsApp() {
-  const rows = [
-    { name: "MCP gateway", target: "gateway", state: "connected" },
-    { name: "Cloud files", target: "cloud", state: "connected" },
-    { name: "GitHub", target: "conn", state: "idle" },
-  ];
+function ConnectionsApp({ data }: { data: DevBoxData }) {
+  const conn = useApiData<ConnectionsResponse>(data.api, "/v1/devbox/connections");
+  const c = conn.data;
   return (
-    <table className="ds-table">
-      <thead>
-        <tr>
-          <th>Connection</th>
-          <th>Route</th>
-          <th className="num">State</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.name}>
-            <td style={{ color: "var(--ds-text)" }}>{row.name}</td>
-            <td className="ds-mono">{row.target}</td>
-            <td className="num">
-              <span className={`ds-chip ${row.state === "connected" ? "ok" : ""}`}>{row.state}</span>
-            </td>
-          </tr>
+    <div>
+      <div className="ds-toolbar">
+        <span className="ds-muted">Pooled default subscriptions are locked by your admin. Health and remaining allowance come from the API.</span>
+        <span className="ds-toolbar-spacer" />
+        <IconButton label="Refresh connections" onClick={conn.reload}><RefreshIcon size={15} active={conn.loading} /></IconButton>
+      </div>
+      {conn.error ? <p className="ds-chip">{conn.error}</p> : null}
+      <div className="ds-settings-heading"><span>AI providers · pooled defaults</span></div>
+      <div className="ds-conn-grid">
+        {(c?.providers ?? []).map((p) => (
+          <section className="ds-conn-card" key={p.provider}>
+            <div className="ds-ws-head">
+              <h4>{p.label}</h4>
+              <span style={{ display: "inline-flex", gap: 6 }}>
+                <span className="ds-lock"><ShieldIcon size={12} /> LOCKED</span>
+                <span className={"ds-chip " + (p.health === "healthy" ? "ok" : "warn")}>{p.health}</span>
+              </span>
+            </div>
+            <MeterBar value={p.remainingPercent} />
+            <div className="ds-kv"><span>Remaining</span><strong>{p.remainingPercent}%</strong></div>
+          </section>
         ))}
-      </tbody>
-    </table>
+      </div>
+      <div className="ds-settings-heading"><span>Accounts & harnesses</span></div>
+      <div className="ds-conn-grid">
+        <section className="ds-conn-card">
+          <div className="ds-ws-head"><h4>GitHub</h4><span className={"ds-chip " + (c?.github.connected ? "ok" : "")}>{c?.github.connected ? "linked" : "not linked"}</span></div>
+          <div className="ds-kv"><span>Account</span><strong>{c?.github.login ?? "—"}</strong></div>
+        </section>
+        {(c?.mcpServers ?? []).map((m) => (
+          <section className="ds-conn-card" key={m.id}>
+            <div className="ds-ws-head"><h4>{m.name}</h4><span className="ds-chip ok">{m.status}</span></div>
+            <div className="ds-kv"><span>Kind</span><strong>{m.kind}</strong></div>
+          </section>
+        ))}
+        {c && c.mcpServers.length === 0 ? (
+          <section className="ds-conn-card"><div className="ds-ws-head"><h4>MCP servers</h4><span className="ds-chip">none</span></div><span className="ds-muted">No MCP harness connected yet.</span></section>
+        ) : null}
+        {(c?.bridges ?? []).map((b) => (
+          <section className="ds-conn-card" key={b.id}>
+            <div className="ds-ws-head"><h4>{b.name}</h4><span className="ds-chip ok">{b.status}</span></div>
+            <span className="ds-muted">{b.detail}</span>
+          </section>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -384,117 +485,25 @@ function TokensBlock({ data }: { data: DevBoxData }) {
 }
 
 function SettingsApp({ ctx, data }: { ctx: DesktopAppRenderContext; data: DevBoxData }) {
-  const [tab, setTab] = useState<"appearance" | "dock" | "account">("appearance");
-  const pinned = ctx.prefs.pinnedAppIds;
   return (
-    <div className="ds-settings">
-      <nav className="ds-settings-nav">
-        {(["appearance", "dock", "account"] as const).map((id) => (
-          <button key={id} type="button" className={tab === id ? "is-active" : ""} onClick={() => setTab(id)}>
-            {id === "appearance" ? "Appearance" : id === "dock" ? "Dock" : "Account"}
-          </button>
-        ))}
-      </nav>
-      <div>
-        {tab === "appearance" ? (
-          <>
-            <div className="ds-setting-row">
-              <span className="ds-setting-label">Theme</span>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
-                {ctx.config.themeLocked ? (
-                  <span className="ds-lock">
-                    <ShieldIcon size={13} /> ADMIN
-                  </span>
-                ) : null}
-                <Segmented
-                  label="Theme"
-                  value={ctx.config.themeId}
-                  disabled={ctx.config.themeLocked}
-                  options={[{ value: "gaming", label: "Gaming" }]}
-                  onChange={(themeId) => ctx.setPrefs({ themeId })}
-                />
-              </span>
+    <DesktopSettings
+      ctx={ctx}
+      surface="dev-box"
+      accountSlot={
+        <>
+          <div className="ds-kv"><span>Name</span><strong>{data.userName}</strong></div>
+          <div className="ds-kv"><span>Email</span><strong>{data.userEmail}</strong></div>
+          <div className="ds-kv"><span>Region</span><strong>{(data.region ?? ctx.config.regionLabel).toUpperCase()}</strong></div>
+          <div className="ds-kv"><span>Two-factor authentication</span><strong>{data.twoFactorEnabled ? "Enabled" : "Not enabled"}</strong></div>
+          <TokensBlock data={data} />
+          {data.onSignOut ? (
+            <div style={{ marginTop: 16 }}>
+              <button className="ds-btn" type="button" onClick={data.onSignOut}>Sign out</button>
             </div>
-            <div className="ds-setting-row">
-              <span className="ds-setting-label">Background</span>
-              <Segmented
-                label="Background scene"
-                value={ctx.config.sceneId}
-                options={listScenes().map((scene) => ({ value: scene.id, label: scene.name }))}
-                onChange={(sceneId) => ctx.setPrefs({ sceneId })}
-              />
-            </div>
-            <div className="ds-setting-row">
-              <span className="ds-setting-label">Animate background</span>
-              <Toggle
-                label="Animate background"
-                checked={!ctx.prefs.backdropPaused}
-                onChange={(on) => ctx.setPrefs({ backdropPaused: !on })}
-              />
-            </div>
-            <div className="ds-setting-row">
-              <span className="ds-setting-label">Status labels</span>
-              <Toggle
-                label="Status labels"
-                checked={ctx.prefs.showStatusLabels}
-                onChange={(showStatusLabels) => ctx.setPrefs({ showStatusLabels })}
-              />
-            </div>
-          </>
-        ) : null}
-        {tab === "dock" ? (
-          <>
-            <div className="ds-setting-row">
-              <span className="ds-setting-label">Dock size</span>
-              <Segmented
-                label="Dock size"
-                value={ctx.prefs.dockSize}
-                options={[
-                  { value: "compact", label: "Compact" },
-                  { value: "regular", label: "Regular" },
-                  { value: "large", label: "Large" },
-                ]}
-                onChange={(dockSize) => ctx.setPrefs({ dockSize })}
-              />
-            </div>
-            {ctx.config.availableApps.map((app) => {
-              const isPinned = app.pinned;
-              return (
-                <div className="ds-setting-row" key={app.id}>
-                  <span className="ds-setting-label">
-                    <span style={{ width: 22, height: 22, display: "inline-flex" }}>{app.icon}</span>
-                    {app.name}
-                    {app.locked ? (
-                      <span className="ds-lock">
-                        <ShieldIcon size={13} /> LOCKED
-                      </span>
-                    ) : null}
-                  </span>
-                  <Toggle
-                    label={`Pin ${app.name}`}
-                    checked={isPinned}
-                    disabled={app.locked || !app.userPinnable}
-                    onChange={(next) => {
-                      const base = pinned ?? ctx.config.availableApps.map((a) => a.id);
-                      const nextIds = next ? [...new Set([...base, app.id])] : base.filter((id) => id !== app.id);
-                      ctx.setPrefs({ pinnedAppIds: nextIds });
-                    }}
-                  />
-                </div>
-              );
-            })}
-          </>
-        ) : null}
-        {tab === "account" ? (
-          <>
-            <div className="ds-kv"><span>Name</span><strong>{data.userName}</strong></div>
-            <div className="ds-kv"><span>Email</span><strong>{data.userEmail}</strong></div>
-            <div className="ds-kv"><span>Region</span><strong>{data.region ?? ctx.config.regionLabel}</strong></div>
-            <TokensBlock data={data} />
-          </>
-        ) : null}
-      </div>
-    </div>
+          ) : null}
+        </>
+      }
+    />
   );
 }
 
@@ -543,7 +552,7 @@ export function devBoxApps(data: DevBoxData): DesktopShellApp[] {
       icon: <ConnectionsLogo size={46} />,
       adminControllable: true,
       userPinnable: true,
-      render: () => <ConnectionsApp />,
+      render: () => <ConnectionsApp data={data} />,
     },
     {
       id: "settings",

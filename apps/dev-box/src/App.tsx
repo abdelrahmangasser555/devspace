@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
-import { DesktopShell, SignInPanel, ActivityIcon, CpuIcon, WifiIcon, RadialMeterChart, MicroSparkline } from "@devspace/ui";
+import { useCallback, useEffect, useState } from "react";
+import { DesktopShell, SignInPanel, ActivityIcon, CpuIcon, WifiIcon, RadialMeterChart, MicroSparkline, type AdminDesktopPolicy, type WidgetData } from "@devspace/ui";
 import {
+  apiRequest,
   confirmTwoFactorSetup,
   createToken,
   loadCore,
@@ -13,7 +14,7 @@ import {
   verifyTwoFactor,
   type CoreSnapshot,
 } from "./transport.js";
-import { devBoxApps, devBoxPolicy } from "./desktop-apps.js";
+import { devBoxApps, devBoxPolicy, type ConnectionsResponse, type UsageHistory, type UsageSummary, type Workspace } from "./desktop-apps.js";
 
 const emptySnapshot: CoreSnapshot = {
   status: "loading",
@@ -30,9 +31,14 @@ const emptySnapshot: CoreSnapshot = {
   error: null,
 };
 
+type PolicyResponse = { policy: Partial<AdminDesktopPolicy> };
+
 export function App() {
   const [state, setState] = useState<CoreSnapshot>(emptySnapshot);
   const [busy, setBusy] = useState(false);
+  const [policy, setPolicy] = useState<AdminDesktopPolicy | null>(null);
+  const [widgets, setWidgets] = useState<WidgetData>({});
+  const [gatewayMs, setGatewayMs] = useState<number | null>(null);
 
   async function run(action: () => Promise<CoreSnapshot>) {
     setBusy(true);
@@ -52,6 +58,50 @@ export function App() {
   useEffect(() => {
     void run(loadCore);
   }, []);
+
+  const signedIn = state.status === "signed-in" && Boolean(state.user);
+
+  const loadDesktopData = useCallback(async () => {
+    if (!signedIn) return;
+    const started = performance.now();
+    const [prefs, connections, workspaces, summary, history] = await Promise.allSettled([
+      apiRequest<PolicyResponse>("/v1/devbox/preferences"),
+      apiRequest<ConnectionsResponse>("/v1/devbox/connections"),
+      apiRequest<{ workspaces: Workspace[] }>("/v1/devbox/workspaces"),
+      apiRequest<UsageSummary>("/v1/usage/summary"),
+      apiRequest<UsageHistory>("/v1/usage/history?range=7d&provider=all"),
+    ]);
+    setGatewayMs(Math.round(performance.now() - started));
+    if (prefs.status === "fulfilled") {
+      const remote = (prefs.value as PolicyResponse & { policy?: Partial<AdminDesktopPolicy> }).policy ?? {};
+      setPolicy({ ...devBoxPolicy(state.user?.regionId ?? null), ...remote, regionLabel: (state.user?.regionId ?? "roushdy").toUpperCase() });
+    }
+    const next: WidgetData = { userName: state.user?.name, region: state.user?.regionId ?? undefined };
+    if (connections.status === "fulfilled") {
+      next.subscriptions = connections.value.providers.map((p) => ({ provider: p.provider, label: p.label, remainingPercent: p.remainingPercent }));
+    }
+    if (workspaces.status === "fulfilled") {
+      next.workspaces = workspaces.value.workspaces.map((w) => ({ id: w.id, name: w.name, branch: w.branch, status: w.containerState }));
+    }
+    if (history.status === "fulfilled") {
+      next.activity = history.value.points.map((p) => p.total);
+      const active = history.value.points.filter((p) => p.total > 0);
+      next.activeMinutesToday = Math.min(600, Math.round((history.value.points.at(-1)?.total ?? 0) / 12));
+      let streak = 0;
+      for (let i = history.value.points.length - 1; i >= 0 && history.value.points[i]!.total > 0; i--) streak++;
+      next.focusStreakDays = Math.min(streak, active.length);
+    }
+    if (summary.status === "fulfilled" && !next.subscriptions) {
+      next.subscriptions = summary.value.providers.map((p) => ({ provider: p.provider, label: p.label, remainingPercent: p.remainingPercent }));
+    }
+    next.health = { cpuPercent: null, memoryPercent: null, gatewayMs, status: prefs.status === "fulfilled" ? "online" : "degraded" };
+    setWidgets(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedIn, state.user?.id]);
+
+  useEffect(() => {
+    void loadDesktopData();
+  }, [loadDesktopData]);
 
   if (state.status !== "signed-in" || !state.user || !state.permissions) {
     return (
@@ -83,18 +133,25 @@ export function App() {
     );
   }
 
-  const subs = state.subscriptions;
+  const subs = widgets.subscriptions ?? state.subscriptions;
   const remaining = subs.length ? Math.round(subs.reduce((sum, s) => sum + s.remainingPercent, 0) / subs.length) : 0;
   const apps = devBoxApps({
     userName: state.user.name,
     userEmail: state.user.email,
     region: state.user.regionId,
-    subscriptions: subs,
+    subscriptions: state.subscriptions,
     tokens: state.tokens,
     issuedSecret: state.issuedToken?.secret ?? null,
     busy,
     error: state.error,
-    onRefresh: () => void run(refreshDashboard),
+    api: apiRequest,
+    twoFactorEnabled: state.user.twoFactorEnabled,
+    onSignOut: () => void run(signOut),
+    onDataChanged: () => void loadDesktopData(),
+    onRefresh: () => {
+      void run(refreshDashboard);
+      void loadDesktopData();
+    },
     onCreateToken: async (name) => {
       await run(() => createToken(name));
     },
@@ -108,20 +165,22 @@ export function App() {
       surface="dev-box"
       workspaceSuffix="DEV-BOX"
       apps={apps}
-      policy={devBoxPolicy(state.user.regionId)}
+      policy={policy ?? devBoxPolicy(state.user.regionId)}
       userName={state.user.name}
+      widgetData={widgets}
       onSignOut={() => void run(signOut)}
       info="DevSpace dev-box desktop. Built-in apps open over the live background. G3 Code and OpenBot launch as native apps."
       indicators={[
         {
           id: "health",
           label: "System",
-          value: "OK",
-          tone: "ok",
+          value: gatewayMs === null ? "…" : gatewayMs < 1500 ? "OK" : "SLOW",
+          tone: gatewayMs !== null && gatewayMs >= 1500 ? "warn" : "ok",
           glyph: <CpuIcon size={15} />,
           popover: (
             <>
               <div className="ds-kv"><span>Box</span><strong>online</strong></div>
+              <div className="ds-kv"><span>API round trip</span><strong>{gatewayMs === null ? "—" : gatewayMs + " ms"}</strong></div>
               <div className="ds-kv"><span>Session</span><strong>active</strong></div>
             </>
           ),
@@ -142,7 +201,7 @@ export function App() {
         {
           id: "quota",
           label: "Allowance",
-          value: `${remaining}%`,
+          value: remaining + "%",
           tone: remaining < 20 ? "warn" : "neutral",
           meter: remaining,
           glyph: <ActivityIcon size={15} />,
@@ -151,7 +210,7 @@ export function App() {
               <RadialMeterChart
                 size={96}
                 items={subs.length ? subs.map((s) => ({ label: s.label, value: s.remainingPercent })) : [{ label: "none", value: 0 }]}
-                centerValue={`${remaining}%`}
+                centerValue={remaining + "%"}
               />
               <div style={{ flex: 1 }}>
                 {subs.map((s) => (
@@ -161,7 +220,7 @@ export function App() {
                   </div>
                 ))}
                 <div style={{ marginTop: 8 }}>
-                  <MicroSparkline values={subs.map((s) => s.remainingPercent).concat([remaining])} width={120} />
+                  <MicroSparkline values={(widgets.activity ?? subs.map((s) => s.remainingPercent)).concat([remaining])} width={120} />
                 </div>
               </div>
             </div>

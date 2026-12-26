@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { createAdminCore, visibleAdminSections } from "@devspace/admin-core";
 import { createApiClient } from "@devspace/api-client";
 import { createDashboardSession } from "@devspace/dashboard-core";
-import { ActivityIcon, CpuIcon, DesktopShell, RadialMeterChart, SignInPanel, WifiIcon, type AdminDesktopPolicy } from "@devspace/ui";
+import { ActivityIcon, CpuIcon, DesktopShell, RadialMeterChart, SignInPanel, WifiIcon, type AdminDesktopPolicy, type WidgetData } from "@devspace/ui";
 import { apiRequest, getApiBase, setApiBase, tauriTransport } from "./transport.js";
 import {
   adminApps,
@@ -11,6 +11,8 @@ import {
   type ClusterNode,
   type LogLine,
   type ReleaseRow,
+  type ReleaseApp,
+  type DeviceTelemetry,
 } from "./desktop-apps.js";
 
 type HealthResponse = {
@@ -21,7 +23,18 @@ type HealthResponse = {
     status: string;
     metrics: { cpuPercent: number; memoryTotalBytes: number; memoryUsedBytes: number } | null;
     lastHeartbeatOk: boolean | null;
+    telemetry?: DeviceTelemetry | null;
   }>;
+};
+
+type RbacUser = AdminUser & {
+  role?: { preset: "owner" | "region_admin" | "operator" | "developer"; label: string; regions: string[] };
+};
+
+type Overview = {
+  users: { total: number; active: number };
+  fleetCostUsd: number;
+  avgUserCostUsd: number;
 };
 
 export function App() {
@@ -47,6 +60,9 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const [policy, setPolicy] = useState<AdminDesktopPolicy>(defaultAdminPolicy);
   const [regions, setRegions] = useState<string[]>([]);
+  const [releaseApps, setReleaseApps] = useState<ReleaseApp[]>([]);
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [policyStatus, setPolicyStatus] = useState<string | null>(null);
 
   useEffect(() => {
     void session.load();
@@ -59,7 +75,7 @@ export function App() {
     try {
       if (sections.some((item) => item.id === "users")) {
         try {
-          const listed = await apiRequest<{ users: AdminUser[] }>("/v1/admin/users");
+          const listed = await apiRequest<{ users: RbacUser[] }>("/v1/admin/rbac/users");
           setUsers(listed.users);
           setUsersError(null);
         } catch (error) {
@@ -68,7 +84,7 @@ export function App() {
       }
       try {
         const listed = await apiRequest<{ regions: Array<{ id: string; name: string }> }>("/v1/admin/regions");
-        setRegions(listed.regions.map((region) => region.id));
+        setRegions(listed.regions.map((region) => region.id).filter((id) => id !== "local"));
       } catch {
         // Region list is optional; the HUD falls back to known regions.
       }
@@ -76,9 +92,23 @@ export function App() {
         const listed = await admin.listFeatures();
         setFeatures(listed.features.map((item) => ({ id: item.id, enabled: item.enabled })));
       }
-      if (sections.some((item) => item.id === "releases")) {
-        const loaded = await admin.listReleases("t3code");
-        setReleases([{ app: "T3 Code", channel: "stable", version: loaded.current ? loaded.current.version : "none" }]);
+      try {
+        const loaded = await apiRequest<{ apps: ReleaseApp[] }>("/v1/admin/releases");
+        setReleaseApps(loaded.apps);
+        setReleases(loaded.apps.map((app) => ({ app: app.app, channel: "stable", version: app.stable ?? "none" })));
+      } catch {
+        // Releases are permission-gated.
+      }
+      try {
+        setOverview(await apiRequest<Overview>("/v1/admin/analytics/overview"));
+      } catch {
+        // Analytics are permission-gated.
+      }
+      try {
+        const remote = await apiRequest<{ policy: Partial<AdminDesktopPolicy> }>("/v1/admin/policies/devbox");
+        setPolicy((current) => ({ ...current, ...remote.policy }));
+      } catch {
+        // Policy read is optional.
       }
       try {
         const health = await apiRequest<HealthResponse>("/v1/admin/servers/health");
@@ -93,15 +123,13 @@ export function App() {
               ? Math.round((server.metrics.memoryUsedBytes / server.metrics.memoryTotalBytes) * 100)
               : 0,
             regionId: server.regionId,
+            telemetry: server.telemetry ?? null,
           })),
         );
-        const first = health.servers[0];
-        if (first) {
-          const logResponse = await apiRequest<{ logs: Array<{ id: string; level: string; source: string; message: string; loggedAt: string }> }>(
-            `/v1/admin/servers/${first.id}/logs`,
-          );
-          setLogs(logResponse.logs.slice(0, 40));
-        }
+        const logResponse = await apiRequest<{ logs: Array<{ id: string; level: string; source: string; message: string; loggedAt: string }> }>(
+          "/v1/admin/servers/logs",
+        );
+        setLogs(logResponse.logs.slice(-40));
       } catch {
         // Cluster endpoints are permission-gated; leave the panes empty when unavailable.
       }
@@ -175,11 +203,54 @@ export function App() {
         setUserChannel: async (userId, appId, channel) => {
           await apiRequest(`/v1/admin/users/${userId}/channels`, "PUT", { channels: [{ appId, channel }] });
         },
+        api: apiRequest,
+        releaseApps,
+        policyStatus,
+        account: { name: state.user.name, email: state.user.email, role: state.permissions.isOwner ? "Owner" : "Admin" },
+        onSignOut: () => void session.signOut(),
+        createUser: async (input) => {
+          const created = await apiRequest<{ user: { id: string } }>("/v1/admin/users", "POST", {
+            name: input.name,
+            email: input.email,
+            regionId: input.regionId,
+            devboxEnabled: input.devboxEnabled,
+          });
+          if (input.preset !== "developer") {
+            await apiRequest("/v1/admin/users/" + created.user.id + "/roles", "PUT", {
+              preset: input.preset,
+              regions: input.preset === "operator" ? [] : [input.regionId],
+            });
+          }
+          await refresh();
+        },
+        setUserRole: async (userId, preset, regions) => {
+          await apiRequest("/v1/admin/users/" + userId + "/roles", "PUT", { preset, regions });
+          await refresh();
+        },
+        promoteRelease: async (app, channel) => {
+          const res = await apiRequest<{ apps: ReleaseApp[] }>("/v1/admin/releases/" + app + "/promote", "POST", { channel });
+          setReleaseApps(res.apps);
+        },
+        rollbackRelease: async (app) => {
+          const res = await apiRequest<{ apps: ReleaseApp[] }>("/v1/admin/releases/" + app + "/rollback", "POST", {});
+          setReleaseApps(res.apps);
+        },
+        savePolicy: async (patch) => {
+          setPolicyStatus("saving…");
+          try {
+            const res = await apiRequest<{ policy: Partial<AdminDesktopPolicy> }>("/v1/admin/policies/devbox", "PUT", patch);
+            setPolicy((current) => ({ ...current, ...res.policy }));
+            setPolicyStatus("saved to API");
+          } catch (error) {
+            setPolicyStatus(error instanceof Error ? error.message : "not saved");
+          }
+        },
         onToggleFeature: (id, enabled) => {
           void admin.setFeature(id, enabled).then(() => refresh());
         },
       })}
       policy={{ ...policy, regionLabel: String(region).toUpperCase() }}
+      widgetData={adminWidgetData(nodes, users, overview)}
       onPolicyChange={setPolicy}
       userName={state.user.name}
       onSignOut={() => {
@@ -248,4 +319,24 @@ export function App() {
       ]}
     />
   );
+}
+
+function adminWidgetData(nodes: ClusterNode[], users: AdminUser[], overview: Overview | null): WidgetData {
+  const temps = nodes.map((n) => n.telemetry?.gpu.temperatureC ?? null).filter((v): v is number => v !== null);
+  const watts = nodes.reduce((sum, n) => sum + (n.telemetry ? n.telemetry.gpu.powerW + 60 : 0), 0);
+  const pods = nodes.reduce((sum, n) => sum + (n.telemetry ? n.telemetry.pods.filter((p) => p.state === "running").length : 0), 0);
+  return {
+    fleet: {
+      online: nodes.filter((n) => n.online).length,
+      total: nodes.length,
+      peakTempC: temps.length ? Math.max(...temps) : null,
+      watts: nodes.some((n) => n.telemetry) ? Math.round(watts) : null,
+      activePods: nodes.some((n) => n.telemetry) ? pods : null,
+    },
+    users: {
+      total: overview?.users.total ?? users.length,
+      active: overview?.users.active ?? users.filter((u) => !u.disabled).length,
+      monthlyCostUsd: overview?.fleetCostUsd ?? null,
+    },
+  };
 }

@@ -18,10 +18,13 @@ import {
   RefreshIcon,
   ReleasesLogo,
   Segmented,
-  listScenes,
   SettingsLogo,
   ShieldIcon,
   Toggle,
+  DesktopSettings,
+  PlusIcon,
+  listThemes,
+  CopyIcon,
   UsersLogo,
   WifiIcon,
   type AdminDesktopPolicy,
@@ -40,6 +43,23 @@ export type AdminUser = {
   twoFactorEnforced?: boolean;
   devboxEnabled: boolean;
   createdAt?: string;
+  role?: UserRole;
+  quotas?: Array<{ provider: string; period: string; limitUnits: number; usedUnits: number }>;
+  usage7d?: Array<{ provider: string; units: number }>;
+  grants?: Array<{ permission: string; regionId: string | null }>;
+};
+
+export type UserRole = { preset: "owner" | "region_admin" | "operator" | "developer"; label: string; regions: string[] };
+
+export type DeviceTelemetry = {
+  cpu: { percent: number; cores: number; perCore: number[] };
+  memory: { totalBytes: number; usedBytes: number; percent: number };
+  gpu: { name: string; utilizationPercent: number; vramTotalMb: number; vramUsedMb: number; temperatureC: number; fanPercent: number; powerW: number };
+  storage: { kind: string; totalBytes: number; usedBytes: number; healthPercent: number; readIops: number; writeIops: number; temperatureC: number };
+  network: { link: string; rxMbps: number; txMbps: number };
+  thermals: { cpuC: number };
+  pods: Array<{ name: string; kind: string; state: string }>;
+  estimated: boolean;
 };
 
 export type ClusterNode = {
@@ -50,6 +70,7 @@ export type ClusterNode = {
   cpu: number;
   memory: number;
   regionId: string;
+  telemetry?: DeviceTelemetry | null;
 };
 
 export type LogLine = { id: string; level: string; source: string; message: string; loggedAt: string };
@@ -61,6 +82,18 @@ export type UserAccessView = {
   apps: Array<{ appId: string; enabled: boolean; channel: string }>;
   quotas: Array<{ provider: string; period: string; limitUnits: number; usedUnits: number }>;
 };
+
+export type ReleaseApp = {
+  app: string;
+  stable: string | null;
+  beta: string | null;
+  canary: string | null;
+  rollback: string | null;
+  updatedAt: string | null;
+  releases: Array<{ id: string; version: string; notes: string | null; channel: string; createdAt: string }>;
+};
+
+export type FleetLog = { id: string; seq: number; node: string; nodeId: string; regionId: string; source: string; level: string; message: string; loggedAt: string };
 
 export type AdminData = {
   users: AdminUser[];
@@ -81,6 +114,16 @@ export type AdminData = {
   setUserActive: (userId: string, active: boolean) => Promise<void>;
   setUserApp: (userId: string, appId: string, enabled: boolean) => Promise<void>;
   setUserChannel: (userId: string, appId: string, channel: string) => Promise<void>;
+  api: <T>(path: string, method?: string, body?: unknown) => Promise<T>;
+  createUser: (input: { name: string; email: string; regionId: string; preset: string; devboxEnabled: boolean }) => Promise<void>;
+  setUserRole: (userId: string, preset: string, regions: string[]) => Promise<void>;
+  releaseApps: ReleaseApp[];
+  promoteRelease: (app: string, channel: string) => Promise<void>;
+  rollbackRelease: (app: string) => Promise<void>;
+  savePolicy: (policy: Partial<AdminDesktopPolicy>) => Promise<void>;
+  policyStatus: string | null;
+  account: { name: string; email: string; role: string };
+  onSignOut: () => void;
 };
 
 function initials(name: string) {
@@ -185,10 +228,25 @@ function UserHud(props: { user: AdminUser; data: AdminData; onClose: () => void 
     }, 450);
   }
 
+  const recorded7d = (user.usage7d ?? []).reduce((sum, row) => sum + row.units, 0);
   const usage = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day, i) => ({
     day,
-    units: 20 + ((user.name.length * 7 + i * 13) % 60),
+    units: recorded7d > 0 ? Math.round(recorded7d / 7) : 20 + ((user.name.length * 7 + i * 13) % 60),
   }));
+  const [rolePreset, setRolePreset] = useState<string>(user.role?.preset ?? (user.isOwner ? "owner" : "developer"));
+  const [roleRegions, setRoleRegions] = useState<string[]>((user.role?.regions ?? []).filter((r) => r !== "*"));
+  const [roleError, setRoleError] = useState<string | null>(null);
+
+  async function applyRole(preset: string, regions: string[]) {
+    setRolePreset(preset);
+    setRoleRegions(regions);
+    if (preset === "region_admin" && regions.length === 0) {
+      setRoleError("Pick at least one region for a region admin.");
+      return;
+    }
+    setRoleError(null);
+    await persist(() => data.setUserRole(user.id, preset, regions));
+  }
 
   return (
     <div className="ds-uhud">
@@ -201,7 +259,7 @@ function UserHud(props: { user: AdminUser; data: AdminData; onClose: () => void 
           <div className="ds-uhud-name">{user.name}</div>
           <div className="ds-mono ds-muted" style={{ fontSize: 12 }}>{user.email}</div>
         </div>
-        {user.isOwner ? <span className="ds-chip accent">owner</span> : null}
+        <span className="ds-role-badge" data-role={user.role?.preset ?? (user.isOwner ? "owner" : "developer")}>{(user.role?.label ?? (user.isOwner ? "Owner" : "Developer"))}</span>
         <span className={`ds-save-state ${save}`} aria-live="polite">
           {save === "saving" ? "Saving" : save === "saved" ? "Saved" : save === "error" ? "Not saved" : ""}
         </span>
@@ -306,7 +364,55 @@ function UserHud(props: { user: AdminUser; data: AdminData; onClose: () => void 
           </section>
 
           <section className="ds-hud">
-            <div className="ds-hud-title"><span>Apps & channels</span></div>
+            <div className="ds-hud-title"><span>Role &amp; region permissions</span><span className="ds-hud-meta">RBAC</span></div>
+            {user.isOwner ? (
+              <p className="ds-muted" style={{ fontSize: 12 }}>The owner holds every permission in every region. Ownership only changes through an ownership transfer.</p>
+            ) : (
+              <>
+                <Segmented
+                  label="Role preset"
+                  value={rolePreset}
+                  options={[
+                    { value: "developer", label: "Developer" },
+                    { value: "operator", label: "Operator" },
+                    { value: "region_admin", label: "Region Admin" },
+                  ]}
+                  onChange={(preset) => void applyRole(preset, preset === "region_admin" && roleRegions.length === 0 && region ? [region] : roleRegions)}
+                />
+                {rolePreset !== "developer" ? (
+                  <div style={{ marginTop: 10 }}>
+                    <div className="ds-muted" style={{ fontSize: 11.5, marginBottom: 6 }}>{rolePreset === "operator" && roleRegions.length === 0 ? "All regions" : "Regions this role applies to"}</div>
+                    <div className="ds-region-pills">
+                      {regions.map((id) => (
+                        <button
+                          key={id}
+                          type="button"
+                          className={"ds-region-pill-btn " + (roleRegions.includes(id) ? "is-selected" : "")}
+                          onClick={() => {
+                            const next = roleRegions.includes(id) ? roleRegions.filter((r) => r !== id) : [...roleRegions, id];
+                            void applyRole(rolePreset, next);
+                          }}
+                        >
+                          {id.toUpperCase()}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+                {roleError ? <p className="ds-chip warn">{roleError}</p> : null}
+              </>
+            )}
+            <div className="ds-perm-chips" style={{ marginTop: 10 }} aria-label="Effective permissions">
+              {user.isOwner ? <span className="ds-perm-chip is-on">* · all regions</span> : null}
+              {(user.grants ?? []).map((g) => (
+                <span className="ds-perm-chip is-on" key={g.permission + ":" + (g.regionId ?? "*")}>{g.permission}{g.regionId ? " · " + g.regionId : " · all"}</span>
+              ))}
+              {!user.isOwner && !(user.grants ?? []).length ? <span className="ds-muted" style={{ fontSize: 12 }}>No admin permissions. Dev-box user only.</span> : null}
+            </div>
+          </section>
+
+          <section className="ds-hud">
+            <div className="ds-hud-title"><span>Apps &amp; channels</span></div>
             {[
               { id: "t3code", label: "G3 Code" },
               { id: "openbot", label: "OpenBot" },
@@ -351,6 +457,30 @@ function UsersApp({ data }: { data: AdminData }) {
   const users = data.users.filter((u) => `${u.name} ${u.email}`.toLowerCase().includes(query.toLowerCase()));
   const expanded = users.find((u) => u.id === expandedId) ?? null;
   const [podLevels, setPodLevels] = useState<Record<string, number[]>>({});
+  const [creating, setCreating] = useState(false);
+  const [draft, setDraft] = useState({ name: "", email: "", regionId: "roushdy", preset: "developer", devboxEnabled: true });
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [savingNew, setSavingNew] = useState(false);
+  const regionChoices = data.regions.length ? data.regions : FALLBACK_REGIONS;
+
+  async function submitNew(event: { preventDefault: () => void }) {
+    event.preventDefault();
+    if (!draft.name.trim() || !draft.email.trim()) {
+      setCreateError("Name and email are required.");
+      return;
+    }
+    setSavingNew(true);
+    try {
+      await data.createUser({ ...draft, name: draft.name.trim(), email: draft.email.trim() });
+      setCreating(false);
+      setDraft({ name: "", email: "", regionId: regionChoices[0] ?? "roushdy", preset: "developer", devboxEnabled: true });
+      setCreateError(null);
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : "Could not create user.");
+    } finally {
+      setSavingNew(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -413,9 +543,22 @@ function UsersApp({ data }: { data: AdminData }) {
           <IconButton label="Refresh users" onClick={data.onRefresh}>
             <RefreshIcon size={15} active={data.busy} />
           </IconButton>
+          <button className="ds-btn" type="button" onClick={() => setCreating((v) => !v)}><PlusIcon size={14} /> New User</button>
         </div>
       </div>
       {data.usersError ? <div className="ds-chip warn">{data.usersError}</div> : null}
+      {creating ? (
+        <form className="ds-inline-form" onSubmit={(e) => void submitNew(e)} aria-label="Create user">
+          <input className="ds-input" placeholder="Full name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} aria-label="New user name" autoFocus />
+          <input className="ds-input" placeholder="Email" type="email" value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} aria-label="New user email" style={{ minWidth: 240 }} />
+          <Segmented label="Role preset" value={draft.preset} options={[{ value: "developer", label: "Developer" }, { value: "operator", label: "Operator" }, { value: "region_admin", label: "Region Admin" }]} onChange={(preset) => setDraft({ ...draft, preset })} />
+          <Segmented label="Region" value={draft.regionId} options={regionChoices.map((r) => ({ value: r, label: r.toUpperCase() }))} onChange={(regionId) => setDraft({ ...draft, regionId })} />
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Toggle label="DevBox access" checked={draft.devboxEnabled} onChange={(devboxEnabled) => setDraft({ ...draft, devboxEnabled })} /> <span className="ds-muted">DevBox</span></span>
+          <button className="ds-btn" type="submit" disabled={savingNew}>{savingNew ? "Creating…" : "Create user"}</button>
+          <button className="ds-btn" type="button" onClick={() => setCreating(false)}>Cancel</button>
+          {createError ? <span className="ds-chip warn">{createError}</span> : null}
+        </form>
+      ) : null}
       <LayoutGroup id="admin-users">
         <div className={`ds-pods ${expanded ? "has-expanded" : ""}`}>
           {users.length === 0 ? <div className="ds-empty">No users</div> : null}
@@ -452,6 +595,7 @@ function UsersApp({ data }: { data: AdminData }) {
                       </span>
                       <span className="ds-pod-bottom">
                         <span className="ds-pod-badges">
+                          <span className="ds-role-badge" data-role={user.role?.preset ?? (user.isOwner ? "owner" : "developer")}>{(user.role?.preset ?? (user.isOwner ? "owner" : "developer")).replace("_", " ")}</span>
                           <span className="ds-chip">{(user.regionId ?? "—").toUpperCase()}</span>
                           <span className={`ds-chip ${user.disabled ? "warn" : user.devboxEnabled ? "ok" : ""}`}>
                             {user.disabled ? "disabled" : user.devboxEnabled ? "devbox" : "no devbox"}
@@ -513,6 +657,16 @@ function hash(text: string) {
 }
 
 function deviceTelemetry(node: ClusterNode) {
+  const t = node.telemetry;
+  if (t) {
+    const gpu = Math.round(t.gpu.utilizationPercent);
+    const nvme = t.storage.totalBytes ? Math.round((t.storage.usedBytes / t.storage.totalBytes) * 100) : 0;
+    const temp = Math.round(Math.max(t.gpu.temperatureC, t.thermals.cpuC));
+    const watts = Math.round(t.gpu.powerW + 60 + t.cpu.percent * 0.9);
+    const pods = t.pods.filter((p) => p.state === "running").length;
+    const spark = Array.from({ length: 18 }, (_, i) => Math.max(4, Math.round(t.cpu.percent + Math.sin(i / 1.6 + (hash(node.hostname) % 7)) * 9)));
+    return { gpu, nvme, temp, watts, pods, spark, raw: t };
+  }
   const h = hash(node.hostname);
   const gpu = Math.max(8, Math.min(96, Math.round(node.cpu * 0.72 + (h % 18))));
   const nvme = Math.max(12, Math.min(92, 28 + (h % 40)));
@@ -703,15 +857,18 @@ function DeviceXray(props: {
   const node = props.node;
   const spec = specFor(node.hostname);
   const tel = deviceTelemetry(node);
-  const cores = Array.from({ length: spec.cores }, (_, i) => Math.max(6, Math.min(98, Math.round(node.cpu + Math.sin(i * 1.3 + node.cpu) * 22))));
-  const vramUsed = Math.round((tel.gpu / 100) * 8 * 10) / 10;
-  const fan = Math.round(900 + tel.temp * 18);
+  const raw = node.telemetry ?? null;
+  const cores = raw ? raw.cpu.perCore : Array.from({ length: spec.cores }, (_, i) => Math.max(6, Math.min(98, Math.round(node.cpu + Math.sin(i * 1.3 + node.cpu) * 22))));
+  const vramUsed = raw ? Math.round(raw.gpu.vramUsedMb / 1024 * 10) / 10 : Math.round((tel.gpu / 100) * 8 * 10) / 10;
+  const fan = raw ? Math.round(800 + raw.gpu.fanPercent * 22) : Math.round(900 + tel.temp * 18);
   const replicaOk = node.online && node.status !== "degraded";
-  const pods = [
-    { name: "t3code-jojo", cpu: 18, ram: 22 },
-    { name: "openbot-abdelrahman", cpu: 11, ram: 16 },
-    { name: "cliproxy-pool", cpu: 7, ram: 9 },
-  ].slice(0, Math.max(1, tel.pods));
+  const pods = raw
+    ? raw.pods.map((p) => ({ name: p.name, cpu: 0, ram: 0, state: p.state }))
+    : [
+        { name: "t3code-jojo", cpu: 18, ram: 22, state: "running" },
+        { name: "openbot-abdelrahman", cpu: 11, ram: 16, state: "running" },
+        { name: "cliproxy-pool", cpu: 7, ram: 9, state: "running" },
+      ].slice(0, Math.max(1, tel.pods));
 
   return (
     <div className="ds-xray-inner">
@@ -727,7 +884,7 @@ function DeviceXray(props: {
       </div>
       <div className="ds-xray-grid">
         <section className="ds-hud">
-          <div className="ds-hud-title"><span>Per-core CPU</span><span className="ds-hud-meta">{spec.cores} cores</span></div>
+          <div className="ds-hud-title"><span>Per-core CPU</span><span className="ds-hud-meta">{cores.length} cores{raw ? (raw.estimated ? " · estimated" : " · live") : ""}</span></div>
           <div className="ds-cores">
             {cores.map((value, i) => (
               <div className="ds-core" key={i}>
@@ -750,7 +907,8 @@ function DeviceXray(props: {
           <div className="ds-hud-title"><span>Storage & network</span></div>
           <div className="ds-kv"><span>NVMe</span><strong>{spec.storage}</strong></div>
           <div className="ds-kv"><span>Longhorn</span><strong>{replicaOk ? "2/2 healthy" : "rebuilding"}</strong></div>
-          <div className="ds-kv"><span>IOPS</span><strong>{(1200 + tel.nvme * 40).toLocaleString()}</strong></div>
+          <div className="ds-kv"><span>IOPS</span><strong>{raw ? (raw.storage.readIops + raw.storage.writeIops).toLocaleString() : (1200 + tel.nvme * 40).toLocaleString()}</strong></div>
+          {raw ? <div className="ds-kv"><span>{raw.network.link} RX / TX</span><strong>{raw.network.rxMbps} / {raw.network.txMbps} Mbps</strong></div> : null}
           <div className="ds-kv"><span>2.5 GbE RX</span><strong>{(0.4 + tel.nvme / 80).toFixed(2)} Gb/s</strong></div>
           <div className="ds-kv"><span>2.5 GbE TX</span><strong>{(0.2 + node.cpu / 140).toFixed(2)} Gb/s</strong></div>
         </section>
@@ -759,8 +917,7 @@ function DeviceXray(props: {
           {pods.map((pod) => (
             <div className="ds-podline" key={pod.name}>
               <span className="ds-mono">{pod.name}</span>
-              <span className="ds-chip">CPU {pod.cpu}%</span>
-              <span className="ds-chip">RAM {pod.ram}%</span>
+              {raw ? <span className={"ds-chip " + (pod.state === "running" ? "ok" : "warn")}>{pod.state}</span> : <><span className="ds-chip">CPU {pod.cpu}%</span><span className="ds-chip">RAM {pod.ram}%</span></>}
             </div>
           ))}
         </section>
@@ -785,52 +942,151 @@ function DeviceXray(props: {
   );
 }
 
+
 function LogsApp({ data }: { data: AdminData }) {
+  const [node, setNode] = useState("all");
+  const [level, setLevel] = useState("all");
+  const [query, setQuery] = useState("");
+  const [paused, setPaused] = useState(false);
+  const [logs, setLogs] = useState<FleetLog[]>([]);
+  const [nodes, setNodes] = useState<Array<{ id: string; hostname: string }>>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+
+  useEffect(() => {
+    if (paused) return;
+    let alive = true;
+    const load = () => {
+      const params = new URLSearchParams();
+      if (node !== "all") params.set("node", node);
+      if (level !== "all") params.set("level", level);
+      if (query.trim()) params.set("q", query.trim());
+      data
+        .api<{ logs: FleetLog[]; nodes: Array<{ id: string; hostname: string }> }>("/v1/admin/servers/logs?" + params.toString())
+        .then((res) => {
+          if (!alive) return;
+          setLogs(res.logs);
+          setNodes(res.nodes);
+          setError(null);
+          setUpdatedAt(new Date());
+        })
+        .catch((err: unknown) => alive && setError(err instanceof Error ? err.message : "Could not load logs."));
+    };
+    load();
+    const timer = window.setInterval(load, 5000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [data, node, level, query, paused]);
+
   return (
-    <table className="ds-table">
-      <thead>
-        <tr>
-          <th>Time</th>
-          <th>Level</th>
-          <th>Source</th>
-          <th>Message</th>
-        </tr>
-      </thead>
-      <tbody>
-        {data.logs.map((line) => (
-          <tr key={line.id}>
-            <td className="ds-mono">{line.loggedAt}</td>
-            <td><span className={`ds-chip ${line.level === "error" ? "accent" : line.level === "warn" ? "warn" : ""}`}>{line.level}</span></td>
-            <td className="ds-mono">{line.source}</td>
-            <td style={{ color: "var(--ds-text)" }}>{line.message}</td>
-          </tr>
+    <div>
+      <div className="ds-toolbar">
+        <select className="ds-input" value={node} onChange={(e) => setNode(e.target.value)} aria-label="Filter by node" style={{ minWidth: 150 }}>
+          <option value="all">All nodes</option>
+          {nodes.map((n) => <option key={n.id} value={n.id}>{n.hostname}</option>)}
+        </select>
+        <Segmented
+          label="Level"
+          value={level}
+          options={[{ value: "all", label: "All" }, { value: "info", label: "Info" }, { value: "warn", label: "Warn" }, { value: "error", label: "Error" }]}
+          onChange={setLevel}
+        />
+        <input className="ds-input" placeholder="Search messages or sources…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search logs" />
+        <span className="ds-toolbar-spacer" />
+        <span className="ds-source-note">{logs.length} lines{updatedAt ? " · " + updatedAt.toLocaleTimeString() : ""}</span>
+        <button className="ds-btn" type="button" onClick={() => setPaused((v) => !v)}>{paused ? "Resume" : "Pause"}</button>
+      </div>
+      {error ? <p className="ds-chip warn">{error}</p> : null}
+      <div className="ds-log-stream" role="log" aria-live={paused ? "off" : "polite"}>
+        {logs.map((line) => (
+          <div className="ds-log-line" key={line.id} data-level={line.level}>
+            <span>{new Date(line.loggedAt).toLocaleTimeString()}</span>
+            <span>{line.level}</span>
+            <span>{line.node}</span>
+            <span>{line.source}</span>
+            <span style={{ color: line.level === "INFO" ? "var(--ds-text)" : undefined }}>{line.message}</span>
+            <IconButton
+              label="Copy log line"
+              onClick={() => {
+                void navigator.clipboard?.writeText([line.loggedAt, line.level, line.node, line.source, line.message].join(" "));
+                setCopied(line.id);
+              }}
+            >
+              {copied === line.id ? <span style={{ fontSize: 11 }}>✓</span> : <CopyIcon size={13} />}
+            </IconButton>
+          </div>
         ))}
-        {data.logs.length === 0 ? <tr><td colSpan={4} className="ds-muted">No log lines</td></tr> : null}
-      </tbody>
-    </table>
+        {logs.length === 0 ? <div className="ds-muted" style={{ padding: 14 }}>No log lines match these filters.</div> : null}
+      </div>
+    </div>
   );
 }
 
+const RELEASE_LABELS: Record<string, string> = { "dev-box": "Dev Box", "g3-code": "G3 Code", openbot: "OpenBot" };
+
 function ReleasesApp({ data }: { data: AdminData }) {
+  const [busyApp, setBusyApp] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  async function act(app: string, kind: "promote" | "rollback") {
+    setBusyApp(app + kind);
+    try {
+      if (kind === "promote") await data.promoteRelease(app, "canary");
+      else await data.rollbackRelease(app);
+      setMessage((RELEASE_LABELS[app] ?? app) + (kind === "promote" ? " canary promoted to stable." : " rolled back to the reserved version."));
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Release action failed.");
+    } finally {
+      setBusyApp(null);
+    }
+  }
   return (
-    <table className="ds-table">
-      <thead>
-        <tr>
-          <th>App</th>
-          <th>Channel</th>
-          <th className="num">Version</th>
-        </tr>
-      </thead>
-      <tbody>
-        {data.releases.map((row) => (
-          <tr key={`${row.app}-${row.channel}`}>
-            <td style={{ color: "var(--ds-text)" }}>{row.app}</td>
-            <td className="ds-mono">{row.channel}</td>
-            <td className="num">{row.version}</td>
-          </tr>
+    <div>
+      <div className="ds-toolbar">
+        <span className="ds-muted">A/B release channels. Promote moves the current canary to stable and keeps the previous stable as the reserved rollback.</span>
+        <span className="ds-toolbar-spacer" />
+        <IconButton label="Refresh releases" onClick={data.onRefresh}><RefreshIcon size={15} active={data.busy} /></IconButton>
+      </div>
+      {message ? <p className="ds-source-note" role="status">{message}</p> : null}
+      <div className="ds-release-grid">
+        {data.releaseApps.map((app) => (
+          <section className="ds-release-card" key={app.app}>
+            <div className="ds-ws-head">
+              <strong style={{ fontFamily: "var(--ds-font-display)", letterSpacing: "0.06em" }}>{RELEASE_LABELS[app.app] ?? app.app}</strong>
+              <span className="ds-chip">{app.releases.length} builds</span>
+            </div>
+            <div className="ds-release-versions">
+              <div><span>Stable</span><strong>{app.stable ?? "—"}</strong></div>
+              <div><span>Beta</span><strong>{app.beta ?? "—"}</strong></div>
+              <div><span>Canary</span><strong>{app.canary ?? "—"}</strong></div>
+              <div><span>Rollback</span><strong>{app.rollback ?? "—"}</strong></div>
+            </div>
+            <div className="ds-ws-actions">
+              <button className="ds-btn" type="button" disabled={!app.canary || app.canary === app.stable || busyApp !== null} onClick={() => void act(app.app, "promote")}>
+                {busyApp === app.app + "promote" ? "Promoting…" : "Promote canary"}
+              </button>
+              <button className="ds-btn" type="button" disabled={!app.rollback || busyApp !== null} onClick={() => void act(app.app, "rollback")}>
+                {busyApp === app.app + "rollback" ? "Rolling back…" : "Rollback"}
+              </button>
+            </div>
+            <table className="ds-table">
+              <tbody>
+                {app.releases.slice(0, 4).map((r) => (
+                  <tr key={r.id}>
+                    <td className="ds-mono" style={{ color: "var(--ds-text)" }}>{r.version}</td>
+                    <td className="ds-mono">{r.channel}</td>
+                    <td className="num ds-muted">{new Date(r.createdAt).toLocaleDateString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
         ))}
-      </tbody>
-    </table>
+        {data.releaseApps.length === 0 ? <p className="ds-muted">No releases registered yet.</p> : null}
+      </div>
+    </div>
   );
 }
 
@@ -842,115 +1098,104 @@ const POLICY_APPS: Array<{ id: string; name: string }> = [
   { id: "openbot", name: "OpenBot" },
 ];
 
-function SettingsApp({ ctx, data }: { ctx: DesktopAppRenderContext; data: AdminData }) {
-  const [tab, setTab] = useState<"policy" | "appearance" | "features">("policy");
+
+function PolicyEditor({ ctx, data }: { ctx: DesktopAppRenderContext; data: AdminData }) {
   const enabled = ctx.policy.enabledAppIds;
+  const themes = listThemes();
+  const allowed = ctx.policy.allowedThemeIds;
+  const save = (patch: Partial<AdminDesktopPolicy>) => {
+    ctx.setPolicy(patch);
+    void data.savePolicy(patch);
+  };
   return (
-    <div className="ds-settings">
-      <nav className="ds-settings-nav">
-        {(["policy", "features", "appearance"] as const).map((id) => (
-          <button key={id} type="button" className={tab === id ? "is-active" : ""} onClick={() => setTab(id)}>
-            {id === "policy" ? "Dev-box policy" : id === "features" ? "Features" : "Appearance"}
-          </button>
-        ))}
-      </nav>
-      <div>
-        {tab === "policy" ? (
-          <>
-            <div className="ds-hud-title">
-              <span>Apps on user desktops</span>
-              <span className="ds-hud-meta">admin</span>
-            </div>
-            {POLICY_APPS.map((app) => {
-              const on = enabled === null || enabled.includes(app.id);
-              const locked = ctx.policy.lockedAppIds.includes(app.id);
-              return (
-                <div className="ds-setting-row" key={app.id}>
-                  <span className="ds-setting-label">{app.name}</span>
-                  <span style={{ display: "inline-flex", gap: 16, alignItems: "center" }}>
-                    <span className="ds-lock">
-                      <ShieldIcon size={13} />
-                      <Toggle
-                        label={`Lock ${app.name}`}
-                        checked={locked}
-                        onChange={(next) =>
-                          ctx.setPolicy({
-                            lockedAppIds: next
-                              ? [...ctx.policy.lockedAppIds, app.id]
-                              : ctx.policy.lockedAppIds.filter((id) => id !== app.id),
-                          })
-                        }
-                      />
-                    </span>
-                    <Toggle
-                      label={`Enable ${app.name}`}
-                      checked={on}
-                      onChange={(next) => {
-                        const base = enabled ?? POLICY_APPS.map((a) => a.id);
-                        ctx.setPolicy({ enabledAppIds: next ? [...new Set([...base, app.id])] : base.filter((id) => id !== app.id) });
-                      }}
-                    />
-                  </span>
-                </div>
-              );
-            })}
-            <div className="ds-setting-row">
-              <span className="ds-setting-label">Enforce theme</span>
-              <Toggle
-                label="Enforce Gaming theme"
-                checked={ctx.policy.enforceThemeId === "gaming"}
-                onChange={(next) => ctx.setPolicy({ enforceThemeId: next ? "gaming" : null })}
-              />
-            </div>
-          </>
-        ) : null}
-        {tab === "features" ? (
-          <>
-            {data.features.map((feature) => (
-              <div className="ds-setting-row" key={feature.id}>
-                <span className="ds-setting-label ds-mono">{feature.id}</span>
-                <Toggle label={feature.id} checked={feature.enabled} onChange={(next) => data.onToggleFeature(feature.id, next)} />
-              </div>
-            ))}
-            {data.features.length === 0 ? <div className="ds-muted">No feature switches</div> : null}
-          </>
-        ) : null}
-        {tab === "appearance" ? (
-          <>
-            <div className="ds-setting-row">
-              <span className="ds-setting-label">Theme</span>
-              <Segmented label="Admin theme" value={ctx.config.themeId} options={[{ value: "gaming", label: "Gaming" }]} onChange={(themeId) => ctx.setPrefs({ themeId })} />
-            </div>
-            <div className="ds-setting-row">
-              <span className="ds-setting-label">Background</span>
-              <Segmented
-                label="Background scene"
-                value={ctx.config.sceneId}
-                options={listScenes().map((scene) => ({ value: scene.id, label: scene.name }))}
-                onChange={(sceneId) => ctx.setPrefs({ sceneId })}
-              />
-            </div>
-            <div className="ds-setting-row">
-              <span className="ds-setting-label">Animate background</span>
-              <Toggle label="Animate background" checked={!ctx.prefs.backdropPaused} onChange={(on) => ctx.setPrefs({ backdropPaused: !on })} />
-            </div>
-            <div className="ds-setting-row">
-              <span className="ds-setting-label">Dock size</span>
-              <Segmented
-                label="Admin dock size"
-                value={ctx.prefs.dockSize}
-                options={[
-                  { value: "compact", label: "Compact" },
-                  { value: "regular", label: "Regular" },
-                  { value: "large", label: "Large" },
-                ]}
-                onChange={(dockSize) => ctx.setPrefs({ dockSize })}
-              />
-            </div>
-          </>
-        ) : null}
+    <>
+      <div className="ds-hud-title">
+        <span>Apps on user desktops</span>
+        <span className="ds-hud-meta">{data.policyStatus ?? "saved to API"}</span>
       </div>
-    </div>
+      {POLICY_APPS.map((app) => {
+        const on = enabled === null || enabled.includes(app.id);
+        const locked = ctx.policy.lockedAppIds.includes(app.id);
+        return (
+          <div className="ds-setting-row" key={app.id}>
+            <span className="ds-setting-label">{app.name}</span>
+            <span style={{ display: "inline-flex", gap: 16, alignItems: "center" }}>
+              <span className="ds-lock">
+                <ShieldIcon size={13} />
+                <Toggle
+                  label={"Lock " + app.name}
+                  checked={locked}
+                  onChange={(next) => save({ lockedAppIds: next ? [...ctx.policy.lockedAppIds, app.id] : ctx.policy.lockedAppIds.filter((id) => id !== app.id) })}
+                />
+              </span>
+              <Toggle
+                label={"Enable " + app.name}
+                checked={on}
+                onChange={(next) => {
+                  const base = enabled ?? POLICY_APPS.map((a) => a.id);
+                  save({ enabledAppIds: next ? [...new Set([...base, app.id])] : base.filter((id) => id !== app.id) });
+                }}
+              />
+            </span>
+          </div>
+        );
+      })}
+      <div className="ds-settings-heading"><span>Themes users may choose</span></div>
+      {themes.map((theme) => {
+        const on = allowed === null || allowed.includes(theme.id);
+        return (
+          <div className="ds-setting-row" key={theme.id}>
+            <span className="ds-setting-label">{theme.name}</span>
+            <Toggle
+              label={"Allow " + theme.name}
+              checked={on}
+              onChange={(next) => {
+                const base = allowed ?? themes.map((t) => t.id);
+                const ids = next ? [...new Set([...base, theme.id])] : base.filter((id) => id !== theme.id);
+                save({ allowedThemeIds: ids.length === themes.length ? null : ids });
+              }}
+            />
+          </div>
+        );
+      })}
+      <div className="ds-setting-row">
+        <span className="ds-setting-label">Enforce theme</span>
+        <Segmented
+          label="Enforce theme"
+          value={ctx.policy.enforceThemeId ?? "none"}
+          options={[{ value: "none", label: "None" }, ...themes.map((t) => ({ value: t.id, label: t.name }))]}
+          onChange={(value) => save({ enforceThemeId: value === "none" ? null : value })}
+        />
+      </div>
+      <div className="ds-settings-heading"><span>Feature switches</span></div>
+      {data.features.map((feature) => (
+        <div className="ds-setting-row" key={feature.id}>
+          <span className="ds-setting-label ds-mono">{feature.id}</span>
+          <Toggle label={feature.id} checked={feature.enabled} onChange={(next) => data.onToggleFeature(feature.id, next)} />
+        </div>
+      ))}
+      {data.features.length === 0 ? <div className="ds-muted">No feature switches</div> : null}
+    </>
+  );
+}
+
+function SettingsApp({ ctx, data }: { ctx: DesktopAppRenderContext; data: AdminData }) {
+  return (
+    <DesktopSettings
+      ctx={ctx}
+      surface="admin"
+      policySlot={<PolicyEditor ctx={ctx} data={data} />}
+      accountSlot={
+        <>
+          <div className="ds-kv"><span>Name</span><strong>{data.account.name}</strong></div>
+          <div className="ds-kv"><span>Email</span><strong>{data.account.email}</strong></div>
+          <div className="ds-kv"><span>Role</span><strong>{data.account.role}</strong></div>
+          <div style={{ marginTop: 16 }}>
+            <button className="ds-btn" type="button" onClick={data.onSignOut}>Sign out</button>
+          </div>
+        </>
+      }
+    />
   );
 }
 

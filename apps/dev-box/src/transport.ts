@@ -127,3 +127,26 @@ export function revokeToken(id: string): Promise<CoreSnapshot> {
 export function loadProxyUsage(token: string): Promise<ProviderSubscription[]> {
   return invoke("core_load_proxy_usage", { token });
 }
+
+/**
+ * Raw API call through the Rust session (cookie stays in Rust). Used for the
+ * desktop routes (workspaces, usage, connections, preferences, policy).
+ */
+export async function apiRequest<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  const result = await invoke<ApiResult>("api_request", {
+    path,
+    method,
+    body: body === undefined ? null : JSON.stringify(body),
+  });
+  if (result.status < 200 || result.status >= 300) {
+    let message = `Request failed (${result.status})`;
+    try {
+      const parsed = JSON.parse(result.body) as { error?: string };
+      if (parsed.error) message = parsed.error;
+    } catch {
+      // keep status message
+    }
+    throw new Error(message);
+  }
+  return JSON.parse(result.body) as T;
+}
