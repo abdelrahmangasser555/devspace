@@ -64,3 +64,11 @@ export * from "./icons/animated/index.js";
 export * from "./icons/apps/index.js";
 export { PowerBarMeter, MiniPowerBars } from "./shell/PowerBarMeter.js";
 export type { PowerBarMeterProps } from "./shell/PowerBarMeter.js";
+
+// Sound haptics (procedural Web Audio)
+export { SoundHapticsProvider, useSoundHaptics, playHaptic } from "./sound/SoundHapticsProvider.js";
+export { SOUND_PROFILES, profileForTheme, resolveSoundProfile, configureSoundHaptics } from "./sound/engine.js";
+export type { HapticKind, SoundProfileId, SoundProfileSetting } from "./sound/engine.js";
+export { listThemes, GAMING_ACCENTS } from "./theme/registry.js";
+export type { AccentDefinition, IconThemeMode } from "./theme/registry.js";
+export type { DesktopWidgetInstance } from "./config/types.js";

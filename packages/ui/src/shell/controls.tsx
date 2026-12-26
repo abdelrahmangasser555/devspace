@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AnimatedIconHover, InfoIcon } from "../icons/animated/index.js";
+import { playHaptic } from "../sound/engine.js";
 
 export function IconButton(
   props: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; active?: boolean; children: ReactNode },
@@ -14,6 +15,14 @@ export function IconButton(
         title={label}
         className={`ds-icon-btn ${active ? "is-active" : ""} ${className ?? ""}`}
         {...rest}
+        onPointerEnter={(event) => {
+          playHaptic("hover");
+          rest.onPointerEnter?.(event);
+        }}
+        onClick={(event) => {
+          playHaptic("click");
+          rest.onClick?.(event);
+        }}
       >
         {children}
       </button>
@@ -77,7 +86,10 @@ export function Toggle(props: {
       aria-label={props.label}
       disabled={props.disabled}
       className={`ds-toggle ${props.checked ? "is-on" : ""}`}
-      onClick={() => props.onChange?.(!props.checked)}
+      onClick={() => {
+        playHaptic(props.checked ? "toggleOff" : "toggleOn");
+        props.onChange?.(!props.checked);
+      }}
     >
       <motion.span className="ds-toggle-knob" layout transition={{ type: "spring", stiffness: 600, damping: 36 }} />
     </button>
@@ -104,7 +116,10 @@ export function Segmented<T extends string>(props: {
             aria-checked={selected}
             disabled={props.disabled}
             className={`ds-seg-item ${selected ? "is-selected" : ""}`}
-            onClick={() => props.onChange(option.value)}
+            onClick={() => {
+              if (!selected) playHaptic("click");
+              props.onChange(option.value);
+            }}
           >
             {selected ? (
               <motion.span className="ds-seg-thumb" layoutId={`seg-${id}`} transition={{ type: "spring", stiffness: 500, damping: 38 }} />

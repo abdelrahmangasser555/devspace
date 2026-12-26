@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { motion } from "motion/react";
+import { playHaptic } from "../sound/engine.js";
 
 export type PowerBarMeterProps = {
   label: string;
@@ -42,9 +43,16 @@ export function PowerBarMeter(props: PowerBarMeterProps) {
     [segments, value],
   );
 
+  const lastSound = useRef(value);
   function commit(next: number) {
     if (props.disabled || !props.onChange) return;
-    props.onChange(Math.max(0, Math.min(100, next)));
+    const clamped = Math.max(0, Math.min(100, next));
+    if (clamped !== lastSound.current) {
+      // Rising pitch as the quota is pushed higher, falling as it is lowered.
+      playHaptic("powerStep", { step: clamped / 100 });
+      lastSound.current = clamped;
+    }
+    props.onChange(clamped);
   }
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {

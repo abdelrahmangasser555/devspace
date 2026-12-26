@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { ResolvedDesktopApp, UserDesktopPreferences } from "../config/types.js";
 import { AnimatedIconHover } from "../icons/animated/index.js";
+import { playHaptic } from "../sound/engine.js";
 
 const SIZES: Record<UserDesktopPreferences["dockSize"], number> = { compact: 42, regular: 50, large: 58 };
 
@@ -20,7 +21,10 @@ function DockItem(props: {
   return (
     <div
       className="ds-dock-slot"
-      onPointerEnter={() => props.onHover(props.app.id)}
+      onPointerEnter={() => {
+        playHaptic("hover");
+        props.onHover(props.app.id);
+      }}
       onPointerLeave={() => props.onHover(null)}
     >
       <AnimatePresence>

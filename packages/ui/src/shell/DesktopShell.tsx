@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, LayoutGroup } from "motion/react";
 import { DesktopBackdrop, DEFAULT_SCENE_ID, SCENE_REGISTRY, listScenes } from "../backdrop/DesktopBackdrop.js";
 import {
@@ -17,6 +17,8 @@ import type {
 import { DesktopThemeProvider, useDesktopTheme } from "../theme/DesktopThemeProvider.js";
 import { getTheme, THEME_REGISTRY } from "../theme/registry.js";
 import { DesktopDock } from "./DesktopDock.js";
+import { SoundHapticsProvider } from "../sound/SoundHapticsProvider.js";
+import { playHaptic } from "../sound/engine.js";
 import { DesktopWindow, useEscape } from "./SpatialStage.js";
 import { TopStatusBar, type StatusIndicator } from "./TopStatusBar.js";
 
@@ -90,7 +92,14 @@ export function DesktopShell(props: DesktopShellProps) {
 
   return (
     <DesktopThemeProvider themeId={config.themeId} accentId={config.accentId}>
-      <DesktopShellInner {...props} prefs={prefs} setPrefs={setPrefs} config={config} />
+      <SoundHapticsProvider
+        enabled={config.soundEnabled}
+        volume={config.soundVolume}
+        profile={config.soundProfile}
+        themeId={config.themeId}
+      >
+        <DesktopShellInner {...props} prefs={prefs} setPrefs={setPrefs} config={config} />
+      </SoundHapticsProvider>
     </DesktopThemeProvider>
   );
 }
@@ -102,7 +111,13 @@ function DesktopShellInner(
     config: ReturnType<typeof resolveDesktopConfig>;
   },
 ) {
-  const { theme } = useDesktopTheme();
+  const { theme, accentId } = useDesktopTheme();
+  const themeKey = `${theme.id}:${accentId ?? ""}`;
+  const previousThemeKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (previousThemeKey.current !== null && previousThemeKey.current !== themeKey) playHaptic("themeSwitch");
+    previousThemeKey.current = themeKey;
+  }, [themeKey]);
   const [openAppId, setOpenAppId] = useState<string | null>(null);
   const [launched, setLaunched] = useState<string[]>([]);
   const [toast, setToast] = useState<string | null>(null);
@@ -111,7 +126,10 @@ function DesktopShellInner(
   const openAllowed = openApp && props.config.availableApps.some((app) => app.id === openApp.id);
 
   const close = useCallback(() => {
-    setOpenAppId(null);
+    setOpenAppId((current) => {
+      if (current) playHaptic("windowClose");
+      return null;
+    });
   }, []);
   useEscape(close, Boolean(openAppId));
 
@@ -139,11 +157,13 @@ function DesktopShellInner(
 
   function onSelect(app: ResolvedDesktopApp) {
     if (app.kind === "external") {
+      playHaptic("click");
       setLaunched((current) => (current.includes(app.id) ? current : [...current, app.id]));
       props.onLaunchExternal?.(app);
       setToast(`Launching ${app.name}${app.version ? ` · ${app.version}` : ""}`);
       return;
     }
+    playHaptic(openAppId === app.id ? "windowClose" : "windowOpen");
     setOpenAppId((current) => (current === app.id ? null : app.id));
   }
 
