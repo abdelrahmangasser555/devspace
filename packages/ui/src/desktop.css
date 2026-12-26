@@ -1616,3 +1616,526 @@ body:has(.panel) { background: #06070A; }
 
 /* Keep the hovered or active widget above overlapping neighbours so its resize handle and remove button stay reachable. */
 .ds-widget:hover, .ds-widget:focus-within, .ds-widget.is-dragging { z-index: 6; }
+
+/* ==========================================================================
+   v5: widget library previews, drag ghost, bottom-left trash, file explorer
+   ========================================================================== */
+
+.ds-widget-drawer { width: 344px; }
+.ds-widget-drawer[data-dragging-out="true"] { pointer-events: none; }
+.ds-widget-drawer-hint { margin: 0; padding: 8px 16px 0; font-size: 11.5px; color: var(--ds-text-3); }
+.ds-widget-drawer-list { gap: 12px; padding: 10px 14px 14px; }
+.ds-widget-lib {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 10px 9px;
+  border: 1px solid var(--ds-line);
+  background: var(--ds-surface-soft);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.ds-widget-lib:hover { border-color: var(--ds-accent-line); transform: translateY(-1px); }
+.ds-widget-lib:active { cursor: grabbing; }
+.ds-widget-lib:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
+.ds-widget-lib.is-active { border-color: var(--ds-accent-line); }
+.ds-widget-preview-frame { position: relative; overflow: hidden; pointer-events: none; }
+.ds-widget-preview {
+  position: absolute !important;
+  left: 0; top: 0;
+  transform-origin: top left;
+  pointer-events: none;
+}
+.ds-widget-lib-caption { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 0 4px; }
+.ds-widget-lib-name { font-size: 12px; color: var(--ds-text-2); }
+.ds-widget-lib-badge {
+  font-family: var(--ds-font-mono);
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--ds-accent-line);
+  color: var(--ds-accent);
+  white-space: nowrap;
+}
+.ds-widget-lib-badge.is-add { border-color: var(--ds-line); color: var(--ds-text-3); }
+
+.ds-widget-ghost {
+  position: fixed;
+  z-index: 80;
+  transform: translate(-50%, -42%) rotate(-2deg);
+  pointer-events: none;
+  filter: drop-shadow(0 22px 30px rgba(0, 0, 0, 0.45));
+  opacity: 0.94;
+}
+.ds-widget-ghost .ds-widget-preview { box-shadow: 0 0 0 1px var(--ds-accent-line); }
+
+.ds-widget.is-armed { border-color: var(--ds-danger, #ff4d5e); }
+.ds-widget.is-tossing { z-index: 6; pointer-events: none; }
+
+/* trash */
+.ds-widget-trash {
+  position: absolute;
+  left: 18px;
+  bottom: 6px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+  transform-origin: 50% 100%;
+}
+.ds-widget-trash svg { overflow: visible; display: block; }
+.ds-widget-trash-label {
+  font-family: var(--ds-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ds-text-3);
+  white-space: nowrap;
+  padding: 2px 6px;
+}
+.ds-widget-trash.is-active .ds-widget-trash-label { color: var(--ds-danger, #ff4d5e); }
+.ds-trash-glow { fill: var(--ds-accent); opacity: 0.06; transition: opacity 0.2s ease; }
+.ds-widget-trash.is-active .ds-trash-glow { opacity: 0.28; fill: var(--ds-danger, #ff4d5e); }
+.ds-trash-bin {
+  fill: rgba(18, 21, 28, 0.92);
+  stroke: rgba(200, 208, 222, 0.55);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.ds-trash-rib { fill: none; stroke: rgba(200, 208, 222, 0.28); stroke-width: 1.6; stroke-linecap: round; }
+.ds-trash-shine { fill: none; stroke: rgba(255, 255, 255, 0.18); stroke-width: 1.4; stroke-linecap: round; }
+.ds-trash-lid-plate { fill: rgba(30, 34, 44, 0.96); stroke: rgba(200, 208, 222, 0.6); stroke-width: 1.6; stroke-linejoin: round; }
+.ds-trash-lid {
+  transform-box: view-box;
+  transform-origin: 16px 30px;
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.ds-trash-lid.is-open { transform: rotate(-38deg) translate(-2px, -4px); }
+.ds-trash-lid.is-shut { animation: ds-trash-snap 0.34s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes ds-trash-snap {
+  0% { transform: rotate(-38deg) translate(-2px, -4px); }
+  60% { transform: rotate(4deg); }
+  100% { transform: rotate(0deg); }
+}
+.ds-widget-trash.is-active .ds-trash-bin { stroke: var(--ds-danger, #ff4d5e); }
+.ds-widget-trash.is-active .ds-trash-lid-plate { stroke: var(--ds-danger, #ff4d5e); }
+
+/* Gaming: tactical illuminated shredder */
+[data-theme="gaming"] .ds-trash-bin {
+  fill: #0b0d12;
+  stroke: rgba(var(--ds-accent-rgb, 255, 30, 60), 0.55);
+}
+[data-theme="gaming"] .ds-trash-lid-plate { fill: #14171f; stroke: rgba(var(--ds-accent-rgb, 255, 30, 60), 0.6); }
+[data-theme="gaming"] .ds-trash-rib { stroke: rgba(var(--ds-accent-rgb, 255, 30, 60), 0.35); }
+[data-theme="gaming"] .ds-widget-trash.is-active svg { filter: drop-shadow(0 0 10px rgba(var(--ds-accent-rgb, 255, 30, 60), 0.55)); }
+
+/* Studio: frosted glass bin */
+[data-theme="studio"] .ds-trash-bin { fill: rgba(214, 226, 240, 0.08); stroke: rgba(214, 226, 240, 0.45); }
+[data-theme="studio"] .ds-trash-lid-plate { fill: rgba(214, 226, 240, 0.14); stroke: rgba(214, 226, 240, 0.5); }
+[data-theme="studio"] .ds-trash-rib { stroke: rgba(214, 226, 240, 0.22); }
+
+/* ---------- Explorer file system ---------- */
+.ds-fs {
+  display: grid;
+  grid-template-columns: 262px minmax(0, 1fr);
+  gap: 0;
+  height: 100%;
+  min-height: 520px;
+  color: var(--ds-text);
+}
+.ds-fs-side {
+  border-right: 1px solid var(--ds-line);
+  padding: 4px 12px 12px 0;
+  overflow: auto;
+  min-height: 0;
+}
+.ds-fs-side-title {
+  font-family: var(--ds-font-display);
+  font-size: 10.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ds-text-3);
+  margin: 10px 0 6px 8px;
+}
+.ds-fs-projects { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ds-fs-project { display: flex; align-items: center; gap: 2px; border-left: 2px solid transparent; }
+.ds-fs-project.is-active { border-left-color: var(--ds-accent); background: var(--ds-accent-soft); }
+.ds-fs-project-main {
+  flex: 1; min-width: 0;
+  display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  background: transparent; border: 0; color: inherit; text-align: left; cursor: pointer;
+  padding: 6px 6px; font: inherit; font-size: 13px;
+}
+.ds-fs-project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-fs-branch { font-family: var(--ds-font-mono); font-size: 10.5px; color: var(--ds-text-3); max-width: 128px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-fs-project-open { background: transparent; border: 0; padding: 2px; cursor: pointer; opacity: 0.55; display: inline-flex; }
+.ds-fs-project:hover .ds-fs-project-open, .ds-fs-project-open:focus-visible { opacity: 1; }
+.ds-fs-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ds-text-3); opacity: 0.6; flex: none; }
+.ds-fs-dot.is-running { background: var(--ds-ok, #3ddc97); opacity: 1; box-shadow: 0 0 6px var(--ds-ok, #3ddc97); }
+.ds-fs-tree { display: flex; flex-direction: column; }
+.ds-fs-tree-row { display: flex; align-items: center; gap: 2px; border-left: 2px solid transparent; }
+.ds-fs-tree-row.is-active { border-left-color: var(--ds-accent); background: var(--ds-accent-soft); }
+.ds-fs-tree-caret { width: 16px; background: transparent; border: 0; color: var(--ds-text-3); cursor: pointer; font-size: 11px; padding: 0; }
+.ds-fs-tree-name { display: inline-flex; align-items: center; gap: 6px; background: transparent; border: 0; color: var(--ds-text-2); cursor: pointer; font: inherit; font-size: 12.5px; padding: 4px 4px; min-width: 0; }
+.ds-fs-tree-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-fs-tree-row:hover .ds-fs-tree-name { color: var(--ds-text); }
+
+.ds-fs-glyph { flex: none; }
+.ds-fs-glyph path { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; stroke-linecap: round; }
+.ds-fs-glyph.is-folder { color: #c9a45c; }
+.ds-fs-glyph.is-folder path:first-child { fill: rgba(201, 164, 92, 0.18); }
+.ds-fs-glyph.is-project { color: var(--ds-accent); }
+.ds-fs-glyph.is-project path:first-child { fill: var(--ds-accent-soft); }
+.ds-fs-glyph-mark { stroke: var(--ds-accent) !important; }
+.ds-fs-glyph.is-file { color: var(--ds-text-3); }
+.ds-fs-glyph-lines { opacity: 0.6; }
+.ds-fs-glyph.is-file[data-lang="typescript"], .ds-fs-glyph.is-file[data-lang="tsx"] { color: #5b9bd5; }
+.ds-fs-glyph.is-file[data-lang="json"] { color: #d9b44a; }
+.ds-fs-glyph.is-file[data-lang="markdown"] { color: #8fb3c9; }
+.ds-fs-glyph.is-file[data-lang="css"] { color: #c77dba; }
+
+.ds-fs-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding-left: 14px; }
+.ds-fs-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--ds-line); }
+.ds-fs-nav { display: inline-flex; gap: 2px; }
+.ds-fs-navbtn {
+  width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; border: 1px solid var(--ds-line); color: var(--ds-text-2); cursor: pointer; font-size: 15px; line-height: 1;
+}
+.ds-fs-navbtn:disabled { opacity: 0.35; cursor: default; }
+.ds-fs-navbtn:not(:disabled):hover { border-color: var(--ds-accent-line); color: var(--ds-text); }
+.ds-fs-crumbs { display: inline-flex; align-items: center; flex-wrap: wrap; font-family: var(--ds-font-mono); font-size: 12px; min-width: 0; }
+.ds-fs-crumbs button { background: transparent; border: 0; color: var(--ds-text-2); cursor: pointer; padding: 2px 4px; font: inherit; }
+.ds-fs-crumbs button:hover { color: var(--ds-text); }
+.ds-fs-crumbs button[aria-current="page"] { color: var(--ds-text); }
+.ds-fs-crumb-sep { color: var(--ds-text-3); padding: 0 1px; }
+.ds-fs-search { width: 150px; margin-left: auto; }
+.ds-fs-viewtoggle { display: inline-flex; border: 1px solid var(--ds-line); }
+.ds-fs-viewtoggle button { background: transparent; border: 0; color: var(--ds-text-3); font: inherit; font-size: 11.5px; padding: 4px 9px; cursor: pointer; }
+.ds-fs-viewtoggle button.is-active { color: var(--ds-text); background: var(--ds-accent-soft); }
+.ds-fs-open-g3 { display: inline-flex; align-items: center; gap: 6px; }
+
+.ds-fs-create { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px dashed var(--ds-line-strong); }
+.ds-fs-create-label { font-size: 12px; color: var(--ds-text-2); }
+.ds-fs-create code { font-family: var(--ds-font-mono); color: var(--ds-text); }
+.ds-fs-create .ds-input { width: 220px; }
+.ds-fs-notice { margin: 6px 0 0; font-size: 12px; color: var(--ds-text-2); }
+
+.ds-fs-body { flex: 1; min-height: 0; display: flex; gap: 12px; padding-top: 6px; }
+.ds-fs-entries { flex: 1; min-width: 0; overflow: auto; }
+.ds-fs-list-head, .ds-fs-entries.is-list .ds-fs-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px 90px 130px;
+  align-items: center;
+  gap: 10px;
+}
+.ds-fs-list-head { padding: 6px 8px; font-family: var(--ds-font-mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ds-text-3); border-bottom: 1px solid var(--ds-line); }
+.ds-fs-entries.is-list .ds-fs-entry { padding: 6px 8px; border-bottom: 1px solid var(--ds-line); cursor: default; outline: none; }
+.ds-fs-entry:hover { background: var(--ds-surface-soft); }
+.ds-fs-entry.is-selected { background: var(--ds-accent-soft); box-shadow: inset 2px 0 0 var(--ds-accent); }
+.ds-fs-entry:focus-visible { box-shadow: inset 0 0 0 1px var(--ds-accent); }
+.ds-fs-entry-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ds-fs-entry-link { background: transparent; border: 0; color: var(--ds-text); font: inherit; font-size: 13px; cursor: pointer; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-fs-entry-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ds-fs-entry-meta { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; font-family: var(--ds-font-mono); font-size: 10.5px; color: var(--ds-text-3); white-space: nowrap; }
+.ds-fs-entry-meta em { font-style: normal; color: var(--ds-warn, #f5b942); }
+.ds-fs-col { font-size: 11.5px; color: var(--ds-text-3); }
+.ds-fs-entries.is-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; align-content: start; }
+.ds-fs-entries.is-grid .ds-fs-entry { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 14px 8px 10px; border: 1px solid var(--ds-line); }
+.ds-fs-entries.is-grid .ds-fs-entry-name { flex-direction: column; gap: 6px; }
+.ds-fs-entries.is-grid .ds-fs-glyph { width: 34px; height: 34px; }
+.ds-fs-entries.is-grid .ds-fs-entry-meta { margin-left: 0; }
+.ds-fs-empty { color: var(--ds-text-3); font-size: 12.5px; padding: 18px 8px; }
+
+.ds-fs-preview {
+  width: 42%;
+  min-width: 300px;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--ds-line);
+  padding-left: 12px;
+  min-height: 0;
+}
+.ds-fs-preview-head { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--ds-line); }
+.ds-fs-preview-title { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.ds-fs-preview-title strong { font-size: 13px; font-weight: 500; }
+.ds-fs-preview-title span { font-size: 10.5px; color: var(--ds-text-3); }
+.ds-fs-editor {
+  flex: 1; min-height: 0; display: flex; overflow: hidden; margin-top: 8px;
+  background: rgba(0, 0, 0, 0.28); border: 1px solid var(--ds-line);
+}
+.ds-fs-gutter {
+  display: flex; flex-direction: column; padding: 10px 8px; text-align: right;
+  font-family: var(--ds-font-mono); font-size: 12px; line-height: 1.55; color: var(--ds-text-3);
+  border-right: 1px solid var(--ds-line); user-select: none; overflow: hidden;
+}
+.ds-fs-code {
+  flex: 1; min-width: 0; resize: none; border: 0; outline: none; background: transparent; color: var(--ds-text);
+  font-family: var(--ds-font-mono); font-size: 12px; line-height: 1.55; padding: 10px 12px; white-space: pre; overflow: auto; tab-size: 2;
+}
+.ds-fs-preview-actions { display: flex; align-items: center; gap: 8px; padding-top: 8px; }
+.ds-fs-preview-actions .ds-btn { display: inline-flex; align-items: center; gap: 6px; }
+.ds-fs-spacer { flex: 1; }
+.ds-fs-danger:hover { color: var(--ds-danger, #ff4d5e); border-color: var(--ds-danger, #ff4d5e); }
+.ds-fs-status { display: flex; gap: 16px; align-items: center; padding-top: 8px; border-top: 1px solid var(--ds-line); font-size: 11px; color: var(--ds-text-3); }
+.ds-fs-status-del { margin-left: auto; background: transparent; border: 0; color: var(--ds-text-3); cursor: pointer; font: inherit; }
+.ds-fs-status-del:hover { color: var(--ds-danger, #ff4d5e); }
+
+/* ==========================================================================
+   v5: Sketchbook deep overhaul — architectural notebook surfaces
+   ========================================================================== */
+
+/* paper fibre + dot ruling + red margin rule across the whole desktop */
+[data-theme="sketchbook"] .ds-desktop {
+  --sk-ink: #1e1b18;
+  --sk-ink-soft: rgba(30, 27, 24, 0.55);
+  --sk-terra: #c84b31;
+  --sk-blue: #2d5a7b;
+  --sk-ochre: #d97706;
+  --sk-sage: #3f6a4b;
+  --sk-paper: #fbf7ec;
+  --sk-fibre: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='f'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' seed='7'/><feColorMatrix values='0 0 0 0 0.42 0 0 0 0 0.34 0 0 0 0 0.22 0 0 0 0.10 0'/></filter><rect width='160' height='160' filter='url(%23f)'/></svg>");
+}
+
+/* top status bar: ink notebook header strip with hand-drawn dividers */
+[data-theme="sketchbook"] .ds-topbar {
+  background-color: rgba(251, 247, 236, 0.94);
+  background-image: var(--sk-fibre), linear-gradient(180deg, rgba(255, 253, 246, 0.6), rgba(243, 236, 220, 0.5));
+  border-bottom: 0;
+  box-shadow: 0 2px 0 rgba(30, 27, 24, 0.08);
+  position: relative;
+}
+[data-theme="sketchbook"] .ds-topbar::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: -3px;
+  height: 5px;
+  background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='5' viewBox='0 0 240 5'><path d='M0 2.2 Q 30 1.2 60 2.4 T 120 2.2 T 180 2.6 T 240 2' fill='none' stroke='%231e1b18' stroke-opacity='0.55' stroke-width='1.3'/><path d='M0 3.6 Q 40 4.2 80 3.4 T 160 3.7 T 240 3.5' fill='none' stroke='%231e1b18' stroke-opacity='0.18' stroke-width='0.8'/></svg>") repeat-x;
+  pointer-events: none;
+}
+[data-theme="sketchbook"] .ds-topbar-sep {
+  width: 7px;
+  height: 18px;
+  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='7' height='18'><path d='M4 1 Q 2.5 9 4.5 17' fill='none' stroke='%231e1b18' stroke-opacity='0.45' stroke-width='1.2' stroke-linecap='round'/></svg>") center / contain no-repeat;
+}
+
+/* bottom dock: sketched paper tray with ink shadow and corner ticks */
+[data-theme="sketchbook"] .ds-dock,
+[data-theme="sketchbook"] .ds-companion {
+  background-color: rgba(255, 252, 243, 0.95);
+  background-image: var(--sk-fibre);
+  border: 1.9px solid var(--sk-ink);
+  box-shadow: 3px 4px 0 rgba(30, 27, 24, 0.22), inset 0 0 0 3px rgba(255, 252, 243, 0.9), inset 0 0 0 4px rgba(30, 27, 24, 0.22);
+  position: relative;
+}
+[data-theme="sketchbook"] .ds-dock::after,
+[data-theme="sketchbook"] .ds-companion::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--sk-ink), var(--sk-ink)) left top / 9px 1.4px no-repeat,
+    linear-gradient(var(--sk-ink), var(--sk-ink)) left top / 1.4px 9px no-repeat,
+    linear-gradient(var(--sk-ink), var(--sk-ink)) right top / 9px 1.4px no-repeat,
+    linear-gradient(var(--sk-ink), var(--sk-ink)) right top / 1.4px 9px no-repeat,
+    linear-gradient(var(--sk-ink), var(--sk-ink)) left bottom / 9px 1.4px no-repeat,
+    linear-gradient(var(--sk-ink), var(--sk-ink)) left bottom / 1.4px 9px no-repeat,
+    linear-gradient(var(--sk-ink), var(--sk-ink)) right bottom / 9px 1.4px no-repeat,
+    linear-gradient(var(--sk-ink), var(--sk-ink)) right bottom / 1.4px 9px no-repeat;
+  opacity: 0.55;
+}
+[data-theme="sketchbook"] .ds-companion { border-color: var(--sk-terra); }
+
+/* widgets: index cards, sticky notes, graph-paper clippings with tape and tilt */
+[data-theme="sketchbook"] .ds-widget {
+  background-color: #fffdf6;
+  background-image: var(--sk-fibre);
+  border: 1.7px solid rgba(30, 27, 24, 0.72);
+  border-radius: 2px 3px 2px 3px;
+  box-shadow: 2px 3px 0 rgba(30, 27, 24, 0.16), 0 10px 18px -14px rgba(30, 27, 24, 0.35);
+  overflow: visible;
+}
+[data-theme="sketchbook"] .ds-widget .ds-widget-drag { overflow: hidden; }
+[data-theme="sketchbook"] .ds-widget[data-widget="work-activity"] {
+  background-color: #fffdf6;
+  background-image: var(--sk-fibre),
+    linear-gradient(rgba(45, 90, 123, 0.10) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(45, 90, 123, 0.10) 1px, transparent 1px);
+  background-size: auto, 14px 14px, 14px 14px;
+  rotate: -0.6deg;
+}
+[data-theme="sketchbook"] .ds-widget[data-widget="ai-consumption"] { rotate: 0.5deg; }
+[data-theme="sketchbook"] .ds-widget[data-widget="quick-launch"] {
+  background-color: #eef4e6;
+  rotate: 0.7deg;
+}
+[data-theme="sketchbook"] .ds-widget[data-widget="devbox-health"] {
+  background-color: #fdf6e3;
+  rotate: -0.4deg;
+}
+[data-theme="sketchbook"] .ds-widget[data-widget="focus-note"] {
+  background-color: #fff1a8;
+  background-image: var(--sk-fibre), repeating-linear-gradient(transparent 0 25px, rgba(45, 90, 123, 0.18) 25px 26px);
+  rotate: 1.1deg;
+  border-radius: 2px 2px 16px 2px;
+}
+[data-theme="sketchbook"] .ds-widget[data-widget="fleet-pulse"],
+[data-theme="sketchbook"] .ds-widget[data-widget="active-users-cost"] { rotate: -0.5deg; }
+[data-theme="sketchbook"] .ds-widget.is-dragging,
+[data-theme="sketchbook"] .ds-widget.is-armed,
+[data-theme="sketchbook"] .ds-widget.is-tossing { rotate: 0deg; }
+/* washi tape */
+[data-theme="sketchbook"] .ds-widget::before {
+  content: "";
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  width: 62px;
+  height: 18px;
+  transform: translateX(-50%) rotate(-3deg);
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.22) 0 3px, transparent 3px 7px),
+    rgba(200, 75, 49, 0.42);
+  border-left: 1px dashed rgba(255, 255, 255, 0.5);
+  border-right: 1px dashed rgba(255, 255, 255, 0.5);
+  box-shadow: 0 1px 1px rgba(30, 27, 24, 0.12);
+  z-index: 3;
+  pointer-events: none;
+}
+[data-theme="sketchbook"] .ds-widget[data-widget="ai-consumption"]::before,
+[data-theme="sketchbook"] .ds-widget[data-widget="devbox-health"]::before {
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.22) 0 3px, transparent 3px 7px),
+    rgba(45, 90, 123, 0.36);
+  transform: translateX(-50%) rotate(2.5deg);
+}
+[data-theme="sketchbook"] .ds-widget[data-widget="quick-launch"]::before {
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.22) 0 3px, transparent 3px 7px),
+    rgba(63, 106, 75, 0.36);
+}
+[data-theme="sketchbook"] .ds-widget[data-widget="focus-note"]::before {
+  left: 18px;
+  transform: rotate(-8deg);
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.25) 0 3px, transparent 3px 7px),
+    rgba(217, 119, 6, 0.45);
+}
+/* pencil hatch on the lower corner */
+[data-theme="sketchbook"] .ds-widget::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 26px;
+  height: 18px;
+  background: repeating-linear-gradient(135deg, rgba(30, 27, 24, 0.16) 0 1px, transparent 1px 4px);
+  pointer-events: none;
+  opacity: 0.7;
+}
+[data-theme="sketchbook"] .ds-widget-preview::before,
+[data-theme="sketchbook"] .ds-widget-preview::after { display: none; }
+[data-theme="sketchbook"] .ds-widget-title {
+  font-family: "Caveat", "Patrick Hand", cursive;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+[data-theme="sketchbook"] .ds-widget-head { border-bottom: 1.4px solid rgba(30, 27, 24, 0.28); padding-bottom: 3px; position: relative; }
+[data-theme="sketchbook"] .ds-widget-head::after {
+  content: "";
+  position: absolute;
+  left: 0; bottom: -3px;
+  width: 42%;
+  height: 3px;
+  background: rgba(217, 119, 6, 0.35);
+  rotate: -0.4deg;
+}
+
+/* widget drawer: a torn notebook page */
+[data-theme="sketchbook"] .ds-widget-drawer {
+  background-color: #fffdf6;
+  background-image: var(--sk-fibre), linear-gradient(90deg, transparent 22px, rgba(200, 75, 49, 0.35) 22px 23.4px, transparent 23.4px);
+  border: 1.8px solid rgba(30, 27, 24, 0.75);
+  box-shadow: 4px 5px 0 rgba(30, 27, 24, 0.18);
+}
+[data-theme="sketchbook"] .ds-widget-lib { background: transparent; border: 1.4px dashed rgba(30, 27, 24, 0.35); }
+[data-theme="sketchbook"] .ds-widget-lib.is-active { border-style: solid; border-color: rgba(200, 75, 49, 0.6); }
+[data-theme="sketchbook"] .ds-widget-lib-badge { border-radius: 3px 6px 3px 6px; }
+
+/* frameless overlays: paper sheet with ink border and double-stroke feel */
+[data-theme="sketchbook"] .ds-window {
+  background-color: rgba(253, 250, 241, 0.95);
+  background-image: var(--sk-fibre), linear-gradient(90deg, transparent 34px, rgba(200, 75, 49, 0.28) 34px 35.2px, transparent 35.2px);
+  border: 1.9px solid rgba(30, 27, 24, 0.78);
+  border-radius: 4px 6px 4px 5px;
+  box-shadow: 4px 5px 0 rgba(30, 27, 24, 0.18), inset 0 0 0 3px rgba(253, 250, 241, 0.9), inset 0 0 0 4px rgba(30, 27, 24, 0.14);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--sk-ink);
+}
+[data-theme="sketchbook"] .ds-window-bar {
+  border-bottom: 0;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='4' viewBox='0 0 240 4'><path d='M0 2 Q 30 1 60 2.2 T 120 2 T 180 2.4 T 240 1.8' fill='none' stroke='%231e1b18' stroke-opacity='0.5' stroke-width='1.2'/></svg>");
+  background-repeat: repeat-x;
+  background-position: bottom;
+}
+[data-theme="sketchbook"] .ds-app-title,
+[data-theme="sketchbook"] .ds-window-title {
+  font-family: "Caveat", "Patrick Hand", cursive;
+  font-size: 26px;
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+[data-theme="sketchbook"] .ds-popover,
+[data-theme="sketchbook"] .ds-dock-tip,
+[data-theme="sketchbook"] .ds-toast {
+  background-color: #fffdf6;
+  background-image: var(--sk-fibre);
+  border: 1.6px solid rgba(30, 27, 24, 0.7);
+}
+
+/* hand-drawn controls */
+[data-theme="sketchbook"] .ds-btn,
+[data-theme="sketchbook"] .ds-input,
+[data-theme="sketchbook"] .ds-fs-navbtn {
+  border-radius: 3px 6px 3px 5px;
+  border-color: rgba(30, 27, 24, 0.55);
+  background-color: rgba(255, 253, 246, 0.85);
+}
+[data-theme="sketchbook"] .ds-btn:hover { border-color: var(--sk-terra); }
+[data-theme="sketchbook"] .ds-btn-primary { background-color: rgba(200, 75, 49, 0.12); border-color: rgba(200, 75, 49, 0.7); }
+
+/* explorer in sketchbook: ruled notebook page */
+[data-theme="sketchbook"] .ds-fs-side { border-right: 1.5px dashed rgba(30, 27, 24, 0.35); }
+[data-theme="sketchbook"] .ds-fs-side-title { font-family: "Caveat", cursive; font-size: 18px; letter-spacing: 0; text-transform: none; color: var(--sk-blue); }
+[data-theme="sketchbook"] .ds-fs-entries.is-list .ds-fs-entry { border-bottom: 1px solid rgba(45, 90, 123, 0.18); }
+[data-theme="sketchbook"] .ds-fs-entry.is-selected { background: rgba(217, 119, 6, 0.18); box-shadow: inset 2px 0 0 var(--sk-terra); }
+[data-theme="sketchbook"] .ds-fs-editor { background: #fffdf6; border: 1.5px solid rgba(30, 27, 24, 0.5); }
+[data-theme="sketchbook"] .ds-fs-preview { border-left: 1.5px dashed rgba(30, 27, 24, 0.35); }
+[data-theme="sketchbook"] .ds-fs-glyph.is-folder { color: #b7791f; }
+
+/* sketchbook trash: hand-drawn wastebasket */
+[data-theme="sketchbook"] .ds-trash-bin { fill: #fffdf6; stroke: #1e1b18; stroke-width: 2; }
+[data-theme="sketchbook"] .ds-trash-lid-plate { fill: #f6efdc; stroke: #1e1b18; stroke-width: 2; }
+[data-theme="sketchbook"] .ds-trash-rib { stroke: rgba(30, 27, 24, 0.45); stroke-width: 1.5; }
+[data-theme="sketchbook"] .ds-trash-shine { stroke: rgba(45, 90, 123, 0.35); }
+[data-theme="sketchbook"] .ds-trash-glow { fill: #c84b31; }
+[data-theme="sketchbook"] .ds-widget-trash-label { font-family: "Patrick Hand", cursive; font-size: 13px; letter-spacing: 0; text-transform: none; color: rgba(30, 27, 24, 0.7); }
+[data-theme="sketchbook"] .ds-widget-trash.is-active .ds-widget-trash-label { color: #c84b31; }
+[data-theme="sketchbook"] .ds-widget-ghost { filter: drop-shadow(3px 5px 0 rgba(30, 27, 24, 0.18)); }
+
+/* v5 explorer polish: keep the toolbar on one row when the preview pane is open */
+.ds-fs-toolbar { flex-wrap: nowrap; gap: 6px; }
+.ds-fs-toolbar .ds-btn { white-space: nowrap; padding-left: 9px; padding-right: 9px; }
+.ds-fs-search { width: 130px; min-width: 90px; }
+.ds-fs[data-preview-open="true"] .ds-fs-search { width: 110px; }
+.ds-fs-crumbs { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
+

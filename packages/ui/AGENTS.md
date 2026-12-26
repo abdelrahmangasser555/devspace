@@ -98,3 +98,11 @@ Each app registers its own dock apps (`DesktopShellApp`, with a `render` functio
 - Settings: `packages/ui/src/shell/DesktopSettings.tsx` is shared by both desktop apps.
 - API: desktop routes live in `apps/api/src/routes/desktop.ts`; RBAC capability mapping in `apps/api/src/rbac.ts`. Demo data seeds only when `DEVSPACE_SEED_DEMO=1`.
 - Rollback tags: `checkpoint/gaming-shell-v1`, `checkpoint/gaming-shell-v2`, `checkpoint/gaming-shell-v3`.
+
+## Desktop OS v5 systems
+
+- App logos: `packages/ui/src/icons/apps/logo-system.tsx` draws every app logo (and the OpenBot companion) on one 48×48 grid per theme. Gaming uses chamfered obsidian tiles with accent seams, Sketchbook uses hand-drawn paper tiles with ink outlines and watercolour fills, Studio uses frosted rounded tiles with 1.6px line art.
+- Widgets: the library drawer shows live scaled previews. Drag a preview onto the desktop to place it, or click it to add. Dragging a desktop widget shows a bottom-left trash can; dropping on it plays a throw animation and removes the widget.
+- Sketchbook surfaces (top bar, dock, widgets, overlays) are styled as an architectural notebook in the v5 section of `desktop.css`.
+- Explorer file system: `apps/api/src/routes/devbox-fs.ts` serves `/v1/devbox/fs` and `/api/devbox/fs` from a sandboxed per-user root (`DEVSPACE_WORKSPACE_ROOT`, default under the OS temp dir). UI: `apps/dev-box/src/explorer.tsx`.
+- Rollback tags: `checkpoint/gaming-shell-v1` … `checkpoint/gaming-shell-v5`.

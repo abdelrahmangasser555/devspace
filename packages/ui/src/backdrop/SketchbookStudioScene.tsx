@@ -114,6 +114,41 @@ function Coffee(props: { x: number; y: number }) {
   );
 }
 
+function PaperPlane(props: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${props.x} ${props.y}) rotate(-12)`} className="ds-sketch-drift ds-sketch-drift-b">
+      <path d="M 0 0 L 64 -14 L 40 22 L 30 10 Z" fill="#FFFDF6" stroke="var(--ds-ink, #1E1B18)" strokeOpacity="0.6" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M 64 -14 L 30 10 L 34 26 L 40 22" fill="#F1E9D6" stroke="var(--ds-ink, #1E1B18)" strokeOpacity="0.6" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M 0 0 L 30 10" stroke="var(--ds-ink-blue, #2D5A7B)" strokeOpacity="0.5" strokeWidth="1.4" />
+      <path d="M -8 16 q -30 18 -70 10 q -30 -6 -52 8" fill="none" stroke="var(--ds-ink, #1E1B18)" strokeOpacity="0.28" strokeWidth="1.6" strokeDasharray="5 6" strokeLinecap="round" />
+    </g>
+  );
+}
+
+function Ruler(props: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${props.x} ${props.y}) rotate(-28)`} opacity="0.7">
+      <path d="M 0 0 H 230 V 26 H 0 Z" fill="#FFFDF6" fillOpacity="0.7" stroke="var(--ds-ink, #1E1B18)" strokeOpacity="0.55" strokeWidth="1.8" strokeLinejoin="round" />
+      {Array.from({ length: 23 }, (_, i) => (
+        <path key={i} d={`M ${6 + i * 10} 0 V ${i % 5 === 0 ? 13 : 7}`} stroke="var(--ds-ink, #1E1B18)" strokeOpacity="0.5" strokeWidth="1.2" />
+      ))}
+      <path d="M 4 20 H 120" stroke="var(--ds-ink-blue, #2D5A7B)" strokeOpacity="0.35" strokeWidth="1.2" />
+    </g>
+  );
+}
+
+function Pencil(props: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${props.x} ${props.y}) rotate(38)`} opacity="0.8">
+      <path d="M 0 0 H 120 V 11 H 0 Z" fill="var(--ds-ink-sun, #E0B04A)" fillOpacity="0.55" stroke="var(--ds-ink, #1E1B18)" strokeOpacity="0.6" strokeWidth="1.6" />
+      <path d="M 120 0 L 138 5.5 L 120 11 Z" fill="#F1E1C0" stroke="var(--ds-ink, #1E1B18)" strokeOpacity="0.6" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M 134 4.3 L 138 5.5 L 134 6.7 Z" fill="var(--ds-ink, #1E1B18)" />
+      <path d="M 0 0 H 12 V 11 H 0 Z" fill="var(--ds-accent)" fillOpacity="0.45" stroke="var(--ds-ink, #1E1B18)" strokeOpacity="0.6" strokeWidth="1.6" />
+      <path d="M 12 0 V 11" stroke="#9AA2B1" strokeWidth="2" />
+    </g>
+  );
+}
+
 /**
  * Sketchbook scene: warm drafting paper with a pencil dot grid and a red
  * margin line, plus friendly hand-drawn doodles that drift gently — a paper
@@ -144,6 +179,12 @@ export function SketchbookStudioScene({ uid }: BackdropSceneProps) {
       <rect width="1600" height="1000" fill={`url(#${uid}-paper)`} />
       <rect width="1600" height="1000" fill={`url(#${uid}-fiber)`} />
       <rect width="1600" height="1000" fill={`url(#${uid}-dots)`} />
+      {/* faint notebook ruling */}
+      <g stroke="var(--ds-ink-blue, #2D5A7B)" strokeOpacity="0.07" strokeWidth="1">
+        {Array.from({ length: 34 }, (_, i) => (
+          <path key={`rule-${i}`} d={`M 0 ${30 + i * 29} H 1600`} />
+        ))}
+      </g>
 
       {/* notebook margin lines */}
       <path d="M118 0 V1000" stroke="var(--ds-accent)" strokeOpacity="0.35" strokeWidth="2" />
@@ -181,6 +222,9 @@ export function SketchbookStudioScene({ uid }: BackdropSceneProps) {
         <path d="M180 316 H330" stroke="var(--ds-ink-sun, #E0B04A)" strokeWidth="14" strokeLinecap="round" />
         <path d="M1420 470 H1520" stroke="var(--ds-ink-sage, #7C9A6E)" strokeWidth="12" strokeLinecap="round" />
       </g>
+      <PaperPlane x={1180} y={210} />
+      <Ruler x={560} y={905} />
+      <Pencil x={640} y={150} />
       {/* paperclip */}
       <path d="M1480 820 v -60 a 14 14 0 0 1 28 0 v 70 a 22 22 0 0 1 -44 0 v -56" fill="none" stroke="var(--ds-ink, #1E1B18)" strokeOpacity="0.4" strokeWidth="2.4" strokeLinecap="round" transform="rotate(18 1494 800)" />
     </svg>
