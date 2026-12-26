@@ -935,7 +935,9 @@ function DeviceXray(props: {
               onChange={props.onMetric}
             />
           </div>
-          <EChartsTelemetry height={64} unit="%" yMax={100} categories={props.categories} series={props.series} />
+          <div className="ds-xray-chart">
+            <EChartsTelemetry height={110} unit="%" yMax={100} categories={props.categories} series={props.series} />
+          </div>
         </section>
       </div>
     </div>
@@ -982,7 +984,7 @@ function LogsApp({ data }: { data: AdminData }) {
   }, [data, node, level, query, paused]);
 
   return (
-    <div>
+    <div className="ds-logs-page">
       <div className="ds-toolbar">
         <select className="ds-input" value={node} onChange={(e) => setNode(e.target.value)} aria-label="Filter by node" style={{ minWidth: 150 }}>
           <option value="all">All nodes</option>

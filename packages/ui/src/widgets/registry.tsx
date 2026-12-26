@@ -322,7 +322,7 @@ export function defaultWidgetLayout(surface: "dev-box" | "admin", viewportWidth 
   return [
     { id: "w-activity", type: "work-activity", x: 28, y: 24, w: 300, h: 250 },
     { id: "w-ai", type: "ai-consumption", x: right - 340, y: 24, w: 340, h: 210 },
-    { id: "w-launch", type: "quick-launch", x: 28, y: 298, w: 280, h: 220 },
+    { id: "w-launch", type: "quick-launch", x: 28, y: 298, w: 280, h: 256 },
     { id: "w-note", type: "focus-note", x: right - 280, y: 258, w: 280, h: 240 },
   ];
 }

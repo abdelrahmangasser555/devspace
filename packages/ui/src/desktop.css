@@ -1157,7 +1157,7 @@ body:has(.panel) { background: #06070A; }
 .ds-cost-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
 .ds-cost-strip strong { font-size: 15px; }
 
-.ds-devices { display: flex; flex-direction: column; gap: 14px; height: 100%; }
+.ds-devices { position: relative; display: flex; flex-direction: column; gap: 14px; height: 100%; }
 .ds-fleet {
   display: grid;
   grid-template-columns: 120px repeat(3, minmax(0, 1fr)) repeat(3, 110px);
@@ -1239,7 +1239,20 @@ body:has(.panel) { background: #06070A; }
 .ds-xray .ds-hud { padding: 10px 12px; }
 .ds-xray-grid { gap: 8px; margin-top: 8px; }
 .ds-cores { height: 78px; }
-.ds-xray { overflow: hidden; }
+.ds-xray { overflow: auto; }
+/* The expanded Device X-Ray covers the fleet strip too, so the live telemetry chart fits above the dock. */
+.ds-devices:has(.ds-xray) .ds-blades { position: static; }
+.ds-xray-stream { display: flex; flex-direction: column; min-height: 150px; }
+.ds-xray-chart { flex: 1; min-height: 110px; }
+.ds-xray-chart > * { height: 100% !important; }
+
+/* Logs fill the app body and scroll inside it instead of running under the dock. */
+.ds-logs-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.ds-logs-page .ds-log-stream { flex: 1; min-height: 0; max-height: none; }
+
+/* Long branch names stay on one line so widget rows never clip. */
+.ds-widget-link > span, .ds-widget-link > strong { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-widget-link > strong { flex: none; max-width: 62%; }
 
 /* ---------- v4: sketch fonts ---------- */
 @font-face { font-family: "Patrick Hand"; src: url("./fonts/patrick-hand.ttf") format("truetype"); font-weight: 400; font-display: swap; }
@@ -1600,3 +1613,6 @@ body:has(.panel) { background: #06070A; }
 .ds-source-note { font-size: 11px; color: var(--ds-text-2); font-family: var(--ds-font-mono); }
 [data-theme="sketchbook"] .ds-ws-card, [data-theme="sketchbook"] .ds-conn-card, [data-theme="sketchbook"] .ds-release-card { clip-path: none; border-radius: 12px 16px 11px 15px; border-width: 1.5px; }
 [data-theme="studio"] .ds-ws-card, [data-theme="studio"] .ds-conn-card, [data-theme="studio"] .ds-release-card { clip-path: none; border-radius: 16px; backdrop-filter: blur(18px); }
+
+/* Keep the hovered or active widget above overlapping neighbours so its resize handle and remove button stay reachable. */
+.ds-widget:hover, .ds-widget:focus-within, .ds-widget.is-dragging { z-index: 6; }
