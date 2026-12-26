@@ -182,17 +182,51 @@ export function registerUserRoutes({ app, pool, auth }: AppContext) {
     const { id } = request.params as { id: string };
     const existing = await loadAdminUser(pool, id);
     if ((await refuseUnmanagedUser(pool, admin, existing, "users.edit", reply)) || !existing) return;
-    const body = (request.body ?? {}) as { name?: string };
+    const body = (request.body ?? {}) as {
+      name?: string;
+      regionId?: string | null;
+      devboxEnabled?: boolean;
+      twoFactorEnforced?: boolean;
+      active?: boolean;
+    };
     const name = body.name?.trim();
-    if (!name) return reply.code(400).send({ error: "name is required." });
-    await pool.query(`UPDATE "user" SET name = $2, "updatedAt" = now() WHERE id = $1`, [id, name]);
+    const desktopFields =
+      body.regionId !== undefined || body.devboxEnabled !== undefined || body.twoFactorEnforced !== undefined || body.active !== undefined;
+    if (!name && !desktopFields) return reply.code(400).send({ error: "name is required." });
+    if (body.regionId) {
+      const region = await pool.query(`SELECT id FROM regions WHERE id = $1`, [body.regionId]);
+      if (!region.rowCount) return reply.code(400).send({ error: "Unknown region." });
+    }
+    if (body.regionId !== undefined && body.regionId !== existing.regionId && !can(admin.access, "devbox.manage", body.regionId)) {
+      return reply.code(403).send({ error: "You do not have permission to do that.", code: "forbidden" });
+    }
+    if (desktopFields) {
+      await pool.query(
+        `UPDATE "user" SET
+           "regionId" = CASE WHEN $2::boolean THEN $3 ELSE "regionId" END,
+           "devboxEnabled" = COALESCE($4::boolean, "devboxEnabled"),
+           "twoFactorEnforced" = COALESCE($5::boolean, "twoFactorEnforced"),
+           disabled = COALESCE($6::boolean, disabled),
+           "updatedAt" = now()
+         WHERE id = $1`,
+        [
+          id,
+          body.regionId !== undefined,
+          body.regionId ?? null,
+          body.devboxEnabled ?? null,
+          body.twoFactorEnforced ?? null,
+          body.active === undefined ? null : !body.active,
+        ],
+      );
+    }
+    if (name) await pool.query(`UPDATE "user" SET name = $2, "updatedAt" = now() WHERE id = $1`, [id, name]);
     await recordAction(pool, {
       actorUserId: admin.id,
       action: "users.edit",
       targetUserId: id,
       targetRegionId: existing.regionId,
-      before: { name: existing.name },
-      after: { name },
+      before: { name: existing.name, regionId: existing.regionId },
+      after: { name: name ?? existing.name, ...body },
     });
     return { user: await loadVisibleAdminUser(pool, admin.access, id) };
   });

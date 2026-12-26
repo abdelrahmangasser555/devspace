@@ -3,5 +3,10 @@ import { env } from "./env.js";
 import { buildApp } from "./app.js";
 
 assertProductionSecrets();
-const { app } = await buildApp();
+const { app, pool } = await buildApp();
+if (process.env.DEVSPACE_SEED_DEMO === "1") {
+  const { seedDemoData } = await import("./seed-demo.js");
+  await seedDemoData(pool);
+  app.log.info("Demo data seeded (DEVSPACE_SEED_DEMO=1).");
+}
 await app.listen({ port: env.port, host: "0.0.0.0" });
