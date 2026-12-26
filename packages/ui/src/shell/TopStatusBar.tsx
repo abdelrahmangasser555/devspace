@@ -81,6 +81,9 @@ export function TopStatusBar(props: {
   backdropPaused: boolean;
   onToggleBackdrop: () => void;
   themeName: string;
+  scenes?: Array<{ id: string; name: string }>;
+  sceneId?: string;
+  onSceneChange?: (sceneId: string) => void;
   info?: ReactNode;
   userName?: string;
   onSignOut?: () => void;
@@ -132,10 +135,54 @@ export function TopStatusBar(props: {
           />
         ))}
         <span className="ds-topbar-sep" />
-        <span className="ds-theme-badge" title={props.themeName}>
-          <span className="ds-theme-badge-dot" />
-          {props.themeName}
-        </span>
+        <div className="ds-status-item">
+          <button
+            type="button"
+            className={`ds-theme-badge ds-scene-switch ${openId === "scene" ? "is-open" : ""}`}
+            title={props.themeName}
+            aria-expanded={openId === "scene"}
+            aria-haspopup="dialog"
+            aria-label="Background scene"
+            onClick={() => setOpenId((current) => (current === "scene" ? null : "scene"))}
+          >
+            <span className="ds-theme-badge-dot" />
+            {props.themeName}
+          </button>
+          <AnimatePresence>
+            {openId === "scene" && props.scenes ? (
+              <motion.div
+                className="ds-popover ds-status-pop ds-scene-pop"
+                initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                role="dialog"
+                aria-label="Background scene"
+              >
+                <div className="ds-pop-head">
+                  <span className="ds-dot tone-danger" />
+                  <span>Background</span>
+                </div>
+                <div className="ds-scene-list">
+                  {props.scenes.map((scene) => (
+                    <button
+                      key={scene.id}
+                      type="button"
+                      className={`ds-scene-option ${props.sceneId === scene.id ? "is-selected" : ""}`}
+                      onClick={() => {
+                        props.onSceneChange?.(scene.id);
+                        setOpenId(null);
+                      }}
+                    >
+                      <span className="ds-scene-option-mark" />
+                      {scene.name}
+                    </button>
+                  ))}
+                </div>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
+        </div>
         <IconButton
           label={props.backdropPaused ? "Resume background" : "Pause background"}
           active={props.backdropPaused}

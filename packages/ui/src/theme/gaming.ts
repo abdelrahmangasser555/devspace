@@ -71,6 +71,8 @@ export const gamingTheme: DesktopThemeDefinition = {
     mono: '"Geist Mono", "JetBrains Mono", ui-monospace, monospace',
   },
   defaultSceneId: "gaming-turbo-rig",
+  dockShape: "chamfered",
+  dockCornerCutPx: 14,
   iconStyle: "precision-line",
   swatch: ["#06070A", "#FF1E3C", "#D5DAE3"],
 };

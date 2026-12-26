@@ -5,6 +5,7 @@ import {
   ChartLegend,
   CloseIcon,
   MiniPowerBars,
+  MicroSparkline,
   PowerBarMeter,
   ClusterLogo,
   EChartsTelemetry,
@@ -17,6 +18,7 @@ import {
   RefreshIcon,
   ReleasesLogo,
   Segmented,
+  listScenes,
   SettingsLogo,
   ShieldIcon,
   Toggle,
@@ -237,7 +239,12 @@ function UserHud(props: { user: AdminUser; data: AdminData; onClose: () => void 
           </section>
           <section className="ds-hud">
             <div className="ds-hud-title"><span>Usage · 7 days</span></div>
-            <GlowingBarChart height={118} xKey="day" data={usage} series={[{ key: "units", label: "Units" }]} />
+            <div className="ds-cost-strip">
+              <div><span>Est. monthly</span><strong>${(Object.values(units).reduce<number>((sum, value) => sum + (value ?? 0), 0) * 0.00018 || Object.values(levels).reduce((sum, value) => sum + value, 0) * 0.18).toFixed(2)}</strong></div>
+              <div><span>Avg daily</span><strong>{Math.round(usage.reduce((sum, row) => sum + row.units, 0) / usage.length)}<em>u</em></strong></div>
+              <div><span>Active pods</span><strong>{Object.values(apps).filter(Boolean).length}</strong></div>
+            </div>
+            <GlowingBarChart height={72} xKey="day" data={usage} series={[{ key: "units", label: "Units" }]} />
           </section>
         </div>
 
@@ -487,95 +494,291 @@ function UsersApp({ data }: { data: AdminData }) {
   );
 }
 
-function useSeries(nodes: ClusterNode[]) {
-  return useMemo(() => {
-    const categories = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, "0")}:00`);
-    const base = nodes.length ? nodes.reduce((s, n) => s + n.cpu, 0) / nodes.length : 35;
-    const cpu = categories.map((_, i) => Math.round(base + Math.sin(i / 2.2) * 14 + (i % 5) * 2));
-    const mem = categories.map((_, i) => Math.round(48 + Math.cos(i / 3) * 9 + (i % 3)));
-    const net = categories.map((_, i) => Math.round(30 + Math.sin(i / 1.7 + 1) * 18 + 20));
-    return { categories, cpu, mem, net };
-  }, [nodes]);
+
+const DEVICE_SPECS: Record<string, { cpu: string; ram: string; gpu: string; storage: string; cores: number; gpuName: string }> = {
+  "rg-node-01": { cpu: "i7-12700K", ram: "32GB DDR4", gpu: "RTX 3070 Ti 8GB", storage: "1TB NVMe", cores: 12, gpuName: "RTX 3070 Ti" },
+  "rg-node-02": { cpu: "i7-12700K", ram: "32GB DDR4", gpu: "RTX 3070 Ti 8GB", storage: "1TB NVMe", cores: 12, gpuName: "RTX 3070 Ti" },
+  "rg-node-03": { cpu: "i7-12700K", ram: "32GB DDR4", gpu: "RTX 3070 Ti 8GB", storage: "1TB NVMe", cores: 12, gpuName: "RTX 3070 Ti" },
+  "rg-gpu-01": { cpu: "i7-12700K", ram: "32GB DDR4", gpu: "RTX 3070 Ti 8GB", storage: "1TB NVMe", cores: 12, gpuName: "RTX 3070 Ti" },
+};
+
+function specFor(hostname: string) {
+  return DEVICE_SPECS[hostname] ?? { cpu: "i7-12700K", ram: "32GB DDR4", gpu: "RTX 3070 Ti 8GB", storage: "1TB NVMe", cores: 12, gpuName: "RTX 3070 Ti" };
+}
+
+function hash(text: string) {
+  let h = 0;
+  for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+function deviceTelemetry(node: ClusterNode) {
+  const h = hash(node.hostname);
+  const gpu = Math.max(8, Math.min(96, Math.round(node.cpu * 0.72 + (h % 18))));
+  const nvme = Math.max(12, Math.min(92, 28 + (h % 40)));
+  const temp = Math.round(38 + node.cpu * 0.38 + (node.hostname.includes("gpu") ? 8 : 0));
+  const watts = Math.round(85 + node.cpu * 1.6 + gpu * 1.1);
+  const pods = node.online ? 1 + (h % 3) : 0;
+  const spark = Array.from({ length: 18 }, (_, i) => Math.max(6, Math.round(node.cpu + Math.sin(i / 1.6 + (h % 7)) * 12)));
+  return { gpu, nvme, temp, watts, pods, spark };
+}
+
+function RingGauge(props: { label: string; value: number; tone?: "accent" | "titanium" }) {
+  const r = 18;
+  const c = 2 * Math.PI * r;
+  const pct = Math.max(0, Math.min(100, props.value));
+  return (
+    <div className="ds-ring">
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <circle cx="24" cy="24" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="3.2" />
+        <circle
+          cx="24"
+          cy="24"
+          r={r}
+          fill="none"
+          stroke={props.tone === "titanium" ? "var(--ds-titanium)" : "var(--ds-accent)"}
+          strokeWidth="3.2"
+          strokeLinecap="round"
+          strokeDasharray={((pct / 100) * c) + " " + c}
+          transform="rotate(-90 24 24)"
+        />
+      </svg>
+      <span className="ds-ring-value">{Math.round(pct)}</span>
+      <span className="ds-ring-label">{props.label}</span>
+    </div>
+  );
 }
 
 function ClusterApp({ data }: { data: AdminData }) {
-  const series = useSeries(data.nodes);
-  const online = data.nodes.filter((n) => n.online).length;
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [metric, setMetric] = useState<"cpu" | "mem" | "io">("cpu");
+  const nodes = data.nodes;
+  const online = nodes.filter((n) => n.online).length;
+  const expanded = nodes.find((n) => n.id === expandedId) ?? null;
+  const avg = (pick: (n: ClusterNode) => number) => (nodes.length ? Math.round(nodes.reduce((s, n) => s + pick(n), 0) / nodes.length) : 0);
+  const fleetCpu = avg((n) => n.cpu);
+  const fleetMem = avg((n) => n.memory);
+  const fleetGpu = avg((n) => deviceTelemetry(n).gpu);
+  const fleetWatts = nodes.reduce((s, n) => s + deviceTelemetry(n).watts, 0);
+  const peakTemp = nodes.length ? Math.max(...nodes.map((n) => deviceTelemetry(n).temp)) : 0;
+  const pods = nodes.reduce((s, n) => s + deviceTelemetry(n).pods, 0);
+
+  useEffect(() => {
+    if (!expandedId) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setExpandedId(null);
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [expandedId]);
+
+  const categories = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0") + ":00");
+  const stream = useMemo(() => {
+    const base = expanded ?? nodes[0];
+    const cpu0 = base?.cpu ?? 40;
+    const tel = base ? deviceTelemetry(base) : { gpu: 30, nvme: 30 };
+    const cpu = categories.map((_, i) => Math.round(cpu0 + Math.sin(i / 2.1) * 12));
+    const gpu = categories.map((_, i) => Math.round(tel.gpu + Math.cos(i / 2.4) * 10));
+    const mem = categories.map((_, i) => Math.round((base?.memory ?? 50) + Math.sin(i / 3) * 8));
+    const vram = categories.map((_, i) => Math.round(tel.gpu * 0.8 + Math.cos(i / 2) * 7));
+    const net = categories.map((_, i) => Math.round(34 + Math.sin(i / 1.8) * 16));
+    const io = categories.map((_, i) => Math.round(tel.nvme + Math.cos(i / 1.5) * 12));
+    return { cpu, gpu, mem, vram, net, io };
+  }, [expanded, nodes]);
+
+  const streamSeries =
+    metric === "cpu"
+      ? [
+          { name: "CPU", data: stream.cpu, area: true },
+          { name: "GPU", data: stream.gpu },
+        ]
+      : metric === "mem"
+        ? [
+            { name: "Memory", data: stream.mem, area: true },
+            { name: "VRAM", data: stream.vram },
+          ]
+        : [
+            { name: "Network", data: stream.net, area: true },
+            { name: "NVMe I/O", data: stream.io },
+          ];
+
   return (
-    <div className="ds-pane-grid" style={{ gridTemplateColumns: "1.6fr 1fr" }}>
-      <div className="ds-pane-grid">
-        <section className="ds-hud">
-          <div className="ds-hud-title">
-            <span>Fleet telemetry · 24h</span>
-            <span className="ds-hud-meta">{online}/{data.nodes.length} online</span>
-          </div>
-          <EChartsTelemetry
-            height={230}
-            unit="%"
-            yMax={100}
-            categories={series.categories}
-            series={[
-              { name: "CPU", data: series.cpu, area: true },
-              { name: "Memory", data: series.mem },
-              { name: "Network", data: series.net },
-            ]}
-          />
-        </section>
-        <section className="ds-hud">
-          <div className="ds-hud-title"><span>Nodes</span></div>
-          <table className="ds-table">
-            <thead>
-              <tr>
-                <th>Host</th>
-                <th>Region</th>
-                <th>CPU</th>
-                <th>Memory</th>
-                <th className="num">State</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.nodes.map((node) => (
-                <tr key={node.id}>
-                  <td style={{ color: "var(--ds-text)" }} className="ds-mono">{node.hostname}</td>
-                  <td>{node.regionId.toUpperCase()}</td>
-                  <td style={{ width: 120 }}><MeterBar value={node.cpu} /></td>
-                  <td style={{ width: 120 }}><MeterBar value={node.memory} tone="ok" /></td>
-                  <td className="num"><span className={`ds-chip ${node.online ? "ok" : "warn"}`}>{node.online ? "online" : node.status}</span></td>
-                </tr>
-              ))}
-              {data.nodes.length === 0 ? (
-                <tr><td colSpan={5} className="ds-muted">No nodes reported</td></tr>
-              ) : null}
-            </tbody>
-          </table>
-        </section>
+    <div className="ds-devices">
+      <div className="ds-fleet">
+        <div className="ds-fleet-online">
+          <span>Fleet</span>
+          <strong>{online}/{nodes.length}</strong>
+          <em>online</em>
+        </div>
+        <div className="ds-fleet-gauge"><span>CPU</span><MiniPowerBars values={[fleetCpu]} /><strong>{fleetCpu}%</strong></div>
+        <div className="ds-fleet-gauge"><span>GPU</span><MiniPowerBars values={[fleetGpu]} /><strong>{fleetGpu}%</strong></div>
+        <div className="ds-fleet-gauge"><span>RAM</span><MiniPowerBars values={[fleetMem]} /><strong>{fleetMem}%</strong></div>
+        <div className="ds-fleet-stat"><span>Power</span><strong>{fleetWatts}<em>W</em></strong></div>
+        <div className="ds-fleet-stat"><span>Thermal peak</span><strong>{peakTemp}<em>°C</em></strong></div>
+        <div className="ds-fleet-stat"><span>Pods</span><strong>{pods}</strong></div>
       </div>
-      <div className="ds-pane-grid">
+
+      <LayoutGroup id="admin-devices">
+        <div className={"ds-blades " + (expanded ? "has-expanded" : "")}>
+          {nodes.map((node) => {
+            const tel = deviceTelemetry(node);
+            const spec = specFor(node.hostname);
+            const isExpanded = expanded?.id === node.id;
+            return (
+              <div key={node.id} className={"ds-blade-slot " + (isExpanded ? "is-expanded" : "")}>
+                {isExpanded ? null : (
+                  <motion.button
+                    type="button"
+                    layoutId={"admin-device-" + node.id}
+                    className="ds-blade"
+                    onClick={() => setExpandedId(node.id)}
+                    aria-label={"Open " + node.hostname}
+                    transition={{ type: "spring", stiffness: 260, damping: 30 }}
+                  >
+                    <span className="ds-blade-head">
+                      <span>
+                        <span className="ds-blade-host">{node.hostname}</span>
+                        <span className="ds-blade-spec">{spec.cpu} · {spec.ram}</span>
+                        <span className="ds-blade-spec">{spec.gpu} · {spec.storage}</span>
+                      </span>
+                      <span className="ds-blade-state">
+                        <span className={"ds-pulse-dot " + (node.online ? "is-on" : "")} />
+                        {node.regionId.toUpperCase()}
+                      </span>
+                    </span>
+                    <span className="ds-blade-rings">
+                      <RingGauge label="CPU" value={node.cpu} />
+                      <RingGauge label="RAM" value={node.memory} tone="titanium" />
+                      <RingGauge label="GPU" value={tel.gpu} />
+                      <RingGauge label="NVMe" value={tel.nvme} tone="titanium" />
+                    </span>
+                    <span className="ds-blade-foot">
+                      <span>{tel.temp}°C</span>
+                      <span>{tel.watts}W</span>
+                      <span>{tel.pods} pods</span>
+                      <MicroSparkline values={tel.spark} width={86} height={22} />
+                    </span>
+                  </motion.button>
+                )}
+              </div>
+            );
+          })}
+          {nodes.length === 0 ? <div className="ds-empty">No devices reported</div> : null}
+          <AnimatePresence>
+            {expanded ? (
+              <motion.div
+                key={expanded.id}
+                layoutId={"admin-device-" + expanded.id}
+                className="ds-xray"
+                transition={{ type: "spring", stiffness: 260, damping: 30 }}
+              >
+                <DeviceXray
+                  node={expanded}
+                  metric={metric}
+                  onMetric={setMetric}
+                  categories={categories}
+                  series={streamSeries}
+                  onClose={() => setExpandedId(null)}
+                />
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
+        </div>
+      </LayoutGroup>
+    </div>
+  );
+}
+
+function DeviceXray(props: {
+  node: ClusterNode;
+  metric: "cpu" | "mem" | "io";
+  onMetric: (metric: "cpu" | "mem" | "io") => void;
+  categories: string[];
+  series: Array<{ name: string; data: number[]; area?: boolean }>;
+  onClose: () => void;
+}) {
+  const node = props.node;
+  const spec = specFor(node.hostname);
+  const tel = deviceTelemetry(node);
+  const cores = Array.from({ length: spec.cores }, (_, i) => Math.max(6, Math.min(98, Math.round(node.cpu + Math.sin(i * 1.3 + node.cpu) * 22))));
+  const vramUsed = Math.round((tel.gpu / 100) * 8 * 10) / 10;
+  const fan = Math.round(900 + tel.temp * 18);
+  const replicaOk = node.online && node.status !== "degraded";
+  const pods = [
+    { name: "t3code-jojo", cpu: 18, ram: 22 },
+    { name: "openbot-abdelrahman", cpu: 11, ram: 16 },
+    { name: "cliproxy-pool", cpu: 7, ram: 9 },
+  ].slice(0, Math.max(1, tel.pods));
+
+  return (
+    <div className="ds-xray-inner">
+      <div className="ds-xray-head">
+        <div>
+          <div className="ds-uhud-name">{node.hostname}</div>
+          <div className="ds-mono ds-muted" style={{ fontSize: 12 }}>{spec.cpu} · {spec.ram} · {spec.gpu} · {spec.storage} · {node.regionId.toUpperCase()}</div>
+        </div>
+        <span className={"ds-chip " + (node.online ? "ok" : "warn")}>{node.online ? "online" : node.status}</span>
+        <IconButton label="Close device" onClick={props.onClose} className="ds-close">
+          <CloseIcon size={16} />
+        </IconButton>
+      </div>
+      <div className="ds-xray-grid">
         <section className="ds-hud">
-          <div className="ds-hud-title"><span>Node profile</span></div>
-          <RadarTelemetryChart
-            height={230}
-            axisKey="axis"
-            data={[
-              { axis: "CPU", load: series.cpu.at(-1) ?? 0, cap: 80 },
-              { axis: "Memory", load: series.mem.at(-1) ?? 0, cap: 85 },
-              { axis: "Disk", load: 42, cap: 90 },
-              { axis: "Network", load: series.net.at(-1) ?? 0, cap: 70 },
-              { axis: "GPU", load: 36, cap: 75 },
-            ]}
-            series={[
-              { key: "load", label: "Load" },
-              { key: "cap", label: "Capacity", color: "var(--ds-chart-3)" },
-            ]}
-          />
+          <div className="ds-hud-title"><span>Per-core CPU</span><span className="ds-hud-meta">{spec.cores} cores</span></div>
+          <div className="ds-cores">
+            {cores.map((value, i) => (
+              <div className="ds-core" key={i}>
+                <span className="ds-core-bar"><span style={{ height: value + "%" }} /></span>
+                <span className="ds-core-label">{i}</span>
+              </div>
+            ))}
+          </div>
         </section>
         <section className="ds-hud">
-          <div className="ds-hud-title"><span>Requests</span></div>
-          <EChartsTelemetry
-            height={150}
-            categories={series.categories.filter((_, i) => i % 2 === 0)}
-            series={[{ name: "Requests", data: series.net.filter((_, i) => i % 2 === 0), kind: "bar" }]}
-          />
+          <div className="ds-hud-title"><span>GPU & thermal</span><span className="ds-hud-meta">{spec.gpuName}</span></div>
+          <div className="ds-kv"><span>GPU util</span><strong>{tel.gpu}%</strong></div>
+          <div className="ds-kv"><span>VRAM</span><strong>{vramUsed} / 8 GB</strong></div>
+          <MeterBar value={(vramUsed / 8) * 100} />
+          <div className="ds-kv"><span>Die temp</span><strong>{tel.temp}°C</strong></div>
+          <div className="ds-kv"><span>Fan</span><strong>{fan} RPM</strong></div>
+          <div className="ds-kv"><span>Power</span><strong>{tel.watts} W</strong></div>
+        </section>
+        <section className="ds-hud">
+          <div className="ds-hud-title"><span>Storage & network</span></div>
+          <div className="ds-kv"><span>NVMe</span><strong>{spec.storage}</strong></div>
+          <div className="ds-kv"><span>Longhorn</span><strong>{replicaOk ? "2/2 healthy" : "rebuilding"}</strong></div>
+          <div className="ds-kv"><span>IOPS</span><strong>{(1200 + tel.nvme * 40).toLocaleString()}</strong></div>
+          <div className="ds-kv"><span>2.5 GbE RX</span><strong>{(0.4 + tel.nvme / 80).toFixed(2)} Gb/s</strong></div>
+          <div className="ds-kv"><span>2.5 GbE TX</span><strong>{(0.2 + node.cpu / 140).toFixed(2)} Gb/s</strong></div>
+        </section>
+        <section className="ds-hud">
+          <div className="ds-hud-title"><span>Pinned pods</span><span className="ds-hud-meta">{pods.length}</span></div>
+          {pods.map((pod) => (
+            <div className="ds-podline" key={pod.name}>
+              <span className="ds-mono">{pod.name}</span>
+              <span className="ds-chip">CPU {pod.cpu}%</span>
+              <span className="ds-chip">RAM {pod.ram}%</span>
+            </div>
+          ))}
+        </section>
+        <section className="ds-hud ds-xray-stream">
+          <div className="ds-hud-title">
+            <span>Live telemetry</span>
+            <Segmented
+              label="Telemetry metric"
+              value={props.metric}
+              options={[
+                { value: "cpu", label: "CPU & GPU" },
+                { value: "mem", label: "Memory & VRAM" },
+                { value: "io", label: "Network & NVMe" },
+              ]}
+              onChange={props.onMetric}
+            />
+          </div>
+          <EChartsTelemetry height={64} unit="%" yMax={100} categories={props.categories} series={props.series} />
         </section>
       </div>
     </div>
@@ -717,6 +920,15 @@ function SettingsApp({ ctx, data }: { ctx: DesktopAppRenderContext; data: AdminD
             <div className="ds-setting-row">
               <span className="ds-setting-label">Theme</span>
               <Segmented label="Admin theme" value={ctx.config.themeId} options={[{ value: "gaming", label: "Gaming" }]} onChange={(themeId) => ctx.setPrefs({ themeId })} />
+            </div>
+            <div className="ds-setting-row">
+              <span className="ds-setting-label">Background</span>
+              <Segmented
+                label="Background scene"
+                value={ctx.config.sceneId}
+                options={listScenes().map((scene) => ({ value: scene.id, label: scene.name }))}
+                onChange={(sceneId) => ctx.setPrefs({ sceneId })}
+              />
             </div>
             <div className="ds-setting-row">
               <span className="ds-setting-label">Animate background</span>

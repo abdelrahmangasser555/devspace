@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AnimatePresence, LayoutGroup } from "motion/react";
-import { DesktopBackdrop, DEFAULT_SCENE_ID, SCENE_REGISTRY } from "../backdrop/DesktopBackdrop.js";
+import { DesktopBackdrop, DEFAULT_SCENE_ID, SCENE_REGISTRY, listScenes } from "../backdrop/DesktopBackdrop.js";
 import {
   browserPreferencesStorage,
   loadUserPreferences,
@@ -153,6 +153,8 @@ function DesktopShellInner(
       className="ds-desktop"
       data-surface={props.surface}
       data-dock={props.config.dockSize}
+      data-dock-shape={theme.dockShape}
+      style={{ ["--ds-dock-cut" as string]: `${theme.dockCornerCutPx ?? 14}px` }}
       data-app-open={openApp && openAllowed ? "true" : "false"}
     >
       <DesktopBackdrop sceneId={props.config.sceneId} paused={props.config.backdropPaused} />
@@ -165,6 +167,9 @@ function DesktopShellInner(
           backdropPaused={props.config.backdropPaused}
           onToggleBackdrop={() => props.setPrefs({ backdropPaused: !props.prefs.backdropPaused })}
           themeName={theme.name}
+          scenes={listScenes().map((scene) => ({ id: scene.id, name: scene.name }))}
+          sceneId={props.config.sceneId}
+          onSceneChange={(sceneId) => props.setPrefs({ sceneId })}
           info={props.info}
           userName={props.userName}
           onSignOut={props.onSignOut}

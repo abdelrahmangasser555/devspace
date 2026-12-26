@@ -12,6 +12,7 @@ import {
   RadialMeterChart,
   RefreshIcon,
   Segmented,
+  listScenes,
   ShieldIcon,
   Toggle,
   TrashIcon,
@@ -66,110 +67,195 @@ function history(seed: number, base: number, swing: number) {
 }
 
 function UsageApp({ data }: { data: DevBoxData }) {
+  const [range, setRange] = useState<"24H" | "7D" | "30D">("7D");
+  const [focus, setFocus] = useState("all");
   const subs = data.subscriptions;
-  const pooled = subs.length
-    ? Math.round(subs.reduce((sum, s) => sum + s.remainingPercent, 0) / subs.length)
+  const shown = focus === "all" ? subs : subs.filter((s) => s.provider === focus);
+  const pooled = shown.length
+    ? Math.round(shown.reduce((sum, s) => sum + s.remainingPercent, 0) / shown.length)
     : 0;
-  const trend = useMemo(() => history(1.2, 42, 14), []);
+  const labels =
+    range === "24H"
+      ? Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, "0")}`)
+      : range === "7D"
+        ? DAYS
+        : Array.from({ length: 30 }, (_, i) => String(i + 1));
+  const usedBase = shown.length ? shown.reduce((sum, s) => sum + (100 - s.remainingPercent), 0) / shown.length : 28;
+
+  const trend = useMemo(
+    () =>
+      labels.map((day, index) => ({
+        day,
+        value: Math.max(4, Math.round(usedBase * (0.72 + 0.28 * Math.sin(index * 0.7 + (range === "30D" ? 1 : 0))) + (index % 5) * 2)),
+      })),
+    [labels, usedBase, range],
+  );
   const bars = useMemo(
     () =>
-      DAYS.map((day, index) => ({
+      labels.map((day, index) => ({
         day,
-        ...Object.fromEntries(subs.map((s, si) => [s.provider, Math.max(4, Math.round((100 - s.remainingPercent) * (0.55 + 0.12 * ((index + si) % 4))))])),
+        ...Object.fromEntries(
+          shown.map((s, si) => [
+            s.provider,
+            Math.max(4, Math.round((100 - s.remainingPercent) * (0.55 + 0.12 * ((index + si) % 4)))),
+          ]),
+        ),
       })),
-    [subs],
+    [labels, shown],
   );
-  const dotted = useMemo(() => history(2.4, 30, 10).map((d, i) => ({ day: d.day, requests: d.value, latency: 18 + ((i * 7) % 11) })), []);
+  const dotted = useMemo(
+    () =>
+      labels.map((day, i) => ({
+        day,
+        requests: Math.round(22 + usedBase * 0.4 + Math.sin(i * 0.8) * 8),
+        latency: 16 + ((i * 7) % 11),
+      })),
+    [labels, usedBase],
+  );
+  const heat = useMemo(() => {
+    const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    return days.map((day, di) =>
+      Array.from({ length: 24 }, (_, hour) => {
+        const wave = Math.sin((hour - 8) / 3.2) * 0.5 + 0.5;
+        const dayBias = di >= 5 ? 0.45 : 0.85;
+        const focusBias = focus === "all" ? 1 : 0.7 + (focus.length % 3) * 0.1;
+        return Math.max(0.04, Math.min(1, wave * dayBias * focusBias * (0.55 + usedBase / 140) + ((hour + di) % 4) * 0.04));
+      }),
+    );
+  }, [focus, usedBase]);
+
+  const pace = Math.round(usedBase * (range === "24H" ? 1.4 : range === "30D" ? 0.8 : 1));
+  const runway = Math.max(1, Math.round((pooled / Math.max(8, pace)) * (range === "24H" ? 8 : 18)));
+  const peakHour = `${String(14 + (focus === "all" ? 0 : focus.length % 4)).padStart(2, "0")}:00`;
+  const efficiency = Math.max(40, Math.min(98, Math.round(100 - usedBase * 0.35)));
 
   return (
-    <div className="ds-pane-grid" style={{ gridTemplateColumns: "300px 1fr", alignItems: "start" }}>
-      <div className="ds-pane-grid">
-        <section className="ds-hud" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
-          <div className="ds-hud-title" style={{ alignSelf: "stretch" }}>
-            <span>Allowance</span>
-            <IconButton label="Refresh usage" onClick={data.onRefresh}>
-              <RefreshIcon size={15} active={data.busy} />
-            </IconButton>
-          </div>
-          <RadialMeterChart
-            items={subs.length ? subs.map((s) => ({ label: s.label, value: s.remainingPercent })) : [{ label: "—", value: 0 }]}
-            centerValue={`${pooled}%`}
-            centerLabel="remaining"
-            size={176}
-          />
-          <div style={{ width: "100%" }}>
-            {subs.map((s, i) => (
-              <div className="ds-kv" key={s.provider}>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                  <span className="ec-legend-swatch" style={{ background: `var(--ds-chart-${(i % 5) + 1})` }} />
-                  {s.label}
-                </span>
-                <strong>{s.remainingPercent}%</strong>
-              </div>
-            ))}
-            {subs.length === 0 ? <div className="ds-kv"><span>No allowance yet</span><strong>—</strong></div> : null}
-          </div>
-        </section>
-        <section className="ds-hud">
-          <div className="ds-hud-title">
-            <span>Meters</span>
-          </div>
-          {subs.flatMap((s) =>
-            s.meters.map((m) => (
-              <div key={`${s.provider}-${m.meterId}`} style={{ marginBottom: 10 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 5 }}>
-                  <span style={{ color: "var(--ds-text-2)" }}>{m.label}</span>
-                  <span className="ds-mono">{m.remainingPercent}%</span>
-                </div>
-                <MeterBar value={m.remainingPercent} tone={m.remainingPercent < 20 ? "warn" : "accent"} />
-              </div>
-            )),
-          )}
-        </section>
+    <div className="ds-usage">
+      <div className="ds-usage-toolbar">
+        <Segmented
+          label="Timeframe"
+          value={range}
+          options={[
+            { value: "24H", label: "24H" },
+            { value: "7D", label: "7D" },
+            { value: "30D", label: "30D" },
+          ]}
+          onChange={setRange}
+        />
+        <Segmented
+          label="Provider"
+          value={focus}
+          options={[
+            { value: "all", label: "All" },
+            ...subs.map((s) => ({ value: s.provider, label: s.label })),
+          ]}
+          onChange={setFocus}
+        />
       </div>
-      <div className="ds-pane-grid">
-        <section className="ds-hud">
-          <div className="ds-hud-title">
-            <span>Consumption · 7 days</span>
-            <span className="ds-hud-meta">units</span>
-          </div>
-          <ClippedAreaChart data={trend} xKey="day" series={[{ key: "value", label: "Units" }]} height={170} showYAxis />
-        </section>
-        <div className="ds-pane-grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
-          <section className="ds-hud">
-            <div className="ds-hud-title">
-              <span>By provider</span>
-              <ChartLegend series={subs.map((s) => ({ key: s.provider, label: s.label }))} />
+
+      <div className="ds-burn">
+        <div className="ds-burn-item">
+          <span>Pace</span>
+          <strong>{pace}<em>u/h</em></strong>
+        </div>
+        <div className="ds-burn-item">
+          <span>Runway</span>
+          <strong>{runway}<em>h</em></strong>
+        </div>
+        <div className="ds-burn-item">
+          <span>Peak hour</span>
+          <strong>{peakHour}</strong>
+        </div>
+        <div className="ds-burn-item">
+          <span>Efficiency</span>
+          <strong>{efficiency}<em>%</em></strong>
+        </div>
+      </div>
+
+      <div className="ds-pane-grid" style={{ gridTemplateColumns: "280px 1fr", alignItems: "start" }}>
+        <div className="ds-pane-grid">
+          <section className="ds-hud" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+            <div className="ds-hud-title" style={{ alignSelf: "stretch" }}>
+              <span>Allowance</span>
+              <IconButton label="Refresh usage" onClick={data.onRefresh}>
+                <RefreshIcon size={15} active={data.busy} />
+              </IconButton>
             </div>
-            <GlowingBarChart
-              data={bars}
-              xKey="day"
-              series={subs.map((s) => ({ key: s.provider, label: s.label }))}
-              height={160}
+            <RadialMeterChart
+              items={shown.length ? shown.map((s) => ({ label: s.label, value: s.remainingPercent })) : [{ label: "—", value: 0 }]}
+              centerValue={`${pooled}%`}
+              centerLabel="remaining"
+              size={150}
             />
+            <div style={{ width: "100%" }}>
+              {shown.map((s, i) => (
+                <div className="ds-kv" key={s.provider}>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                    <span className="ec-legend-swatch" style={{ background: `var(--ds-chart-${(i % 5) + 1})` }} />
+                    {s.label}
+                  </span>
+                  <strong>{s.remainingPercent}%</strong>
+                </div>
+              ))}
+            </div>
           </section>
           <section className="ds-hud">
-            <div className="ds-hud-title">
-              <span>Requests</span>
-              <span className="ds-hud-meta">dotted</span>
+            <div className="ds-hud-title"><span>Activity · day × hour</span></div>
+            <div className="ds-heat" role="img" aria-label="Usage intensity by day and hour">
+              {heat.map((row, di) => (
+                <div className="ds-heat-row" key={DAYS[di]}>
+                  <span className="ds-heat-day">{DAYS[di]}</span>
+                  {row.map((value, hour) => (
+                    <span
+                      key={hour}
+                      className="ds-heat-cell"
+                      style={{ background: `rgba(255, 30, 60, ${0.08 + value * 0.82})`, boxShadow: value > 0.72 ? "0 0 6px rgba(255,30,60,0.45)" : undefined }}
+                      title={`${DAYS[di]} ${String(hour).padStart(2, "0")}:00`}
+                    />
+                  ))}
+                </div>
+              ))}
             </div>
-            <DottedLineChart
-              data={dotted}
-              xKey="day"
-              series={[
-                { key: "requests", label: "Requests" },
-                { key: "latency", label: "Latency", color: "var(--ds-chart-2)" },
-              ]}
-              height={160}
-            />
           </section>
         </div>
-        <section className="ds-hud">
-          <div className="ds-hud-title">
-            <span>Trend</span>
+        <div className="ds-pane-grid">
+          <section className="ds-hud">
+            <div className="ds-hud-title">
+              <span>Consumption · {range}</span>
+              <span className="ds-hud-meta">units</span>
+            </div>
+            <ClippedAreaChart data={trend} xKey="day" series={[{ key: "value", label: "Units" }]} height={132} showYAxis />
+          </section>
+          <div className="ds-pane-grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
+            <section className="ds-hud">
+              <div className="ds-hud-title">
+                <span>By provider</span>
+                <ChartLegend series={shown.map((s) => ({ key: s.provider, label: s.label }))} />
+              </div>
+              <GlowingBarChart
+                data={bars}
+                xKey="day"
+                series={shown.map((s) => ({ key: s.provider, label: s.label }))}
+                height={128}
+              />
+            </section>
+            <section className="ds-hud">
+              <div className="ds-hud-title">
+                <span>Requests</span>
+                <span className="ds-hud-meta">dotted</span>
+              </div>
+              <DottedLineChart
+                data={dotted}
+                xKey="day"
+                series={[
+                  { key: "requests", label: "Requests" },
+                  { key: "latency", label: "Latency", color: "var(--ds-chart-2)" },
+                ]}
+                height={128}
+              />
+            </section>
           </div>
-          <GlowingLineChart data={trend.map((d) => ({ day: d.day, used: 100 - d.value }))} xKey="day" series={[{ key: "used", label: "Remaining", color: "var(--ds-chart-2)" }]} height={120} />
-        </section>
+        </div>
       </div>
     </div>
   );
@@ -334,7 +420,7 @@ function SettingsApp({ ctx, data }: { ctx: DesktopAppRenderContext; data: DevBox
               <Segmented
                 label="Background scene"
                 value={ctx.config.sceneId}
-                options={[{ value: "gaming-turbo-rig", label: "Turbo Rig" }]}
+                options={listScenes().map((scene) => ({ value: scene.id, label: scene.name }))}
                 onChange={(sceneId) => ctx.setPrefs({ sceneId })}
               />
             </div>

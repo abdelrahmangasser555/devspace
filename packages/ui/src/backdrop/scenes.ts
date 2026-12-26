@@ -1,5 +1,8 @@
 import type { BackdropSceneDefinition } from "../theme/types.js";
 import { GamingTurboRigScene } from "./GamingTurboRigScene.js";
+import { HexCoreReactorScene } from "./HexCoreReactorScene.js";
+import { SiliconBusMatrixScene } from "./SiliconBusMatrixScene.js";
+import { StealthHorizonScene } from "./StealthHorizonScene.js";
 
 /** Backdrop scenes. Add a scene by registering one definition here. */
 export const SCENE_REGISTRY: Record<string, BackdropSceneDefinition> = {
@@ -8,6 +11,24 @@ export const SCENE_REGISTRY: Record<string, BackdropSceneDefinition> = {
     name: "Turbo Rig",
     themeIds: ["gaming"],
     Component: GamingTurboRigScene,
+  },
+  "hex-core-reactor": {
+    id: "hex-core-reactor",
+    name: "Hex Core Reactor",
+    themeIds: ["gaming"],
+    Component: HexCoreReactorScene,
+  },
+  "silicon-bus-matrix": {
+    id: "silicon-bus-matrix",
+    name: "Silicon Bus Matrix",
+    themeIds: ["gaming"],
+    Component: SiliconBusMatrixScene,
+  },
+  "stealth-horizon": {
+    id: "stealth-horizon",
+    name: "Stealth Horizon",
+    themeIds: ["gaming"],
+    Component: StealthHorizonScene,
   },
 };
 

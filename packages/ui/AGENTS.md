@@ -83,3 +83,9 @@ Each app registers its own dock apps (`DesktopShellApp`, with a `render` functio
 **Frameless app overlay (v2).** A built-in app opens directly on the desktop, not inside a window box or tab frame. The live backdrop stays full-bleed and blurs slightly (blur 8px) under a light dark scrim, so the turbo fans remain visible. The app fills the space from just under the top status bar to just above the floating dock. Its only chrome is a minimal floating header: app name, a quiet i info button, and close. Esc or the active dock icon closes it. HUD sections float on that canvas with translucent surfaces (rgba(10, 12, 16, 0.55)) and 1px hairlines.
 
 **PowerBarMeter.** Reusable segmented quota control in packages/ui/src/shell/PowerBarMeter.tsx. Slanted glowing segments, click or drag, + / - fine steps, and a live readout. MiniPowerBars is the compact read-only version used on admin user pods.
+
+**Dock geometry.** Each theme sets `dockShape` (`chamfered`, `rounded`, or `sharp`) and optional `dockCornerCutPx`. Gaming uses chamfered 45° cuts on both the main dock and the OpenBot companion pod, with a border that follows the cut and thin crimson corner ticks.
+
+**Backdrop scenes.** Four live inline-SVG scenes are registered in `packages/ui/src/backdrop/scenes.ts`: `gaming-turbo-rig`, `hex-core-reactor`, `silicon-bus-matrix`, and `stealth-horizon`. The top-bar theme pill opens a scene switcher, and Settings can pick the same scenes. Scenes pause when the window is hidden, when reduced motion is preferred, or when the user pauses the backdrop.
+
+**Device X-Ray.** Admin Cluster shows a fleet pulse strip and hardware-blade tiles. Opening a blade expands a device X-Ray with per-core CPU bars, GPU and thermal readouts, storage and network health, pinned pods, and a metric-switchable telemetry stream.

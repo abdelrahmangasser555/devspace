@@ -104,12 +104,18 @@ export function DesktopDock(props: {
   return (
     <nav className="ds-dock-wrap" aria-label="Dock">
       <div className="ds-dock" data-size={props.size}>
+        <span className="ds-dock-edge" aria-hidden="true" />
+        <span className="ds-dock-fill" aria-hidden="true" />
+        <span className="ds-dock-ticks" aria-hidden="true" />
         {props.mainApps.map((app, index) =>
           renderItem(app, hoveredIndex >= 0 ? Math.abs(index - hoveredIndex) : 99),
         )}
       </div>
       {props.companionApps.map((app) => (
         <div className="ds-companion" key={app.id} data-app={app.id}>
+          <span className="ds-dock-edge" aria-hidden="true" />
+          <span className="ds-dock-fill" aria-hidden="true" />
+          <span className="ds-dock-ticks" aria-hidden="true" />
           <span className="ds-companion-aura" aria-hidden="true" />
           {renderItem(app, 99)}
         </div>

@@ -23,6 +23,10 @@ export type DesktopThemeDefinition = {
     mono: string;
   };
   defaultSceneId: string;
+  /** Dock and companion-pod corner geometry for this theme. */
+  dockShape: "chamfered" | "rounded" | "sharp";
+  /** 45° corner cut, in px, used when dockShape is chamfered. */
+  dockCornerCutPx?: number;
   iconStyle: "precision-line" | "rounded-line" | "solid";
   /** Small swatch colors for theme pickers. */
   swatch: [string, string, string];

@@ -77,3 +77,9 @@ Full rules also live in the root `AGENTS.md` under "Desktop UI rules".
 ## OS desktop shell (Phase 1, 2026-12-26)
 
 After sign-in, the dev-box renders the shared Gaming OS desktop from `@devspace/ui` (`DesktopShell`, surface `dev-box`). `src/desktop-apps.tsx` registers the dock apps: `G3 Code` (external, main dock), `Explorer`, `Usage` (EvilCharts), `Connections`, `Settings` (user preferences plus admin-locked items), and `OpenBot` (external, separated companion pod). Sign-in, 2FA, tokens, and usage still come from `crates/dev-box-core` through `transport.ts`. External app launches currently show a launch notice; the native Tauri launcher is a later step.
+
+**Dock geometry.** Each theme sets `dockShape` (`chamfered`, `rounded`, or `sharp`) and optional `dockCornerCutPx`. Gaming uses chamfered 45° cuts on both the main dock and the OpenBot companion pod, with a border that follows the cut and thin crimson corner ticks.
+
+**Backdrop scenes.** Four live inline-SVG scenes are registered in `packages/ui/src/backdrop/scenes.ts`: `gaming-turbo-rig`, `hex-core-reactor`, `silicon-bus-matrix`, and `stealth-horizon`. The top-bar theme pill opens a scene switcher, and Settings can pick the same scenes. Scenes pause when the window is hidden, when reduced motion is preferred, or when the user pauses the backdrop.
+
+**Device X-Ray.** Admin Cluster shows a fleet pulse strip and hardware-blade tiles. Opening a blade expands a device X-Ray with per-core CPU bars, GPU and thermal readouts, storage and network health, pinned pods, and a metric-switchable telemetry stream.
