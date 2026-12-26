@@ -18,8 +18,8 @@ import { DesktopThemeProvider, useDesktopTheme } from "../theme/DesktopThemeProv
 import { getTheme, THEME_REGISTRY } from "../theme/registry.js";
 import { DesktopDock } from "./DesktopDock.js";
 import { WidgetCanvas } from "../widgets/WidgetCanvas.js";
-import { WidgetDrawer } from "../widgets/WidgetDrawer.js";
-import { defaultWidgetLayout, placeWidget } from "../widgets/registry.js";
+import { WidgetDrawer, WidgetPreview } from "../widgets/WidgetDrawer.js";
+import { WIDGET_REGISTRY, clampWidget, defaultWidgetLayout, placeWidget } from "../widgets/registry.js";
 import type { WidgetData } from "../widgets/types.js";
 import { SoundHapticsProvider } from "../sound/SoundHapticsProvider.js";
 import { playHaptic } from "../sound/engine.js";
@@ -128,6 +128,7 @@ function DesktopShellInner(
   const [launched, setLaunched] = useState<string[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [widgetsOpen, setWidgetsOpen] = useState(false);
+  const [libraryDrag, setLibraryDrag] = useState<{ type: string; x: number; y: number } | null>(null);
   const widgets = props.prefs.widgets ?? defaultWidgetLayout(props.surface, typeof window !== "undefined" ? window.innerWidth : 1280);
   const setWidgets = (next: typeof widgets) => props.setPrefs({ widgets: next });
 
@@ -217,6 +218,7 @@ function DesktopShellInner(
           data={props.widgetData ?? {}}
           surface={props.surface}
           hidden={Boolean(openApp && openAllowed)}
+          libraryDrag={Boolean(libraryDrag)}
           openApp={(appId) => {
             const app = [...props.config.mainDockApps, ...props.config.companionApps].find((a) => a.id === appId);
             if (app) onSelect(app);
@@ -226,8 +228,11 @@ function DesktopShellInner(
           open={widgetsOpen}
           surface={props.surface}
           widgets={widgets}
+          data={props.widgetData ?? {}}
+          draggingOut={Boolean(libraryDrag)}
           onAdd={(type) => {
             const stage = document.querySelector(".ds-widget-canvas");
+            if (!stage) return;
             const canvas = { w: stage?.clientWidth ?? window.innerWidth, h: stage?.clientHeight ?? 600 };
             setWidgets([...widgets, placeWidget(type, widgets, canvas)]);
           }}
@@ -240,7 +245,50 @@ function DesktopShellInner(
             props.setPrefs({ widgets: null });
           }}
           onClose={() => setWidgetsOpen(false)}
+          onDragOutStart={(type, point) => setLibraryDrag({ type, ...point })}
+          onDragOutMove={(point) => setLibraryDrag((cur) => (cur ? { ...cur, ...point } : cur))}
+          onDragOutEnd={(type, point) => {
+            const drag = { type };
+            setLibraryDrag(null);
+            if (!drag) return;
+            const stage = document.querySelector(".ds-widget-canvas");
+            if (!stage) return;
+            const rect = stage.getBoundingClientRect();
+            const inside = point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom;
+            if (!inside) {
+              playHaptic("error");
+              return;
+            }
+            const def = WIDGET_REGISTRY[drag.type];
+            const size = def?.defaultSize ?? { w: 280, h: 200 };
+            const placed = clampWidget(
+              {
+                id: `w-${drag.type}-${Date.now().toString(36)}`,
+                type: drag.type,
+                x: Math.round((point.x - rect.left - size.w / 2) / 16) * 16,
+                y: Math.round((point.y - rect.top - 24) / 16) * 16,
+                w: size.w,
+                h: size.h,
+              },
+              { w: rect.width, h: rect.height },
+            );
+            // Dropping a type that is already on the desktop moves it to the drop point.
+            const existing = widgets.find((w) => w.type === drag.type);
+            setWidgets(existing ? widgets.map((w) => (w.id === existing.id ? { ...w, x: placed.x, y: placed.y } : w)) : [...widgets, placed]);
+            playHaptic("widgetDrop");
+            setWidgetsOpen(false);
+          }}
         />
+        {libraryDrag ? (
+          <div
+            className="ds-widget-ghost"
+            data-widget-ghost={libraryDrag.type}
+            style={{ left: libraryDrag.x, top: libraryDrag.y }}
+            aria-hidden="true"
+          >
+            <WidgetPreview type={libraryDrag.type} data={props.widgetData ?? {}} surface={props.surface} scale={0.8} />
+          </div>
+        ) : null}
         <main className="ds-stage">
           <AnimatePresence>
           {openApp && openAllowed ? (
