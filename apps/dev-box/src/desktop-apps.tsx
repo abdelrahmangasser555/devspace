@@ -27,6 +27,7 @@ import {
   type DesktopAppRenderContext,
   type DesktopShellApp,
 } from "@devspace/ui";
+import { ExplorerApp } from "./explorer.js";
 
 export type UsageSubscription = {
   provider: string;
@@ -274,103 +275,6 @@ function UsageApp({ data }: { data: DevBoxData }) {
             </section>
           </div>
         </div>
-      </div>
-    </div>
-  );
-}
-
-function ExplorerApp({ data }: { data: DevBoxData }) {
-  const list = useApiData<{ workspaces: Workspace[] }>(data.api, "/v1/devbox/workspaces");
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | "running" | "dirty">("all");
-  const [creating, setCreating] = useState(false);
-  const [name, setName] = useState("");
-  const [repo, setRepo] = useState("");
-  const [branch, setBranch] = useState("main");
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const rows = (list.data?.workspaces ?? []).filter((w) => {
-    if (query && !(w.name + " " + w.branch + " " + (w.repoUrl ?? "")).toLowerCase().includes(query.toLowerCase())) return false;
-    if (filter === "running" && w.containerState !== "running") return false;
-    if (filter === "dirty" && w.dirtyFiles === 0) return false;
-    return true;
-  });
-
-  async function create(event: FormEvent) {
-    event.preventDefault();
-    if (!name.trim()) return;
-    try {
-      await data.api("/v1/devbox/workspaces", "POST", { name: name.trim(), repoUrl: repo.trim() || undefined, branch: branch.trim() || "main" });
-      setName("");
-      setRepo("");
-      setCreating(false);
-      setNotice("Workspace created.");
-      list.reload();
-      data.onDataChanged?.();
-    } catch (err) {
-      setNotice(err instanceof Error ? err.message : "Could not create workspace.");
-    }
-  }
-
-  async function sync(ws: Workspace) {
-    setBusyId(ws.id);
-    try {
-      await data.api("/v1/devbox/workspaces", "POST", { action: "sync", id: ws.id });
-      setNotice(ws.name + " synced.");
-      list.reload();
-    } catch (err) {
-      setNotice(err instanceof Error ? err.message : "Sync failed.");
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  return (
-    <div>
-      <div className="ds-toolbar">
-        <span className="ds-mono ds-muted">/home/{data.userName.toLowerCase().replace(/\s+/g, "-")}/workspaces</span>
-        <input className="ds-input" placeholder="Search workspaces, branches…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search workspaces" />
-        <Segmented
-          label="Filter"
-          value={filter}
-          options={[{ value: "all", label: "All" }, { value: "running", label: "Running" }, { value: "dirty", label: "Uncommitted" }]}
-          onChange={setFilter}
-        />
-        <span className="ds-toolbar-spacer" />
-        <IconButton label="Refresh workspaces" onClick={list.reload}><RefreshIcon size={15} active={list.loading} /></IconButton>
-        <button className="ds-btn" type="button" onClick={() => setCreating((v) => !v)}><PlusIcon size={14} /> New Workspace</button>
-      </div>
-      {creating ? (
-        <form className="ds-inline-form" onSubmit={(e) => void create(e)}>
-          <input className="ds-input" placeholder="Workspace name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Workspace name" autoFocus />
-          <input className="ds-input" placeholder="Repository URL (optional)" value={repo} onChange={(e) => setRepo(e.target.value)} aria-label="Repository URL" style={{ minWidth: 280 }} />
-          <input className="ds-input" placeholder="Branch" value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="Branch" style={{ width: 140 }} />
-          <button className="ds-btn" type="submit">Create</button>
-          <button className="ds-btn" type="button" onClick={() => setCreating(false)}>Cancel</button>
-        </form>
-      ) : null}
-      {notice ? <p className="ds-source-note" role="status">{notice}</p> : null}
-      {list.error ? <p className="ds-chip">{list.error}</p> : null}
-      <div className="ds-ws-grid">
-        {rows.map((ws) => (
-          <article className="ds-ws-card" key={ws.id}>
-            <div className="ds-ws-head">
-              <strong>{ws.name}</strong>
-              <span className={"ds-chip " + (ws.containerState === "running" ? "ok" : ws.containerState === "error" ? "warn" : "")}>{ws.containerState}</span>
-            </div>
-            <div className="ds-mono ds-muted" style={{ fontSize: 11.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ws.repoUrl ?? "local workspace"}</div>
-            <div className="ds-ws-meta">
-              <span className="ds-chip">⎇ {ws.branch}</span>
-              <span className={"ds-chip " + (ws.dirtyFiles ? "warn" : "")}>{ws.dirtyFiles ? ws.dirtyFiles + " uncommitted" : "clean"}</span>
-              <span className="ds-chip">opened {relativeTime(ws.lastOpenedAt)}</span>
-            </div>
-            <div className="ds-ws-actions">
-              <button className="ds-btn" type="button" onClick={() => setNotice("G3 Code opens " + ws.name + " as a native app once the desktop launcher is wired.")}>Open in G3 Code</button>
-              <button className="ds-btn" type="button" disabled={busyId === ws.id} onClick={() => void sync(ws)}>{busyId === ws.id ? "Syncing…" : "Sync"}</button>
-            </div>
-          </article>
-        ))}
-        {!list.loading && rows.length === 0 ? <p className="ds-muted">No workspaces match.</p> : null}
       </div>
     </div>
   );
