@@ -30,7 +30,7 @@ export const DEFAULT_USER_PREFERENCES: UserDesktopPreferences = {
   soundEnabled: true,
   soundVolume: 60,
   soundProfile: "auto",
-  widgets: [],
+  widgets: null,
 };
 
 export function resolveDesktopConfig(input: {
@@ -131,7 +131,7 @@ export function loadUserPreferences(storage: PreferencesStorage, key: string): U
       ...DEFAULT_USER_PREFERENCES,
       ...parsed,
       accentByTheme: { ...(parsed.accentByTheme ?? {}) },
-      widgets: Array.isArray(parsed.widgets) ? parsed.widgets : [],
+      widgets: Array.isArray(parsed.widgets) ? parsed.widgets : null,
     };
   } catch {
     return { ...DEFAULT_USER_PREFERENCES };

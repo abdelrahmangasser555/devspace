@@ -59,7 +59,8 @@ export type UserDesktopPreferences = {
   soundVolume: number;
   soundProfile: "auto" | "mechanical" | "paper" | "glass";
   /** Desktop widgets placed on the home screen. */
-  widgets: DesktopWidgetInstance[];
+  /** null = never customized: the starter layout for the surface is shown. */
+  widgets: DesktopWidgetInstance[] | null;
   /** Widget ids the user has removed or never added are tracked implicitly by absence. */
 };
 

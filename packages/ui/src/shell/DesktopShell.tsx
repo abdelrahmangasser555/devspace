@@ -17,6 +17,10 @@ import type {
 import { DesktopThemeProvider, useDesktopTheme } from "../theme/DesktopThemeProvider.js";
 import { getTheme, THEME_REGISTRY } from "../theme/registry.js";
 import { DesktopDock } from "./DesktopDock.js";
+import { WidgetCanvas } from "../widgets/WidgetCanvas.js";
+import { WidgetDrawer } from "../widgets/WidgetDrawer.js";
+import { defaultWidgetLayout, placeWidget } from "../widgets/registry.js";
+import type { WidgetData } from "../widgets/types.js";
 import { SoundHapticsProvider } from "../sound/SoundHapticsProvider.js";
 import { playHaptic } from "../sound/engine.js";
 import { DesktopWindow, useEscape } from "./SpatialStage.js";
@@ -50,6 +54,8 @@ export type DesktopShellProps = {
   info?: ReactNode;
   /** Storage key for user preferences. */
   preferencesKey?: string;
+  /** Live data for desktop widgets. */
+  widgetData?: WidgetData;
 };
 
 export function DesktopShell(props: DesktopShellProps) {
@@ -121,6 +127,9 @@ function DesktopShellInner(
   const [openAppId, setOpenAppId] = useState<string | null>(null);
   const [launched, setLaunched] = useState<string[]>([]);
   const [toast, setToast] = useState<string | null>(null);
+  const [widgetsOpen, setWidgetsOpen] = useState(false);
+  const widgets = props.prefs.widgets ?? defaultWidgetLayout(props.surface, typeof window !== "undefined" ? window.innerWidth : 1280);
+  const setWidgets = (next: typeof widgets) => props.setPrefs({ widgets: next });
 
   const openApp = props.apps.find((app) => app.id === openAppId) ?? null;
   const openAllowed = openApp && props.config.availableApps.some((app) => app.id === openApp.id);
@@ -193,9 +202,44 @@ function DesktopShellInner(
             .map((scene) => ({ id: scene.id, name: scene.name }))}
           sceneId={props.config.sceneId}
           onSceneChange={(sceneId) => props.setPrefs({ sceneId })}
+          widgetsOpen={widgetsOpen}
+          onToggleWidgets={() => {
+            playHaptic("click");
+            setWidgetsOpen((v) => !v);
+          }}
           info={props.info}
           userName={props.userName}
           onSignOut={props.onSignOut}
+        />
+        <WidgetCanvas
+          widgets={widgets}
+          onChange={setWidgets}
+          data={props.widgetData ?? {}}
+          surface={props.surface}
+          hidden={Boolean(openApp && openAllowed)}
+          openApp={(appId) => {
+            const app = [...props.config.mainDockApps, ...props.config.companionApps].find((a) => a.id === appId);
+            if (app) onSelect(app);
+          }}
+        />
+        <WidgetDrawer
+          open={widgetsOpen}
+          surface={props.surface}
+          widgets={widgets}
+          onAdd={(type) => {
+            const stage = document.querySelector(".ds-widget-canvas");
+            const canvas = { w: stage?.clientWidth ?? window.innerWidth, h: stage?.clientHeight ?? 600 };
+            setWidgets([...widgets, placeWidget(type, widgets, canvas)]);
+          }}
+          onRemoveType={(type) => {
+            playHaptic("toggleOff");
+            setWidgets(widgets.filter((w) => w.type !== type));
+          }}
+          onReset={() => {
+            playHaptic("widgetDrop");
+            props.setPrefs({ widgets: null });
+          }}
+          onClose={() => setWidgetsOpen(false)}
         />
         <main className="ds-stage">
           <AnimatePresence>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { AnimatedIconHover, PauseIcon, PlayIcon, PowerIcon } from "../icons/animated/index.js";
+import { AnimatedIconHover, LayersIcon, PauseIcon, PlayIcon, PowerIcon } from "../icons/animated/index.js";
 import { IconButton, InfoHint } from "./controls.js";
 
 export type StatusTone = "ok" | "warn" | "danger" | "neutral";
@@ -88,6 +88,8 @@ export function TopStatusBar(props: {
   userName?: string;
   onSignOut?: () => void;
   clock?: boolean;
+  widgetsOpen?: boolean;
+  onToggleWidgets?: () => void;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
@@ -183,6 +185,21 @@ export function TopStatusBar(props: {
             ) : null}
           </AnimatePresence>
         </div>
+        {props.onToggleWidgets ? (
+          <button
+            type="button"
+            className={`ds-theme-badge ds-widgets-btn ${props.widgetsOpen ? "is-open" : ""}`}
+            aria-pressed={Boolean(props.widgetsOpen)}
+            aria-label="Widgets"
+            title="Widgets"
+            onClick={props.onToggleWidgets}
+          >
+            <AnimatedIconHover>
+              <span className="ds-widgets-btn-icon"><LayersIcon size={14} /></span>
+            </AnimatedIconHover>
+            Widgets
+          </button>
+        ) : null}
         <IconButton
           label={props.backdropPaused ? "Resume background" : "Pause background"}
           active={props.backdropPaused}
