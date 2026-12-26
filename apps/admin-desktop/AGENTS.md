@@ -70,3 +70,23 @@ These rules apply to both desktop apps: the dev-box (`apps/dev-box`) and the adm
 **Admin specifics:** the top status bar shows cluster and node health, gateway/network status, and usage across users. The Users app is the reference for continuous spatial motion: clicking a user expands them in place while the rest recedes, and closing glides everything back over the same background. Charts are dense live EvilCharts (Apache ECharts) telemetry.
 
 Full rules also live in the root `AGENTS.md` under "Desktop UI rules".
+
+
+## OS desktop shell (Phase 1, 2026-12-26)
+
+After sign-in, the admin desktop renders the shared Gaming OS desktop from `@devspace/ui` (`DesktopShell`, surface `admin`). `src/desktop-apps.tsx` registers `Users` (continuous in-place expand with `SpatialExpandList`), `Cluster` (ECharts telemetry), `Logs`, `Releases`, `Settings` (admin dev-box policy toggles), and `OpenBot` (separated companion pod). Users come from `GET /v1/admin/users`, and cluster health and logs from `/v1/admin/servers/*`, through `apiRequest` in `transport.ts`, which calls the Rust `api_request` command. Features and releases still use `@devspace/admin-core`.
+
+**Dock geometry.** Each theme sets `dockShape` (`chamfered`, `rounded`, or `sharp`) and optional `dockCornerCutPx`. Gaming uses chamfered 45° cuts on both the main dock and the OpenBot companion pod, with a border that follows the cut and thin crimson corner ticks.
+
+**Backdrop scenes.** Four live inline-SVG scenes are registered in `packages/ui/src/backdrop/scenes.ts`: `gaming-turbo-rig`, `hex-core-reactor`, `silicon-bus-matrix`, and `stealth-horizon`. The top-bar theme pill opens a scene switcher, and Settings can pick the same scenes. Scenes pause when the window is hidden, when reduced motion is preferred, or when the user pauses the backdrop.
+
+**Device X-Ray.** Admin Cluster shows a fleet pulse strip and hardware-blade tiles. Opening a blade expands a device X-Ray with per-core CPU bars, GPU and thermal readouts, storage and network health, pinned pods, and a metric-switchable telemetry stream.
+
+## Desktop OS v4 systems
+
+- Themes: `packages/ui/src/theme/` registers `gaming`, `sketchbook`, and `studio`. Gaming has accent sub-palettes (`accentId`: crimson, cyan, lime, amber, violet) stored per theme in `accentByTheme`. Scenes are filtered by theme. App logos pick a theme variant automatically.
+- Sound haptics: `packages/ui/src/sound/` is a procedural Web Audio engine. Preferences: `soundEnabled`, `soundVolume`, `soundProfile` (`auto` | `mechanical` | `paper` | `glass`).
+- Widgets: `packages/ui/src/widgets/`. The top-bar Widgets button opens the library drawer. Widgets drag, resize, and remove on the home desktop and persist in `prefs.widgets` (`null` = starter layout, `[]` = none).
+- Settings: `packages/ui/src/shell/DesktopSettings.tsx` is shared by both desktop apps.
+- API: desktop routes live in `apps/api/src/routes/desktop.ts`; RBAC capability mapping in `apps/api/src/rbac.ts`. Demo data seeds only when `DEVSPACE_SEED_DEMO=1`.
+- Rollback tags: `checkpoint/gaming-shell-v1`, `checkpoint/gaming-shell-v2`, `checkpoint/gaming-shell-v3`.

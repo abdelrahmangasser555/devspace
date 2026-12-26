@@ -1,0 +1,72 @@
+import type { ReactNode } from "react";
+import { useDesktopTheme } from "../../theme/DesktopThemeProvider.js";
+import { UnifiedLogo, type LogoId } from "./logo-system.js";
+
+export type IconThemeMode = "gaming" | "sketchbook" | "studio";
+
+export type AppLogoProps = {
+  size?: number;
+  className?: string;
+  title?: string;
+  /** Force a theme variant; defaults to the active desktop theme. */
+  themeMode?: IconThemeMode;
+};
+
+export type SketchLogoId = LogoId;
+
+/**
+ * Bespoke app logos. Every logo is drawn by the unified 48×48 logo system
+ * (`logo-system.tsx`) so all apps share one grid, optical weight, stroke
+ * width and tile language within each theme (Gaming, Sketchbook, Studio).
+ */
+function ThemedLogo(props: { id: LogoId; logo: AppLogoProps }): ReactNode {
+  const { iconMode } = useDesktopTheme();
+  const mode = props.logo.themeMode ?? iconMode;
+  return <UnifiedLogo id={props.id} mode={mode} {...props.logo} />;
+}
+
+export function G3CodeLogo(props: AppLogoProps) {
+  return <ThemedLogo id="g3-code" logo={props} />;
+}
+export function OpenBotLogo(props: AppLogoProps) {
+  return <ThemedLogo id="openbot" logo={props} />;
+}
+export function ExplorerLogo(props: AppLogoProps) {
+  return <ThemedLogo id="explorer" logo={props} />;
+}
+export function ConnectionsLogo(props: AppLogoProps) {
+  return <ThemedLogo id="connections" logo={props} />;
+}
+export function UsageLogo(props: AppLogoProps) {
+  return <ThemedLogo id="usage" logo={props} />;
+}
+export function SettingsLogo(props: AppLogoProps) {
+  return <ThemedLogo id="settings" logo={props} />;
+}
+export function UsersLogo(props: AppLogoProps) {
+  return <ThemedLogo id="users" logo={props} />;
+}
+export function ClusterLogo(props: AppLogoProps) {
+  return <ThemedLogo id="cluster" logo={props} />;
+}
+export function LogsLogo(props: AppLogoProps) {
+  return <ThemedLogo id="logs" logo={props} />;
+}
+export function ReleasesLogo(props: AppLogoProps) {
+  return <ThemedLogo id="releases" logo={props} />;
+}
+
+export const APP_LOGOS = {
+  "g3-code": G3CodeLogo,
+  openbot: OpenBotLogo,
+  explorer: ExplorerLogo,
+  connections: ConnectionsLogo,
+  usage: UsageLogo,
+  settings: SettingsLogo,
+  users: UsersLogo,
+  cluster: ClusterLogo,
+  logs: LogsLogo,
+  releases: ReleasesLogo,
+} as const;
+
+export type AppLogoId = keyof typeof APP_LOGOS;

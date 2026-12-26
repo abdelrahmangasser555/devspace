@@ -21,6 +21,8 @@ import { registerConnectionRoutes } from "./routes/connections.js";
 import { registerConnectionsCrudRoutes } from "./routes/connections-crud.js";
 import { registerConnectionsInternalRoutes } from "./routes/connections-internal.js";
 import { registerHarnessTokenRoutes } from "./routes/harness-token.js";
+import { registerDesktopRoutes } from "./routes/desktop.js";
+import { registerDevboxFsRoutes } from "./routes/devbox-fs.js";
 
 export type AppDeps = {
   pool?: DbPool;
@@ -60,6 +62,8 @@ export async function buildApp(deps: AppDeps = {}) {
   registerConnectionsCrudRoutes({ app, pool, auth });
   registerConnectionsInternalRoutes({ app, pool, auth });
   registerHarnessTokenRoutes({ app, pool, auth });
+  registerDesktopRoutes({ app, pool, auth });
+  registerDevboxFsRoutes({ app, pool, auth });
 
   return { app, pool, auth };
 }

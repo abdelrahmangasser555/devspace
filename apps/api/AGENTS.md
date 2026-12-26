@@ -9,3 +9,12 @@ Another change may be in progress on this folder. Prefer not to edit it unless t
 API tests run in parallel. A test file that needs Postgres or an HTTP listener must use `src/test-harness.ts`: `resetTestDatabase(import.meta.url)` for its own `devspace_<file>_test` database, and `reserveLocalPort()` plus `localBaseUrl(port)` before `buildApp`. Do not drop `devspace_test` or listen on a fixed port.
 
 Permissions are checked on the server. Tokens are stored only as hashes. See `docs/api-permissions.md`.
+
+## Desktop OS v4 systems
+
+- Themes: `packages/ui/src/theme/` registers `gaming`, `sketchbook`, and `studio`. Gaming has accent sub-palettes (`accentId`: crimson, cyan, lime, amber, violet) stored per theme in `accentByTheme`. Scenes are filtered by theme. App logos pick a theme variant automatically.
+- Sound haptics: `packages/ui/src/sound/` is a procedural Web Audio engine. Preferences: `soundEnabled`, `soundVolume`, `soundProfile` (`auto` | `mechanical` | `paper` | `glass`).
+- Widgets: `packages/ui/src/widgets/`. The top-bar Widgets button opens the library drawer. Widgets drag, resize, and remove on the home desktop and persist in `prefs.widgets` (`null` = starter layout, `[]` = none).
+- Settings: `packages/ui/src/shell/DesktopSettings.tsx` is shared by both desktop apps.
+- API: desktop routes live in `apps/api/src/routes/desktop.ts`; RBAC capability mapping in `apps/api/src/rbac.ts`. Demo data seeds only when `DEVSPACE_SEED_DEMO=1`.
+- Rollback tags: `checkpoint/gaming-shell-v1`, `checkpoint/gaming-shell-v2`, `checkpoint/gaming-shell-v3`.
