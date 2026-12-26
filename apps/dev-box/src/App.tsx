@@ -169,7 +169,7 @@ export function App() {
       userName={state.user.name}
       widgetData={widgets}
       onSignOut={() => void run(signOut)}
-      info="DevSpace dev-box desktop. Built-in apps open over the live background. G3 Code and OpenBot launch as native apps."
+      info="DevSpace dev-box desktop. Built-in apps open over the live background. G3 Code and Devsist launch as native apps."
       indicators={[
         {
           id: "health",

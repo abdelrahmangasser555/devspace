@@ -334,7 +334,7 @@ export function registerDesktopRoutes({ app, pool, auth }: AppContext) {
       mcpServers: mcp.rows.map((row) => ({ id: row.id, name: row.name, kind: row.kind, status: "connected" })),
       bridges: [
         { id: "g3-code", name: "G3 Code", status: "ready", detail: "Launches as a native app" },
-        { id: "openbot", name: "OpenBot", status: "ready", detail: "Default OpenBot instance" },
+        { id: "openbot", name: "Devsist", status: "ready", detail: "Default Devsist instance" },
       ],
     };
   });

@@ -12,6 +12,7 @@ import {
   DEFAULT_ADMIN_POLICY,
 } from "./config/resolve.js";
 import { clampWidget, defaultWidgetLayout, placeWidget, WIDGET_REGISTRY, listWidgets } from "./widgets/registry.js";
+import { APP_LOGOS, DevsistLogo, OpenBotLogo } from "./icons/apps/index.js";
 
 test("three curated themes are registered with their own dock shapes and scenes", () => {
   const ids = listThemes().map((t) => t.id).sort();
@@ -118,3 +119,10 @@ test("widget layouts stay inside the canvas and respect per-widget size limits",
 function layoutType() {
   return Object.keys(WIDGET_REGISTRY)[0]!;
 }
+
+test("Devsist branding is wired with backwards-compatible OpenBot alias", () => {
+  assert.equal(APP_LOGOS.devsist, DevsistLogo);
+  assert.equal(APP_LOGOS.openbot, DevsistLogo);
+  assert.equal(OpenBotLogo, DevsistLogo);
+  assert.match(WIDGET_REGISTRY["quick-launch"]!.description, /Devsist/);
+});

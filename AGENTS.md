@@ -1,6 +1,8 @@
 # DevSpace
 
-DevSpace is a self-hosted devbox. Each user gets a remote box on our Linux PCs. T3 Code and OpenBot run in their own on-demand pods. AI traffic goes through `apps/ai-proxy`. Users have one identity in every region. Our tools are harnesses: each one is an MCP server connected to OpenBot and the coding CLIs.
+DevSpace is a self-hosted devbox. Each user gets a remote box on our Linux PCs. **G3 Code** (`t3code` fork, configurable via `DEVSPACE_CODE_APP_NAME`) and **Devsist** (`openbot` fork) run in their own on-demand Kata Container pods (or locally on personal subscriptions). AI traffic goes through `apps/ai-proxy`. Users have one identity in every region. Our tools are harnesses: each one is an MCP server connected to Devsist and the coding CLIs.
+
+> **New agent starting here?** Read `docs/HANDOFF.md` first for the complete product naming, locked vs. open architecture decisions, active repos/PRs, exact run/test commands, current state, and ordered pending roadmap.
 
 Read the nested `AGENTS.md` in the area you are changing. Later dated notes in `docs/architecture.md` override earlier text. Parallel work after this frame is described in `docs/parallel-work.md`.
 
@@ -42,9 +44,9 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `crates/node-agent` — Linux node agent for metrics, heartbeats, and logs
 - `crates/installer` — SSH installer for K3s, Kata, and Longhorn
 - `deploy` — local mock and cluster files
-- `deploy/cluster` — K3s, Kata, Longhorn V1, and on-demand OpenBot and T3 Code pods
+- `deploy/cluster` — K3s, Kata, Longhorn V1, and on-demand Devsist (openbot) and G3 Code (t3code) pods
 - `scripts` — local start, checks, harness commands
-- `docs` — roadmap, decisions, architecture, parallel work
+- `docs` — handoff (`docs/HANDOFF.md`), roadmap, decisions, architecture, parallel work
 - `docs/areas` — one docs and decisions folder per later area
 - `docs/parallel-work.md` — four later branches, ownership, merge order
 - `.agents/skills` — repo skills
@@ -65,7 +67,7 @@ Everything below is on `main` or in the single combined pull request that lands 
 | Servers, node agent, installer, cluster | PR #6 | Servers APIs, analytics, `crates/node-agent`, `crates/installer`, `deploy/cluster`, `harnesses/servers-ops` |
 | Connections, MCP gateway, cloud | PR #5 | `/v1/connections`, `apps/mcp-gateway`, `apps/cloud`, API token checks for harnesses |
 
-Not built yet: the final dashboard UI for the dev-box and admin desktops. Both shells are functional stubs only. See "Desktop UI rules" below.
+Current state (2026-12-26): Shared OS desktop shell (`packages/ui`), 3 curated themes (Gaming, Sketchbook, Studio) with distinct theme-oriented widget UIs, real API-backed Explorer, RBAC & User Management, Device X-Ray, Go `ai-proxy`, and both forks (G3 Code + Devsist) are built and jointly E2E verified. See `docs/HANDOFF.md` for the full status and ordered pending roadmap.
 
 `main` is protected: a branch must be up to date with `main` and pass the `lint-types-test` check before it can merge, and force pushes and deletion are blocked.
 
@@ -254,7 +256,7 @@ These rules apply to both desktop apps: the dev-box (`apps/dev-box`) and the adm
 **8. Top status bar and bottom dock**
 - **Top status bar:** a thin bar like an OS menu bar. It shows compact live telemetry icons and micro-meters for system/cluster health, network/gateway/internet status, and the user's own consumption and usage (for example allowance remaining). Each indicator is clickable and opens a clean popover with detail.
 - **Bottom dock:** the main apps.
-  - External apps (**T3 Code**, **OpenBot**, the AI assistant) launch their own native app outside the desktop through Tauri.
+  - External apps (**G3 Code**, **Devsist**, the AI assistant) launch their own native app outside the desktop through Tauri.
   - Built-in OS apps (**Explorer**, **Settings**, **Connections**, **Cluster**, **Logs**, **Users**, **Releases**, and similar) open directly on the desktop as frameless full-desktop overlays over the gently blurred live background, with no outer window box or tab frame.
 
 **9. Continuous spatial motion**
@@ -322,7 +324,8 @@ Development uses local Postgres or a remote Postgres such as Neon. Production is
 
 - `docs/architecture.md` — architecture and dated updates
 - `docs/decisions.md` — decisions, including the custom MCP gateway choice
-- `docs/cli-mcp.md` — connecting Claude Code, Codex, Cursor, and OpenBot
+- `docs/HANDOFF.md` — full agent handoff, locked decisions, runbook, and ordered pending roadmap
+- `docs/cli-mcp.md` — connecting Claude Code, Codex, Cursor, and Devsist (openbot)
 - `docs/cli-connect.md`, `docs/cursor-proxy-test.md` — CLI and proxy checks
 - `docs/api-permissions.md` — API and permission contract
 - `docs/regions-identity.md` — regions and identity
@@ -348,3 +351,8 @@ T3 Code upstream: `pingdotgg/t3code`. OpenBot upstream: `openbot-hub/openbot`. F
 - Settings: `packages/ui/src/shell/DesktopSettings.tsx` is shared by both desktop apps.
 - API: desktop routes live in `apps/api/src/routes/desktop.ts`; RBAC capability mapping in `apps/api/src/rbac.ts`. Demo data seeds only when `DEVSPACE_SEED_DEMO=1`.
 - Rollback tags: `checkpoint/gaming-shell-v1`, `checkpoint/gaming-shell-v2`, `checkpoint/gaming-shell-v3`.
+
+## Desktop OS v6 systems (2026-12-26)
+
+- **Devsist branding:** User-facing assistant labels across OS Dev Box, Admin Desktop, Widgets, and API desktop bridges use **Devsist** (`DevsistLogo`, with `OpenBotLogo` and internal `openbot` IDs preserved for backwards compatibility).
+- **Theme-oriented widget UIs:** Desktop widgets (`packages/ui/src/widgets/registry.tsx`, `packages/ui/src/desktop.css`) and live scaled Widgets drawer previews render distinct theme-specific structures for **Gaming** (chamfered HUD modules, pulsing LEDs, 10-segment bars), **Sketchbook** (taped index cards, graph paper, yellow ruled sticky notes, handwritten typography), and **Studio** (Swiss architectural minimalism, frosted glass, hairline dividers, 2px tracks).
