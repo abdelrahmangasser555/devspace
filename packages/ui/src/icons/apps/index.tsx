@@ -28,9 +28,11 @@ function ThemedLogo(props: { id: LogoId; logo: AppLogoProps }): ReactNode {
 export function G3CodeLogo(props: AppLogoProps) {
   return <ThemedLogo id="g3-code" logo={props} />;
 }
-export function OpenBotLogo(props: AppLogoProps) {
+export function DevsistLogo(props: AppLogoProps) {
   return <ThemedLogo id="openbot" logo={props} />;
 }
+/** @deprecated Use DevsistLogo. */
+export const OpenBotLogo = DevsistLogo;
 export function ExplorerLogo(props: AppLogoProps) {
   return <ThemedLogo id="explorer" logo={props} />;
 }
@@ -58,7 +60,8 @@ export function ReleasesLogo(props: AppLogoProps) {
 
 export const APP_LOGOS = {
   "g3-code": G3CodeLogo,
-  openbot: OpenBotLogo,
+  devsist: DevsistLogo,
+  openbot: DevsistLogo,
   explorer: ExplorerLogo,
   connections: ConnectionsLogo,
   usage: UsageLogo,

@@ -4,6 +4,7 @@ import type { DesktopSurface, DesktopWidgetInstance } from "../config/types.js";
 import { CloseIcon } from "../icons/animated/index.js";
 import { IconButton } from "../shell/controls.js";
 import { playHaptic } from "../sound/engine.js";
+import { useDesktopTheme } from "../theme/DesktopThemeProvider.js";
 import { WIDGET_REGISTRY, listWidgets } from "./registry.js";
 import type { WidgetData } from "./types.js";
 
@@ -18,6 +19,7 @@ export function WidgetPreview(props: {
   scale?: number;
   instance?: DesktopWidgetInstance;
 }) {
+  const { theme } = useDesktopTheme();
   const def = WIDGET_REGISTRY[props.type];
   if (!def) return null;
   const scale = props.scale ?? PREVIEW_SCALE;
@@ -39,6 +41,7 @@ export function WidgetPreview(props: {
       <div
         className="ds-widget ds-widget-preview"
         data-widget={props.type}
+        data-widget-theme={theme.id}
         style={{ width: size.w, height: size.h, transform: `scale(${scale})` }}
       >
         <div className="ds-widget-drag">

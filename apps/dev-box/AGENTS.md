@@ -60,7 +60,7 @@ These rules apply to both desktop apps: the dev-box (`apps/dev-box`) and the adm
 **8. Top status bar and bottom dock**
 - **Top status bar:** a thin bar like an OS menu bar. It shows compact live telemetry icons and micro-meters for system/cluster health, network/gateway/internet status, and the user's own consumption and usage (for example allowance remaining). Each indicator is clickable and opens a clean popover with detail.
 - **Bottom dock:** the main apps.
-  - External apps (**T3 Code**, **OpenBot**, the AI assistant) launch their own native app outside the desktop through Tauri.
+  - External apps (**G3 Code**, **Devsist**, the AI assistant) launch their own native app outside the desktop through Tauri.
   - Built-in OS apps (**Explorer**, **Settings**, **Connections**, **Cluster**, **Logs**, **Users**, **Releases**, and similar) open as windows or surfaces inside the desktop.
 
 **9. Continuous spatial motion**
@@ -76,9 +76,9 @@ Full rules also live in the root `AGENTS.md` under "Desktop UI rules".
 
 ## OS desktop shell (Phase 1, 2026-12-26)
 
-After sign-in, the dev-box renders the shared Gaming OS desktop from `@devspace/ui` (`DesktopShell`, surface `dev-box`). `src/desktop-apps.tsx` registers the dock apps: `G3 Code` (external, main dock), `Explorer`, `Usage` (EvilCharts), `Connections`, `Settings` (user preferences plus admin-locked items), and `OpenBot` (external, separated companion pod). Sign-in, 2FA, tokens, and usage still come from `crates/dev-box-core` through `transport.ts`. External app launches currently show a launch notice; the native Tauri launcher is a later step.
+After sign-in, the dev-box renders the shared Gaming OS desktop from `@devspace/ui` (`DesktopShell`, surface `dev-box`). `src/desktop-apps.tsx` registers the dock apps: `G3 Code` (external, main dock), `Explorer`, `Usage` (EvilCharts), `Connections`, `Settings` (user preferences plus admin-locked items), and `Devsist` (external, separated companion pod). Sign-in, 2FA, tokens, and usage still come from `crates/dev-box-core` through `transport.ts`. External app launches currently show a launch notice; the native Tauri launcher is a later step.
 
-**Dock geometry.** Each theme sets `dockShape` (`chamfered`, `rounded`, or `sharp`) and optional `dockCornerCutPx`. Gaming uses chamfered 45° cuts on both the main dock and the OpenBot companion pod, with a border that follows the cut and thin crimson corner ticks.
+**Dock geometry.** Each theme sets `dockShape` (`chamfered`, `rounded`, or `sharp`) and optional `dockCornerCutPx`. Gaming uses chamfered 45° cuts on both the main dock and the Devsist companion pod, with a border that follows the cut and thin crimson corner ticks.
 
 **Backdrop scenes.** Four live inline-SVG scenes are registered in `packages/ui/src/backdrop/scenes.ts`: `gaming-turbo-rig`, `hex-core-reactor`, `silicon-bus-matrix`, and `stealth-horizon`. The top-bar theme pill opens a scene switcher, and Settings can pick the same scenes. Scenes pause when the window is hidden, when reduced motion is preferred, or when the user pauses the backdrop.
 

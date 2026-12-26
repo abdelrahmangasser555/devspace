@@ -52,7 +52,7 @@ These rules apply to both desktop apps: the dev-box (`apps/dev-box`) and the adm
 **8. Top status bar and bottom dock**
 - **Top status bar:** a thin bar like an OS menu bar. It shows compact live telemetry icons and micro-meters for system/cluster health, network/gateway/internet status, and the user's own consumption and usage (for example allowance remaining). Each indicator is clickable and opens a clean popover with detail.
 - **Bottom dock:** the main apps.
-  - External apps (**T3 Code**, **OpenBot**, the AI assistant) launch their own native app outside the desktop through Tauri.
+  - External apps (**G3 Code**, **Devsist**, the AI assistant) launch their own native app outside the desktop through Tauri.
   - Built-in OS apps (**Explorer**, **Settings**, **Connections**, **Cluster**, **Logs**, **Users**, **Releases**, and similar) open directly on the desktop as frameless full-desktop overlays over the gently blurred live background, with no outer window box or tab frame.
 
 **9. Continuous spatial motion**
@@ -71,10 +71,10 @@ The shared OS desktop shell lives here and is used by both `apps/dev-box` and `a
 | `src/theme/` | `DesktopThemeDefinition`, `THEME_REGISTRY`, `DesktopThemeProvider`, `useDesktopTheme`. Themes set `data-theme` and CSS variables on the document root. First theme: `gaming` (`gaming.ts`). Add a theme by adding one definition and registering it in `registry.ts`. |
 | `src/backdrop/` | `DesktopBackdrop`, `SCENE_REGISTRY`. Scenes are inline SVG animated with CSS `transform`/`opacity` only. Pauses when the document is hidden, on `prefers-reduced-motion`, or when the user pauses. Flagship scene: `gaming-turbo-rig` (carbon micro-grid, stray crimson circuit lines with pulses, two spinning turbo fans). Scene colors come from `--ds-scene-*` tokens. |
 | `src/config/` | `AdminDesktopPolicy`, `UserDesktopPreferences`, `DesktopAppDefinition`, and `resolveDesktopConfig(policy, prefs, apps)`. Admin enable/lock/enforce decisions govern availability; user preferences layer on top and persist through a storage adapter (`browserPreferencesStorage`). |
-| `src/shell/` | `DesktopShell`, `TopStatusBar`, `DesktopDock` (main dock plus separated companion pod for OpenBot), `DesktopWindow` / `SpatialStage` (motion `LayoutGroup` + `layoutId` expand from the dock icon), `SpatialExpandList` (in-place expand while siblings recede), and controls (`IconButton`, `InfoHint`, `Toggle`, `Segmented`, `MeterBar`). |
+| `src/shell/` | `DesktopShell`, `TopStatusBar`, `DesktopDock` (main dock plus separated companion pod for Devsist), `DesktopWindow` / `SpatialStage` (motion `LayoutGroup` + `layoutId` expand from the dock icon), `SpatialExpandList` (in-place expand while siblings recede), and controls (`IconButton`, `InfoHint`, `Toggle`, `Segmented`, `MeterBar`). |
 | `src/charts/` | EvilCharts-aesthetic charts: `GlowingLineChart`, `DottedLineChart`, `GlowingBarChart`, `GradientAreaChart`, `ClippedAreaChart`, `RadialMeterChart`, `RadarTelemetryChart` (Recharts) and `EChartsTelemetry` (Apache ECharts) for dense admin telemetry. All colors read `--ds-chart-*` tokens. |
 | `src/icons/animated/` | Animate UI hover-animated action icons (`SettingsIcon`, `RefreshIcon`, `TerminalIcon`, `BellIcon`, `PowerIcon`, `SlidersIcon`, `MaximizeIcon`, `MinimizeIcon`, `CloseIcon`, `SearchIcon`, `InfoIcon`, `ShieldIcon`, `PlusIcon`, `TrashIcon`, `CopyIcon`, `CheckIcon`, `ExternalLinkIcon`, `ChevronIcon`, `ActivityIcon`, `CpuIcon`, `WifiIcon`, `UsersIcon`, `LayersIcon`, `SparklesIcon`, `PauseIcon`, `PlayIcon`). Wrap a control in `AnimatedIconHover` or use `IconButton` so the icon animates when the control is hovered. |
-| `src/icons/apps/` | Bespoke SVG app logos: `G3CodeLogo`, `OpenBotLogo` (furry mascot), `ExplorerLogo`, `ConnectionsLogo`, `UsageLogo`, `SettingsLogo`, `UsersLogo`, `ClusterLogo`, `LogsLogo`, `ReleasesLogo`. Interim designs until the owner finalizes them. |
+| `src/icons/apps/` | Bespoke SVG app logos: `G3CodeLogo`, `DevsistLogo` (alias `OpenBotLogo`) (furry mascot), `ExplorerLogo`, `ConnectionsLogo`, `UsageLogo`, `SettingsLogo`, `UsersLogo`, `ClusterLogo`, `LogsLogo`, `ReleasesLogo`. Interim designs until the owner finalizes them. |
 | `src/desktop.css` | Shell styles and static Gaming token fallbacks. Imported by `styles.css`. |
 | `src/fonts/` | Subset Chakra Petch (display), Geist (sans), Geist Mono (mono). |
 
@@ -84,7 +84,7 @@ Each app registers its own dock apps (`DesktopShellApp`, with a `render` functio
 
 **PowerBarMeter.** Reusable segmented quota control in packages/ui/src/shell/PowerBarMeter.tsx. Slanted glowing segments, click or drag, + / - fine steps, and a live readout. MiniPowerBars is the compact read-only version used on admin user pods.
 
-**Dock geometry.** Each theme sets `dockShape` (`chamfered`, `rounded`, or `sharp`) and optional `dockCornerCutPx`. Gaming uses chamfered 45° cuts on both the main dock and the OpenBot companion pod, with a border that follows the cut and thin crimson corner ticks.
+**Dock geometry.** Each theme sets `dockShape` (`chamfered`, `rounded`, or `sharp`) and optional `dockCornerCutPx`. Gaming uses chamfered 45° cuts on both the main dock and the Devsist companion pod, with a border that follows the cut and thin crimson corner ticks.
 
 **Backdrop scenes.** Four live inline-SVG scenes are registered in `packages/ui/src/backdrop/scenes.ts`: `gaming-turbo-rig`, `hex-core-reactor`, `silicon-bus-matrix`, and `stealth-horizon`. The top-bar theme pill opens a scene switcher, and Settings can pick the same scenes. Scenes pause when the window is hidden, when reduced motion is preferred, or when the user pauses the backdrop.
 
@@ -101,7 +101,7 @@ Each app registers its own dock apps (`DesktopShellApp`, with a `render` functio
 
 ## Desktop OS v5 systems
 
-- App logos: `packages/ui/src/icons/apps/logo-system.tsx` draws every app logo (and the OpenBot companion) on one 48×48 grid per theme. Gaming uses chamfered obsidian tiles with accent seams, Sketchbook uses hand-drawn paper tiles with ink outlines and watercolour fills, Studio uses frosted rounded tiles with 1.6px line art.
+- App logos: `packages/ui/src/icons/apps/logo-system.tsx` draws every app logo (and the Devsist companion) on one 48×48 grid per theme. Gaming uses chamfered obsidian tiles with accent seams, Sketchbook uses hand-drawn paper tiles with ink outlines and watercolour fills, Studio uses frosted rounded tiles with 1.6px line art.
 - Widgets: the library drawer shows live scaled previews. Drag a preview onto the desktop to place it, or click it to add. Dragging a desktop widget shows a bottom-left trash can; dropping on it plays a throw animation and removes the widget.
 - Sketchbook surfaces (top bar, dock, widgets, overlays) are styled as an architectural notebook in the v5 section of `desktop.css`.
 - Explorer file system: `apps/api/src/routes/devbox-fs.ts` serves `/v1/devbox/fs` and `/api/devbox/fs` from a sandboxed per-user root (`DEVSPACE_WORKSPACE_ROOT`, default under the OS temp dir). UI: `apps/dev-box/src/explorer.tsx`.

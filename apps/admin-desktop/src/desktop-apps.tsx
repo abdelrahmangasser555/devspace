@@ -13,7 +13,7 @@ import {
   IconButton,
   LogsLogo,
   MeterBar,
-  OpenBotLogo,
+  DevsistLogo,
   RadarTelemetryChart,
   RefreshIcon,
   ReleasesLogo,
@@ -154,7 +154,7 @@ function StatusRing(props: { tone: "ok" | "warn" | "off" }) {
   const color = props.tone === "ok" ? "var(--ds-ok)" : props.tone === "warn" ? "var(--ds-warn)" : "var(--ds-text-3)";
   return (
     <svg viewBox="0 0 46 46" aria-hidden="true">
-      <path d="M10 2 H36 L44 10 V36 L36 44 H10 L2 36 V10 Z" fill="url(#none)" style={{ fill: "#14171E" }} stroke="rgba(255,255,255,0.12)" strokeWidth="1" />
+      <path className="ds-status-ring-bg" d="M10 2 H36 L44 10 V36 L36 44 H10 L2 36 V10 Z" strokeWidth="1" />
       <path d="M10 2 H36 L44 10 V36 L36 44 H10 L2 36 V10 Z" fill="none" stroke={color} strokeOpacity="0.85" strokeWidth="1.4" strokeDasharray="70 60" />
       <path d="M2 36 L10 44" stroke="var(--ds-accent)" strokeWidth="1.6" />
     </svg>
@@ -415,7 +415,7 @@ function UserHud(props: { user: AdminUser; data: AdminData; onClose: () => void 
             <div className="ds-hud-title"><span>Apps &amp; channels</span></div>
             {[
               { id: "t3code", label: "G3 Code" },
-              { id: "openbot", label: "OpenBot" },
+              { id: "openbot", label: "Devsist" },
             ].map((app) => (
               <div className="ds-setting-row" key={app.id}>
                 <span className="ds-setting-label">
@@ -1027,7 +1027,7 @@ function LogsApp({ data }: { data: AdminData }) {
   );
 }
 
-const RELEASE_LABELS: Record<string, string> = { "dev-box": "Dev Box", "g3-code": "G3 Code", openbot: "OpenBot" };
+const RELEASE_LABELS: Record<string, string> = { "dev-box": "Dev Box", "g3-code": "G3 Code", openbot: "Devsist" };
 
 function ReleasesApp({ data }: { data: AdminData }) {
   const [busyApp, setBusyApp] = useState<string | null>(null);
@@ -1097,7 +1097,7 @@ const POLICY_APPS: Array<{ id: string; name: string }> = [
   { id: "explorer", name: "Explorer" },
   { id: "usage", name: "Usage" },
   { id: "connections", name: "Connections" },
-  { id: "openbot", name: "OpenBot" },
+  { id: "openbot", name: "Devsist" },
 ];
 
 
@@ -1263,11 +1263,11 @@ export function adminApps(data: AdminData): DesktopShellApp[] {
     },
     {
       id: "openbot",
-      name: "OpenBot",
+      name: "Devsist",
       kind: "external",
       dockPlacement: "companion",
       description: "Assistant",
-      icon: <OpenBotLogo size={48} />,
+      icon: <DevsistLogo size={48} />,
       externalCommand: "openbot",
       adminControllable: false,
       userPinnable: false,

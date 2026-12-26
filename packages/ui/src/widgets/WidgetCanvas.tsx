@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { AnimatePresence, motion } from "motion/react";
 import type { DesktopSurface, DesktopWidgetInstance } from "../config/types.js";
 import { playHaptic } from "../sound/engine.js";
+import { useDesktopTheme } from "../theme/DesktopThemeProvider.js";
 import { WIDGET_REGISTRY, clampWidget } from "./registry.js";
 import type { WidgetData } from "./types.js";
 import { WidgetTrash, TRASH_ZONE } from "./WidgetTrash.js";
@@ -33,6 +34,7 @@ export function WidgetCanvas(props: {
   /** Set while a widget preview is being dragged out of the library drawer. */
   libraryDrag?: boolean;
 }) {
+  const { theme } = useDesktopTheme();
   const ref = useRef<HTMLDivElement | null>(null);
   const trashRef = useRef<HTMLDivElement | null>(null);
   const [canvas, setCanvas] = useState({ w: 1280, h: 640 });
@@ -176,6 +178,7 @@ export function WidgetCanvas(props: {
               key={stored.id}
               className={`ds-widget ${dragging ? "is-dragging" : ""} ${armed ? "is-armed" : ""} ${isTossing ? "is-tossing" : ""}`}
               data-widget={stored.type}
+              data-widget-theme={theme.id}
               data-armed={armed ? "true" : "false"}
               aria-label={def.name}
               style={{ left: widget.x, top: widget.y, width: widget.w, height: widget.h }}
