@@ -1,3 +1,5 @@
+@import "blobatar/motion.css";
+@import "blobatar/gaze.css";
 @import "./desktop.css";
 
 :root {
@@ -48,6 +50,7 @@ button, input {
   padding: 24px;
 }
 
+/* Legacy harness shells may still use `.panel`; sign-in uses `.ds-signin`. */
 .panel {
   max-width: 420px;
   margin: 48px auto;
@@ -99,6 +102,14 @@ html,
 body,
 #root {
   min-height: 100vh;
+}
+
+html:has(.ds-signin),
+html:has(.ds-signin) body,
+html:has(.ds-signin) #root,
+body:has(.ds-signin) {
+  background: var(--ds-bg, #06070a);
+  color: var(--ds-text, #f2f4f8);
 }
 
 html:has(.panel),

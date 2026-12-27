@@ -146,6 +146,7 @@ export function App() {
     return (
       <SignInPanel
         title="DevSpace admin"
+        surface="admin"
         apiBaseUrl={state.apiBaseUrl}
         apiBaseEditable
         busy={state.busy || state.status === "loading"}

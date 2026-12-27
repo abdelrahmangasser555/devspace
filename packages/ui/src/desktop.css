@@ -783,18 +783,228 @@
 .ds-user-detail-head { display: flex; align-items: center; gap: 14px; }
 .ds-user-detail-name { font-family: var(--ds-font-display); font-size: 22px; font-weight: 600; letter-spacing: 0.02em; }
 
-/* sign-in on the gaming desktop */
-body:has(.panel) { background: #06070A; }
-.panel {
-  background: rgba(12, 14, 20, 0.86);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #F2F4F8;
-  box-shadow: 0 30px 80px -20px rgba(0,0,0,0.8);
+/* ---------- Sign-in (Devsist blobatar + OS backdrop) ---------- */
+.ds-signin {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  color: var(--ds-text);
+  font-family: var(--ds-font-sans);
+  font-size: 13px;
+  background: var(--ds-bg);
 }
-.panel h1 { font-family: "Chakra Petch", sans-serif; letter-spacing: 0.06em; }
-.panel .muted { color: #8A92A3; }
-.field input { background: rgba(0,0,0,0.35); border-color: rgba(255,255,255,0.14); color: #F2F4F8; }
-.actions button, .panel button { background: var(--ds-accent, #FF1E3C); }
+.ds-signin .ds-backdrop { z-index: 0; }
+.ds-signin-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(85% 70% at 38% 42%, rgba(6, 7, 10, 0.08), rgba(6, 7, 10, 0.42) 62%, rgba(3, 4, 6, 0.62) 100%);
+}
+.ds-signin-layout {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(320px, 400px);
+  gap: clamp(20px, 5vw, 56px);
+  align-items: center;
+  min-height: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: clamp(24px, 5vh, 48px) clamp(20px, 4vw, 40px);
+  box-sizing: border-box;
+}
+.ds-signin-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  min-height: min(52vh, 420px);
+}
+.ds-signin-blob {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+  pointer-events: none;
+}
+.ds-signin-blobatar {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 22px 44px rgba(0, 0, 0, 0.55));
+}
+.ds-signin-blob.is-gaming .ds-signin-blobatar {
+  filter:
+    drop-shadow(0 0 32px rgba(var(--ds-accent-rgb, 255, 30, 60), 0.38))
+    drop-shadow(0 24px 48px rgba(0, 0, 0, 0.65));
+}
+[data-theme="sketchbook"] .ds-signin-blobatar {
+  filter: drop-shadow(0 12px 0 rgba(30, 27, 24, 0.12)) drop-shadow(0 18px 36px rgba(30, 27, 24, 0.18));
+}
+.ds-signin-assistant-name {
+  margin: 6px 0 0;
+  font-family: var(--ds-font-display);
+  font-size: clamp(22px, 3vw, 28px);
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ds-text);
+  text-shadow: 0 2px 20px rgba(0, 0, 0, 0.65);
+}
+.ds-signin-assistant-hint {
+  margin: 0;
+  max-width: 28ch;
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--ds-text-3);
+}
+.ds-signin-card {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 22px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background:
+    linear-gradient(165deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 42%),
+    rgba(10, 12, 17, 0.58);
+  backdrop-filter: blur(var(--ds-blur, 22px)) saturate(1.2);
+  -webkit-backdrop-filter: blur(var(--ds-blur, 22px)) saturate(1.2);
+  box-shadow: var(--ds-shadow-window), var(--ds-specular);
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+}
+[data-theme="sketchbook"] .ds-signin-card {
+  clip-path: none;
+  border-radius: 4px 18px 6px 20px;
+  border-color: rgba(30, 27, 24, 0.2);
+  background: rgba(250, 246, 238, 0.82);
+  color: var(--ds-text);
+}
+[data-theme="studio"] .ds-signin-card {
+  clip-path: none;
+  border-radius: 16px;
+}
+.ds-signin-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ds-signin-card h1 {
+  margin: 0;
+  font-family: var(--ds-font-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.ds-signin-theme-pill {
+  font-family: var(--ds-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ds-text-3);
+  padding: 3px 8px;
+  border: 1px solid var(--ds-line-strong);
+  border-radius: 4px;
+}
+.ds-signin-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ds-text-2);
+}
+.ds-signin-field span {
+  font-family: var(--ds-font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ds-text-3);
+}
+.ds-signin-field input {
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 6px;
+  border: 1px solid var(--ds-line-strong);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--ds-text);
+  outline: none;
+}
+[data-theme="sketchbook"] .ds-signin-field input {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(30, 27, 24, 0.18);
+}
+.ds-signin-field input:focus {
+  border-color: var(--ds-accent-line);
+  box-shadow: 0 0 0 2px var(--ds-accent-soft);
+}
+.ds-signin-meta {
+  margin: 0;
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  color: var(--ds-text-3);
+  word-break: break-all;
+}
+.ds-signin-error {
+  margin: 0;
+  font-size: 12px;
+  color: #ff8a9a;
+}
+.ds-signin-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.ds-signin-actions .ds-btn-primary {
+  flex: 1;
+  justify-content: center;
+  height: 32px;
+}
+.ds-signin-themes {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ds-line);
+}
+.ds-signin-theme-btn {
+  flex: 1;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--ds-line-strong);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ds-text-2);
+  font-family: var(--ds-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+.ds-signin-theme-btn:hover { color: var(--ds-text); border-color: var(--ds-accent-line); }
+.ds-signin-theme-btn.is-active {
+  color: var(--ds-text);
+  border-color: var(--ds-accent-line);
+  background: var(--ds-accent-soft);
+  box-shadow: inset 0 0 0 1px rgba(var(--ds-accent-rgb), 0.25);
+}
+@media (max-width: 880px) {
+  .ds-signin-layout {
+    grid-template-columns: 1fr;
+    align-content: center;
+  }
+  .ds-signin-hero { min-height: auto; padding-bottom: 8px; }
+}
 
 
 /* ---------- v2: frameless full-desktop app overlay ---------- */
