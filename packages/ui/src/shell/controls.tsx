@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AnimatedIconHover, InfoIcon } from "../icons/animated/index.js";
+import { dsPopoverMotion, dsSpringControl } from "../motion/presets.js";
 import { playHaptic } from "../sound/engine.js";
 
 export function IconButton(
@@ -58,10 +59,10 @@ export function InfoHint(props: { children: ReactNode; align?: "left" | "right" 
         {open ? (
           <motion.div
             className={`ds-popover ds-info-pop ${props.align === "left" ? "align-left" : "align-right"}`}
-            initial={{ opacity: 0, y: -4, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.98 }}
-            transition={{ type: "spring", stiffness: 420, damping: 32 }}
+            initial={dsPopoverMotion.initial}
+            animate={dsPopoverMotion.animate}
+            exit={dsPopoverMotion.exit}
+            transition={dsPopoverMotion.transition}
             role="tooltip"
           >
             {props.children}
@@ -122,7 +123,7 @@ export function Segmented<T extends string>(props: {
             }}
           >
             {selected ? (
-              <motion.span className="ds-seg-thumb" layoutId={`seg-${id}`} transition={{ type: "spring", stiffness: 500, damping: 38 }} />
+              <motion.span className="ds-seg-thumb" layoutId={`seg-${id}`} transition={dsSpringControl} />
             ) : null}
             <span className="ds-seg-label">{option.label}</span>
           </button>

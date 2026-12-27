@@ -13,6 +13,7 @@ process.env.BETTER_AUTH_SECRET ??= "test-secret-test-secret-test-secret-test";
 let base = "";
 let pool: pg.Pool;
 let closeApp: () => Promise<void>;
+let jojoPassword = "";
 
 function cookieFrom(response: Response): string {
   const cookies = typeof response.headers.getSetCookie === "function" ? response.headers.getSetCookie() : [];
@@ -43,7 +44,8 @@ before(async () => {
   process.env.DEVSPACE_WORKSPACE_ROOT = await mkdtemp(path.join(os.tmpdir(), "devspace-fs-test-"));
   const databaseUrl = await resetTestDatabase(import.meta.url);
   pool = new pg.Pool({ connectionString: databaseUrl });
-  await seedDemoData(pool);
+  const seeded = await seedDemoData(pool);
+  jojoPassword = seeded.users.find((user) => user.email === "jojo@devspace.local")?.password ?? "";
   const port = await reserveLocalPort();
   base = localBaseUrl(port);
   const built = await buildApp({ pool });
@@ -57,7 +59,7 @@ after(async () => {
 });
 
 test("devbox file system lists seeded projects, navigates, creates, edits and deletes", async () => {
-  const dev = (await api("/api/auth/sign-in/email", { method: "POST", body: { email: "jojo@devspace.local", password: "devspace-demo" } })).cookie;
+  const dev = (await api("/api/auth/sign-in/email", { method: "POST", body: { email: "jojo@devspace.local", password: jojoPassword } })).cookie;
   const root = await api("/v1/devbox/fs/list?path=/", { cookie: dev });
   assert.equal(root.status, 200, JSON.stringify(root.json));
   const names = root.json.entries.map((e: any) => e.name);
@@ -96,7 +98,7 @@ test("devbox file system lists seeded projects, navigates, creates, edits and de
 test("devbox file system rejects traversal and requires sign-in", async () => {
   const anon = await api("/v1/devbox/fs/list?path=/");
   assert.equal(anon.status, 401);
-  const dev = (await api("/api/auth/sign-in/email", { method: "POST", body: { email: "jojo@devspace.local", password: "devspace-demo" } })).cookie;
+  const dev = (await api("/api/auth/sign-in/email", { method: "POST", body: { email: "jojo@devspace.local", password: jojoPassword } })).cookie;
   for (const bad of ["/../etc", "/devspace/../../etc", "/devspace/..%2F.."]) {
     const res = await api("/v1/devbox/fs/list?path=" + encodeURIComponent(bad), { cookie: dev });
     assert.ok(res.status === 400 || res.status === 404, bad + " -> " + res.status);

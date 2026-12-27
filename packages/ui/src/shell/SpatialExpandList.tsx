@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { dsSpringLayout } from "../motion/presets.js";
 
 export type SpatialExpandItem = {
   id: string;
@@ -8,8 +9,6 @@ export type SpatialExpandItem = {
   /** Expanded detail HUD. */
   detail: ReactNode;
 };
-
-const spring = { type: "spring", stiffness: 260, damping: 30, mass: 0.9 } as const;
 
 /**
  * Continuous in-place expand/collapse. Clicking an item expands it into a
@@ -39,7 +38,7 @@ export function SpatialExpandList(props: {
                 layoutId={`${props.idPrefix}-${item.id}`}
                 className="ds-expand-detail"
                 style={{ borderRadius: 14 }}
-                transition={spring}
+                transition={dsSpringLayout}
               >
                 <motion.div
                   className="ds-expand-detail-inner"
@@ -58,16 +57,15 @@ export function SpatialExpandList(props: {
               layout
               className="ds-expand-slot"
               animate={{ opacity: receded ? 0.32 : 1, scale: receded ? 0.975 : 1, filter: receded ? "saturate(0.6)" : "saturate(1)" }}
-              transition={spring}
+              transition={dsSpringLayout}
             >
               <motion.button
                 type="button"
                 layoutId={`${props.idPrefix}-${item.id}`}
                 className="ds-expand-row"
                 style={{ borderRadius: 10 }}
-                transition={spring}
+                transition={dsSpringLayout}
                 onClick={() => props.onExpandedChange(item.id)}
-                disabled={expanded !== null}
               >
                 <motion.span
                   className="ds-expand-row-inner"

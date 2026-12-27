@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { ResolvedDesktopApp, UserDesktopPreferences } from "../config/types.js";
 import { AnimatedIconHover } from "../icons/animated/index.js";
+import { dsSpringDock, dsSpringLayout } from "../motion/presets.js";
 import { playHaptic } from "../sound/engine.js";
 
 const SIZES: Record<UserDesktopPreferences["dockSize"], number> = { compact: 42, regular: 50, large: 58 };
@@ -51,13 +52,13 @@ function DockItem(props: {
           onClick={() => props.onSelect(props.app)}
           animate={{ y: lift, scale }}
           whileTap={{ scale: 0.94 }}
-          transition={{ type: "spring", stiffness: 420, damping: 26 }}
+          transition={dsSpringDock}
         >
           {props.app.kind === "builtin" && !props.active ? (
             <motion.span
               layoutId={`ds-surface-${props.app.id}`}
               className="ds-dock-surface"
-              transition={{ type: "spring", stiffness: 260, damping: 30 }}
+              transition={dsSpringLayout}
             />
           ) : null}
           <span className="ds-dock-logo" style={{ width: props.size - 6, height: props.size - 6 }}>

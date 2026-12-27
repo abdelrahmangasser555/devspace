@@ -6,8 +6,8 @@ import type { DesktopThemeDefinition } from "./types.js";
  */
 export const sketchbookTheme: DesktopThemeDefinition = {
   id: "sketchbook",
-  name: "Sketchbook",
-  tagline: "Drafting paper · ink & highlighter",
+  name: "Comfy",
+  tagline: "Soft paper · hand-drawn calm",
   palette: {
     "--ds-bg": "#F7F3E9",
     "--ds-bg-deep": "#EFE9DA",

@@ -1,5 +1,19 @@
-import { useCallback, useEffect, useState } from "react";
-import { DesktopShell, SignInPanel, ActivityIcon, CpuIcon, WifiIcon, RadialMeterChart, MicroSparkline, type AdminDesktopPolicy, type WidgetData } from "@devspace/ui";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  DesktopBootGate,
+  DesktopShell,
+  SignInPanel,
+  ActivityIcon,
+  CpuIcon,
+  WifiIcon,
+  RadialMeterChart,
+  MicroSparkline,
+  DEFAULT_SCENE_ID,
+  browserPreferencesStorage,
+  loadUserPreferences,
+  type AdminDesktopPolicy,
+  type WidgetData,
+} from "@devspace/ui";
 import {
   apiRequest,
   confirmTwoFactorSetup,
@@ -7,7 +21,6 @@ import {
   loadCore,
   refreshDashboard,
   revokeToken,
-  setCoreApiBase,
   signIn,
   signOut,
   startTwoFactorSetup,
@@ -59,7 +72,11 @@ export function App() {
     void run(loadCore);
   }, []);
 
-  const signedIn = state.status === "signed-in" && Boolean(state.user);
+  const signedIn = state.status === "signed-in" && Boolean(state.user) && Boolean(state.permissions);
+  const desktopPrefs = useMemo(
+    () => loadUserPreferences(browserPreferencesStorage(), "devspace.desktop.prefs.dev-box"),
+    [signedIn],
+  );
 
   const loadDesktopData = useCallback(async () => {
     if (!signedIn) return;
@@ -103,68 +120,38 @@ export function App() {
     void loadDesktopData();
   }, [loadDesktopData]);
 
-  if (state.status !== "signed-in" || !state.user || !state.permissions) {
-    return (
-      <SignInPanel
-        title="DevSpace dev-box"
-        apiBaseUrl={state.apiBaseUrl}
-        apiBaseEditable
-        busy={busy || state.status === "loading"}
-        error={state.error}
-        twoFactor={state.status === "two-factor"}
-        setupRequired={state.status === "setup-2fa"}
-        setupSecret={state.setupSecret}
-        onApiBaseUrlChange={(value) => {
-          void setCoreApiBase(value)
-            .then(() => loadCore())
-            .then(setState)
-            .catch((error: unknown) => {
-              setState((current) => ({
-                ...current,
-                error: error instanceof Error ? error.message : "Request failed.",
-              }));
-            });
-        }}
-        onSignIn={(email, password) => run(() => signIn(email, password))}
-        onVerifyTwoFactor={(code) => run(() => verifyTwoFactor(code))}
-        onStartSetup={() => run(startTwoFactorSetup)}
-        onConfirmSetup={(code) => run(() => confirmTwoFactorSetup(code))}
-      />
-    );
-  }
-
   const subs = widgets.subscriptions ?? state.subscriptions;
   const remaining = subs.length ? Math.round(subs.reduce((sum, s) => sum + s.remainingPercent, 0) / subs.length) : 0;
-  const apps = devBoxApps({
-    userName: state.user.name,
-    userEmail: state.user.email,
-    region: state.user.regionId,
-    subscriptions: state.subscriptions,
-    tokens: state.tokens,
-    issuedSecret: state.issuedToken?.secret ?? null,
-    busy,
-    error: state.error,
-    api: apiRequest,
-    twoFactorEnabled: state.user.twoFactorEnabled,
-    onSignOut: () => void run(signOut),
-    onDataChanged: () => void loadDesktopData(),
-    onRefresh: () => {
-      void run(refreshDashboard);
-      void loadDesktopData();
-    },
-    onCreateToken: async (name) => {
-      await run(() => createToken(name));
-    },
-    onRevokeToken: async (id) => {
-      await run(() => revokeToken(id));
-    },
-  });
 
-  return (
+  const shell = signedIn && state.user ? (
     <DesktopShell
       surface="dev-box"
+      sharedBackdrop
       workspaceSuffix="DEV-BOX"
-      apps={apps}
+      apps={devBoxApps({
+        userName: state.user.name,
+        userEmail: state.user.email,
+        region: state.user.regionId,
+        subscriptions: state.subscriptions,
+        tokens: state.tokens,
+        issuedSecret: state.issuedToken?.secret ?? null,
+        busy,
+        error: state.error,
+        api: apiRequest,
+        twoFactorEnabled: state.user.twoFactorEnabled,
+        onSignOut: () => void run(signOut),
+        onDataChanged: () => void loadDesktopData(),
+        onRefresh: () => {
+          void run(refreshDashboard);
+          void loadDesktopData();
+        },
+        onCreateToken: async (name) => {
+          await run(() => createToken(name));
+        },
+        onRevokeToken: async (id) => {
+          await run(() => revokeToken(id));
+        },
+      })}
       policy={policy ?? devBoxPolicy(state.user.regionId)}
       userName={state.user.name}
       widgetData={widgets}
@@ -228,5 +215,29 @@ export function App() {
         },
       ]}
     />
+  ) : (
+    <SignInPanel
+      title="DevSpace dev-box"
+      apiBaseUrl={state.apiBaseUrl}
+      busy={busy || state.status === "loading"}
+      error={state.error}
+      twoFactor={state.status === "two-factor"}
+      setupRequired={state.status === "setup-2fa"}
+      setupSecret={state.setupSecret}
+      onSignIn={(email, password) => run(() => signIn(email, password))}
+      onVerifyTwoFactor={(code) => run(() => verifyTwoFactor(code))}
+      onStartSetup={() => run(startTwoFactorSetup)}
+      onConfirmSetup={(code) => run(() => confirmTwoFactorSetup(code))}
+    />
+  );
+
+  return (
+    <DesktopBootGate
+      themeId={signedIn ? desktopPrefs.themeId : "gaming"}
+      sceneId={signedIn ? undefined : DEFAULT_SCENE_ID}
+      userName={state.user?.name ?? null}
+    >
+      {shell}
+    </DesktopBootGate>
   );
 }

@@ -98,7 +98,7 @@ cp .env.example .env
 - **Local Postgres default:** `DATABASE_URL=postgres://devspace:devspace@127.0.0.1:5432/devspace`
 - **Neon / remote Postgres:** put pooled URL in `DATABASE_URL` and direct URL in `DATABASE_URL_DIRECT` (use `sslmode=verify-full`).
 - **Default local owner account:** `admin@devspace.local` / `change-me-admin` (`ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env`).
-- **Optional demo data:** run `pnpm seed`, or set `DEVSPACE_SEED_DEMO=1` when starting the API, to seed demo users, telemetry, logs, and releases. Demo users use password `devspace-demo` unless `DEVSPACE_DEMO_PASSWORD` is set.
+- **Optional demo data:** run `pnpm seed` to wipe users and reseed. Each run generates a new password per user (2FA off). Logins are printed and written to `.dev/local.json`. Starting the API with `DEVSPACE_SEED_DEMO=1` fills missing demo rows without wiping.
 
 ### Running the core stack (`devspace`)
 ```bash

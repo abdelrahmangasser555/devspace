@@ -4,12 +4,21 @@ export type { NavItem } from "./AppShell.js";
 
 // Theme system
 export { DesktopThemeProvider, useDesktopTheme } from "./theme/DesktopThemeProvider.js";
-export { THEME_REGISTRY, DEFAULT_THEME_ID, getTheme, listThemes, themeCssVariables } from "./theme/registry.js";
+export {
+  THEME_REGISTRY,
+  DEFAULT_THEME_ID,
+  getTheme,
+  listThemes,
+  listActiveThemes,
+  themeCssVariables,
+} from "./theme/registry.js";
 export { gamingTheme } from "./theme/gaming.js";
 export type { DesktopThemeDefinition, BackdropSceneDefinition, BackdropSceneProps } from "./theme/types.js";
 
 // Backdrop engine
 export { DesktopBackdrop, SCENE_REGISTRY, DEFAULT_SCENE_ID, listScenes } from "./backdrop/DesktopBackdrop.js";
+export { DesktopBootGate } from "./boot/DesktopBootGate.js";
+export { GLITCH_CYCLE_S } from "./brand/glitchConfig.js";
 
 // App & policy config engine
 export {

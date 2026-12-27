@@ -16,7 +16,8 @@ export type HapticKind =
   | "widgetDrop"
   | "success"
   | "error"
-  | "themeSwitch";
+  | "themeSwitch"
+  | "turbineBoot";
 
 export type SoundProfileId = "mechanical" | "paper" | "glass";
 export type SoundProfileSetting = "auto" | SoundProfileId;
@@ -89,6 +90,18 @@ const mechanical: Profile = {
     noise: [{ dur: 0.18, freq: 900, sweepTo: 3000, q: 1, gain: 0.12 }],
     tones: [{ freq: 440, to: 880, dur: 0.16, type: "triangle", gain: 0.1 }],
   },
+  turbineBoot: {
+    noise: [
+      { dur: 0.55, freq: 120, sweepTo: 480, q: 0.5, gain: 0.22, delay: 0 },
+      { dur: 2.8, freq: 280, sweepTo: 980, q: 0.85, gain: 0.16, delay: 0.35 },
+      { dur: 2.2, freq: 520, sweepTo: 1600, q: 1.1, gain: 0.12, delay: 1.1 },
+    ],
+    tones: [
+      { freq: 42, to: 78, dur: 0.9, type: "sine", gain: 0.14, attack: 0.08 },
+      { freq: 68, to: 132, dur: 2.4, type: "triangle", gain: 0.09, delay: 0.2, attack: 0.12 },
+      { freq: 96, to: 210, dur: 2.8, type: "sine", gain: 0.06, delay: 0.9, attack: 0.2 },
+    ],
+  },
 };
 
 const paper: Profile = {
@@ -110,6 +123,7 @@ const paper: Profile = {
   },
   error: { noise: [{ dur: 0.12, freq: 900, q: 0.5, gain: 0.3 }], tones: [{ freq: 196, dur: 0.12, type: "sine", gain: 0.1 }] },
   themeSwitch: { noise: [{ dur: 0.3, freq: 1800, sweepTo: 4200, q: 0.4, gain: 0.2 }] },
+  turbineBoot: { noise: [{ dur: 0.5, freq: 400, sweepTo: 1800, q: 0.5, gain: 0.12 }] },
 };
 
 const glass: Profile = {
@@ -130,6 +144,7 @@ const glass: Profile = {
   },
   error: { tones: [{ freq: 330, dur: 0.2, type: "sine", gain: 0.14 }, { freq: 311, dur: 0.24, type: "sine", gain: 0.1, delay: 0.08 }] },
   themeSwitch: { tones: [{ freq: 784, to: 1175, dur: 0.3, type: "sine", gain: 0.1, attack: 0.05 }] },
+  turbineBoot: { tones: [{ freq: 120, to: 420, dur: 1.2, type: "sine", gain: 0.08, attack: 0.08 }] },
 };
 
 export const SOUND_PROFILES: Record<SoundProfileId, Profile> = { mechanical, paper, glass };
@@ -194,6 +209,21 @@ export function unlockSoundHaptics() {
   unlocked = true;
 }
 
+/** Resume the audio graph when allowed; used for boot sequence playback. */
+export async function ensureSoundHapticsReady(): Promise<boolean> {
+  unlockSoundHaptics();
+  const audio = getContext();
+  if (!audio || !master) return false;
+  if (audio.state === "suspended") {
+    try {
+      await audio.resume();
+    } catch {
+      return false;
+    }
+  }
+  return audio.state === "running";
+}
+
 export function installSoundHapticsUnlock() {
   if (typeof window === "undefined") return () => undefined;
   const onGesture = () => unlockSoundHaptics();
@@ -221,8 +251,8 @@ let lastHover = 0;
  * Play a haptic sound. `step` (0–1) raises the pitch of `powerStep` as a
  * power-bar quota is dragged higher.
  */
-export function playHaptic(kind: HapticKind, options?: { step?: number; profile?: SoundProfileId }) {
-  if (!settings.enabled || settings.volume <= 0) return;
+export function playHaptic(kind: HapticKind, options?: { step?: number; profile?: SoundProfileId; force?: boolean }) {
+  if ((!settings.enabled || settings.volume <= 0) && !options?.force) return;
   const audio = getContext();
   if (!audio || !master) return;
   if (audio.state !== "running") {

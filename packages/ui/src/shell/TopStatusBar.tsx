@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AnimatedIconHover, LayersIcon, PauseIcon, PlayIcon, PowerIcon } from "../icons/animated/index.js";
+import { dsPopoverMotion } from "../motion/presets.js";
 import { IconButton, InfoHint } from "./controls.js";
 
 export type StatusTone = "ok" | "warn" | "danger" | "neutral";
@@ -55,10 +56,10 @@ function Indicator(props: { item: StatusIndicator; open: boolean; onToggle: () =
         {props.open ? (
           <motion.div
             className="ds-popover ds-status-pop"
-            initial={{ opacity: 0, y: -6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.98 }}
-            transition={{ type: "spring", stiffness: 420, damping: 34 }}
+            initial={dsPopoverMotion.initial}
+            animate={dsPopoverMotion.animate}
+            exit={dsPopoverMotion.exit}
+            transition={dsPopoverMotion.transition}
             role="dialog"
             aria-label={item.label}
           >
@@ -154,10 +155,10 @@ export function TopStatusBar(props: {
             {openId === "scene" && props.scenes ? (
               <motion.div
                 className="ds-popover ds-status-pop ds-scene-pop"
-                initial={{ opacity: 0, y: -6, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -6, scale: 0.98 }}
-                transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                initial={dsPopoverMotion.initial}
+                animate={dsPopoverMotion.animate}
+                exit={dsPopoverMotion.exit}
+                transition={dsPopoverMotion.transition}
                 role="dialog"
                 aria-label="Background scene"
               >

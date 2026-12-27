@@ -18,7 +18,9 @@
     "test": "tsx --test src/**/*.test.ts"
   },
   "dependencies": {
+    "@blobatar/react": "^2.7.0",
     "@devspace/contracts": "workspace:*",
+    "blobatar": "^2.7.0",
     "echarts": "^6.1.0",
     "motion": "^15.0.3",
     "react": "^19.1.0",

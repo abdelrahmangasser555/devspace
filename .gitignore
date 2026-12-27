@@ -12,6 +12,7 @@ apps/ai-proxy/ai-proxy
 apps/ai-proxy/bin/
 *.tsbuildinfo
 .pnpm-store/
+.dev/
 tmp/
 /tmp/
 apps/ai-proxy/bin/

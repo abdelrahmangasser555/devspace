@@ -1,5 +1,5 @@
 import { hashPassword } from "better-auth/crypto";
-import { createPool, loadRootEnv, migrationConnectionString, newId } from "@devspace/db";
+import { createPool, loadRootEnv, migrationConnectionString, newId, writeLocalDevManifest } from "@devspace/db";
 import { ensureAuthMethods, normalizeEmail, ownerCount } from "./identity.js";
 import { ADMINISTRATOR_ROLE_ID } from "./permissions.js";
 
@@ -82,5 +82,8 @@ if ((await ownerCount(pool)) === 0) {
   }
   console.log(`admin already exists: ${normalized}`);
 }
+
+const manifestPath = await writeLocalDevManifest(pool);
+console.log(`Local dev credentials: ${manifestPath}`);
 
 await pool.end();

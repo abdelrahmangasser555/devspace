@@ -1,4 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
+import { SignInBrandHero } from "./SignInBrandHero.js";
+import { SignInTypeTitle } from "./SignInTypeTitle.js";
+import { DEFAULT_THEME_ID, getTheme, themeCssVariables } from "./theme/registry.js";
+import { findAccent } from "./theme/accents.js";
+
+/** Sign-in is always Gaming; desktop theming starts after authentication. */
+const SIGN_IN_THEME_ID = DEFAULT_THEME_ID;
 
 type SignInPanelProps = {
   title: string;
@@ -17,9 +24,23 @@ type SignInPanelProps = {
 };
 
 export function SignInPanel(props: SignInPanelProps) {
-  const [email, setEmail] = useState("admin@devspace.local");
+  const theme = useMemo(() => getTheme(SIGN_IN_THEME_ID), []);
+  const accent = findAccent(theme.accents, theme.defaultAccentId);
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
+
+  const shellStyle = useMemo(
+    () => themeCssVariables(theme, accent?.id) as CSSProperties,
+    [theme, accent],
+  );
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", SIGN_IN_THEME_ID);
+    return () => {
+      document.documentElement.removeAttribute("data-theme");
+    };
+  }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -34,64 +55,89 @@ export function SignInPanel(props: SignInPanelProps) {
     await props.onSignIn(email, password);
   }
 
+  const phase = props.setupRequired ? "setup" : props.twoFactor ? "2fa" : "credentials";
+  const submitLabel =
+    props.busy ? "Working…" : phase === "2fa" || phase === "setup" ? "Verify" : "Sign in";
+
   return (
-    <form className="panel" onSubmit={(event) => void submit(event)}>
-      <h1>{props.title}</h1>
-      <p className="muted">Sign in with the DevSpace account. The server checks every permission.</p>
-      {props.apiBaseEditable ? (
-        <label className="field">
-          API address
-          <input
-            value={props.apiBaseUrl}
-            onChange={(event) => props.onApiBaseUrlChange?.(event.target.value)}
-            autoComplete="url"
-          />
-        </label>
-      ) : (
-        <p className="muted">API: {props.apiBaseUrl}</p>
-      )}
-      {!props.twoFactor && !props.setupRequired ? (
-        <>
-          <label className="field">
-            Email
-            <input value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" />
-          </label>
-          <label className="field">
-            Password
-            <input
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              autoComplete="current-password"
-            />
-          </label>
-        </>
-      ) : (
-        <>
-          {props.setupRequired ? (
+    <div className="ds-signin ds-signin--gaming" data-theme={SIGN_IN_THEME_ID} style={shellStyle}>
+      <div className="ds-signin-scrim" aria-hidden="true" />
+
+      <div className="ds-signin-layout">
+        <SignInBrandHero busy={props.busy} />
+
+        <form className="ds-signin-card" onSubmit={(event) => void submit(event)} aria-labelledby="ds-signin-title">
+          <div className="ds-signin-card-frame">
+          <header className="ds-signin-card-head">
+            <SignInTypeTitle />
+          </header>
+
+          {phase === "credentials" ? (
             <>
-              <p>Two-factor authentication must be set up before this account can continue.</p>
-              {props.setupSecret ? <p>Secret: {props.setupSecret}</p> : (
-                <button type="button" onClick={() => void props.onStartSetup?.()}>
-                  Start two-factor setup
-                </button>
-              )}
+              <label className="ds-signin-field">
+                <span>Email</span>
+                <span className="ds-signin-input-wrap">
+                  <input
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    autoComplete="username"
+                    placeholder="you@example.com"
+                    inputMode="email"
+                  />
+                </span>
+              </label>
+              <label className="ds-signin-field">
+                <span>Password</span>
+                <span className="ds-signin-input-wrap">
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    autoComplete="current-password"
+                  />
+                </span>
+              </label>
             </>
           ) : (
-            <p>Enter the 6-digit code from your authenticator app.</p>
+            <>
+              {phase === "setup" ? (
+                <div className="ds-signin-callout">
+                  {props.setupSecret ? (
+                    <p className="ds-signin-meta">Authenticator secret · {props.setupSecret}</p>
+                  ) : (
+                    <button type="button" className="ds-signin-btn ds-signin-btn-ghost" onClick={() => void props.onStartSetup?.()}>
+                      Start two-factor setup
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <p className="ds-signin-meta">Authenticator code</p>
+              )}
+              <label className="ds-signin-field">
+                <span>Code</span>
+                <span className="ds-signin-input-wrap">
+                  <input
+                    value={code}
+                    onChange={(event) => setCode(event.target.value)}
+                    autoComplete="one-time-code"
+                    inputMode="numeric"
+                  />
+                </span>
+              </label>
+            </>
           )}
-          <label className="field">
-            Code
-            <input value={code} onChange={(event) => setCode(event.target.value)} autoComplete="one-time-code" />
-          </label>
-        </>
-      )}
-      {props.error ? <p className="error">{props.error}</p> : null}
-      <div className="actions">
-        <button type="submit" disabled={props.busy}>
-          {props.busy ? "Working…" : props.twoFactor || props.setupRequired ? "Verify" : "Sign in"}
-        </button>
+
+          {props.error ? <p className="ds-signin-error" role="alert">{props.error}</p> : null}
+
+          <div className="ds-signin-actions">
+            <button type="submit" className="ds-signin-btn ds-signin-btn-primary" disabled={props.busy}>
+              <span className="ds-signin-btn-glow" aria-hidden="true" />
+              <span className="ds-signin-btn-label">{submitLabel}</span>
+            </button>
+          </div>
+          </div>
+        </form>
       </div>
-    </form>
+    </div>
   );
 }

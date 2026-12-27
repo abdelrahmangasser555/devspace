@@ -1,13 +1,17 @@
+import { randomBytes } from "node:crypto";
 import { newId, type DbPool } from "@devspace/db";
 import { hashPassword } from "better-auth/crypto";
 
 /**
- * Development / preview seed. Runs only when DEVSPACE_SEED_DEMO=1.
- * Creates realistic regions, users with passwords, role presets, servers with
- * metrics and logs, workspaces, and releases so the desktop apps have real
- * data to show. Idempotent: existing rows are left alone.
+ * Development / preview seed. `pnpm seed` wipes users and recreates them.
+ * Each run assigns a new password per user. Seeded accounts never require 2FA.
  */
-const DEMO_PASSWORD = process.env.DEVSPACE_DEMO_PASSWORD ?? "devspace-demo";
+export type SeededUserLogin = {
+  id: string;
+  name: string;
+  email: string;
+  password: string;
+};
 
 type SeedUser = {
   id: string;
@@ -30,14 +34,45 @@ const USERS: SeedUser[] = [
   { id: "usr_demo_nour", name: "Nour El-Din", email: "nour.eldin@devspace.local", region: "roushdy", preset: "developer", devbox: true },
 ];
 
-async function ensureUser(pool: DbPool, user: SeedUser, passwordHash: string) {
-  const exists = await pool.query('SELECT id FROM "user" WHERE id = $1 OR lower(email) = $2', [user.id, user.email]);
-  if (exists.rowCount) return String(exists.rows[0].id);
+export function generateSeedPassword(): string {
+  return "ds-" + randomBytes(12).toString("base64url");
+}
+
+async function wipeUsers(pool: DbPool) {
+  const statements = [
+    `ALTER TABLE admin_actions DISABLE TRIGGER admin_actions_no_update`,
+    `UPDATE admin_actions SET actor_user_id = NULL, target_user_id = NULL`,
+    `ALTER TABLE admin_actions ENABLE TRIGGER admin_actions_no_update`,
+    `UPDATE setup_links SET created_by = NULL`,
+    `UPDATE user_roles SET assigned_by = NULL`,
+    `UPDATE app_releases SET created_by = NULL`,
+    `UPDATE region_migrations SET actor_user_id = NULL`,
+    `UPDATE feature_switches SET updated_by = NULL`,
+    `UPDATE desktop_policies SET updated_by = NULL`,
+    `UPDATE devbox_defaults SET updated_by = NULL`,
+    `DELETE FROM session`,
+    `DELETE FROM "user"`,
+  ];
+  for (const sql of statements) {
+    try {
+      await pool.query(sql);
+    } catch (error) {
+      const code = typeof error === "object" && error && "code" in error ? String(error.code) : "";
+      if (code === "42P01") continue;
+      throw error;
+    }
+  }
+}
+
+async function insertUser(pool: DbPool, user: SeedUser, passwordHash: string) {
   await pool.query(
-    'INSERT INTO "user" (id, name, email, "emailVerified", role, "regionId", "isOwner", "devboxEnabled") VALUES ($1,$2,$3,TRUE,$4,$5,$6,$7)',
+    `INSERT INTO "user" (
+       id, name, email, "emailVerified", role, "regionId", "isOwner", "devboxEnabled",
+       "twoFactorEnforced", "twoFactorEnabled"
+     ) VALUES ($1,$2,$3,TRUE,$4,$5,$6,$7,FALSE,FALSE)`,
     [user.id, user.name, user.email, user.preset === "owner" ? "owner" : "developer", user.region, user.preset === "owner", user.devbox],
   );
-  await pool.query("INSERT INTO user_emails (id, user_id, email, is_primary) VALUES ($1,$2,$3,TRUE) ON CONFLICT DO NOTHING", [
+  await pool.query("INSERT INTO user_emails (id, user_id, email, is_primary) VALUES ($1,$2,$3,TRUE)", [
     newId("eml"),
     user.id,
     user.email,
@@ -54,7 +89,6 @@ async function ensureUser(pool: DbPool, user: SeedUser, passwordHash: string) {
     "INSERT INTO identity_links (id, user_id, provider, subject) VALUES ($1,$2,'credential',$3) ON CONFLICT (provider, subject) DO NOTHING",
     [newId("idn"), user.id, user.id],
   );
-  return user.id;
 }
 
 async function ensureRole(pool: DbPool, preset: "region_admin" | "operator", region: string | null) {
@@ -77,26 +111,79 @@ async function ensureRole(pool: DbPool, preset: "region_admin" | "operator", reg
   return roleId;
 }
 
-export async function seedDemoData(pool: DbPool) {
-  await pool.query("INSERT INTO regions (id, name) VALUES ('cairo','Cairo'), ('alex','Alexandria') ON CONFLICT DO NOTHING");
-  const passwordHash = await hashPassword(DEMO_PASSWORD);
-  const ownerExists = await pool.query('SELECT id FROM "user" WHERE "isOwner" = TRUE LIMIT 1');
+export async function seedDemoData(
+  pool: DbPool,
+  options: { resetUsers?: boolean } = {},
+): Promise<{ users: SeededUserLogin[] }> {
+  const resetUsers = options.resetUsers !== false;
+  await pool.query("INSERT INTO regions (id, name) VALUES ('cairo','Cairo'), ('alex','Alexandria'), ('roushdy','Roushdy') ON CONFLICT DO NOTHING");
+  if (resetUsers) await wipeUsers(pool);
+
+  const logins: SeededUserLogin[] = [];
   for (const user of USERS) {
-    if (user.preset === "owner" && ownerExists.rowCount) continue;
-    const id = await ensureUser(pool, user, passwordHash);
+    const password = generateSeedPassword();
+    const passwordHash = await hashPassword(password);
+    if (!resetUsers) {
+      const exists = await pool.query('SELECT id FROM "user" WHERE id = $1 OR lower(email) = $2', [user.id, user.email]);
+      if (exists.rowCount) {
+        const id = String(exists.rows[0].id);
+        await pool.query(
+          `UPDATE "user" SET "twoFactorEnforced" = FALSE, "twoFactorEnabled" = FALSE, "updatedAt" = now() WHERE id = $1`,
+          [id],
+        );
+        await pool.query(`DELETE FROM user_totp WHERE user_id = $1`, [id]);
+        await pool.query(`UPDATE account SET password = $2, "updatedAt" = now() WHERE "userId" = $1 AND "providerId" = 'credential'`, [
+          id,
+          passwordHash,
+        ]);
+        logins.push({ id, name: user.name, email: user.email, password });
+        continue;
+      }
+    }
+    await insertUser(pool, user, passwordHash);
     if (user.preset === "region_admin" || user.preset === "operator") {
       const targets = user.regions && user.regions.length ? user.regions : [null];
       for (const region of targets) {
         const roleId = await ensureRole(pool, user.preset, region);
-        await pool.query("INSERT INTO user_roles (user_id, role_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [id, roleId]);
+        await pool.query("INSERT INTO user_roles (user_id, role_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [user.id, roleId]);
       }
     }
     for (const [provider, limit] of [["anthropic", 90000], ["openai", 70000], ["google", 60000]] as const) {
-      const used = Math.round(limit * (0.15 + ((id.length * provider.length) % 50) / 100));
+      const used = Math.round(limit * (0.15 + ((user.id.length * provider.length) % 50) / 100));
       await pool.query(
         "INSERT INTO provider_quotas (id, user_id, provider, period, limit_units, used_units) VALUES ($1,$2,$3,'monthly',$4,$5) ON CONFLICT (user_id, provider, period) DO NOTHING",
-        [newId("pqa"), id, provider, limit, used],
+        [newId("pqa"), user.id, provider, limit, used],
       );
+    }
+    logins.push({ id: user.id, name: user.name, email: user.email, password });
+  }
+
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (adminEmail && adminPassword && !USERS.some((user) => user.email === adminEmail)) {
+    const existing = await pool.query(`SELECT u.id FROM user_emails e JOIN "user" u ON u.id = e.user_id WHERE e.email = $1`, [
+      adminEmail,
+    ]);
+    if (!existing.rowCount && resetUsers) {
+      const id = newId("usr");
+      await insertUser(
+        pool,
+        {
+          id,
+          name: process.env.ADMIN_NAME ?? "DevSpace Admin",
+          email: adminEmail,
+          region: "roushdy",
+          preset: "owner",
+          devbox: true,
+        },
+        await hashPassword(adminPassword),
+      );
+      logins.push({
+        id,
+        name: process.env.ADMIN_NAME ?? "DevSpace Admin",
+        email: adminEmail,
+        password: adminPassword,
+      });
     }
   }
 
@@ -181,4 +268,6 @@ export async function seedDemoData(pool: DbPool) {
       );
     }
   }
+
+  return { users: logins };
 }
