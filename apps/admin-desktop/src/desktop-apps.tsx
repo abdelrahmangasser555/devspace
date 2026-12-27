@@ -679,21 +679,23 @@ function deviceTelemetry(node: ClusterNode) {
 
 function RingGauge(props: { label: string; value: number; tone?: "accent" | "titanium" }) {
   const r = 18;
+  const strokeWidth = 3.2;
   const c = 2 * Math.PI * r;
   const pct = Math.max(0, Math.min(100, props.value));
+  const arc = Math.max(0, (c * pct) / 100 - strokeWidth * (pct / 100));
   return (
     <div className="ds-ring">
       <svg viewBox="0 0 48 48" aria-hidden="true">
-        <circle cx="24" cy="24" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="3.2" />
+        <circle cx="24" cy="24" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth={strokeWidth} />
         <circle
           cx="24"
           cy="24"
           r={r}
           fill="none"
           stroke={props.tone === "titanium" ? "var(--ds-titanium)" : "var(--ds-accent)"}
-          strokeWidth="3.2"
+          strokeWidth={strokeWidth}
           strokeLinecap="round"
-          strokeDasharray={((pct / 100) * c) + " " + c}
+          strokeDasharray={arc + " " + c}
           transform="rotate(-90 24 24)"
         />
       </svg>
@@ -740,6 +742,14 @@ function ClusterApp({ data }: { data: AdminData }) {
     const vram = categories.map((_, i) => Math.round(tel.gpu * 0.8 + Math.cos(i / 2) * 7));
     const net = categories.map((_, i) => Math.round(34 + Math.sin(i / 1.8) * 16));
     const io = categories.map((_, i) => Math.round(tel.nvme + Math.cos(i / 1.5) * 12));
+    const last = categories.length - 1;
+    if (last >= 0 && base) {
+      cpu[last] = Math.round(base.cpu);
+      gpu[last] = Math.round(tel.gpu);
+      mem[last] = Math.round(base.memory);
+      vram[last] = Math.round(Math.min(100, tel.gpu * 0.85));
+      io[last] = Math.round(tel.nvme);
+    }
     return { cpu, gpu, mem, vram, net, io };
   }, [expanded, nodes]);
 
@@ -790,7 +800,7 @@ function ClusterApp({ data }: { data: AdminData }) {
                     className="ds-blade"
                     onClick={() => setExpandedId(node.id)}
                     aria-label={"Open " + node.hostname}
-                    transition={{ type: "spring", stiffness: 260, damping: 30 }}
+                    transition={{ type: "spring", stiffness: 260, damping: 30, mass: 0.9 }}
                   >
                     <span className="ds-blade-head">
                       <span>

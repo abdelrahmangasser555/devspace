@@ -109,6 +109,38 @@
 .ds-desktop button { font: inherit; color: inherit; }
 .ds-desktop input { font: inherit; }
 
+.ds-desktop {
+  --ds-scrollbar-size: 10px;
+  --ds-scrollbar-track: transparent;
+  --ds-scrollbar-thumb: rgba(255, 255, 255, 0.14);
+  --ds-scrollbar-thumb-hover: rgba(var(--ds-accent-rgb, 255, 30, 60), 0.42);
+  scrollbar-gutter: stable;
+  scrollbar-color: var(--ds-scrollbar-thumb) var(--ds-scrollbar-track);
+}
+.ds-desktop * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ds-scrollbar-thumb) var(--ds-scrollbar-track);
+}
+.ds-desktop ::-webkit-scrollbar {
+  width: var(--ds-scrollbar-size);
+  height: var(--ds-scrollbar-size);
+}
+.ds-desktop ::-webkit-scrollbar-track {
+  background: var(--ds-scrollbar-track);
+}
+.ds-desktop ::-webkit-scrollbar-thumb {
+  background-color: var(--ds-scrollbar-thumb);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+.ds-desktop ::-webkit-scrollbar-thumb:hover {
+  background-color: var(--ds-scrollbar-thumb-hover);
+}
+.ds-desktop ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 /* ---------- Top status bar ---------- */
 .ds-topbar {
   position: absolute;
@@ -191,7 +223,13 @@
   background: rgba(255, 255, 255, 0.1);
   overflow: hidden;
 }
-.ds-status-meter > span { display: block; height: 100%; background: var(--ds-accent); box-shadow: 0 0 6px var(--ds-accent-glow); }
+.ds-status-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--ds-accent);
+  box-shadow: 0 0 6px var(--ds-accent-glow);
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
 .ds-theme-badge {
   display: inline-flex;
   align-items: center;
@@ -326,8 +364,6 @@
 .ds-window-icon svg { width: 24px; height: 24px; }
 .ds-window-actions { display: flex; align-items: center; gap: 2px; }
 .ds-window-body { flex: 1; min-height: 0; overflow: auto; padding: 18px 20px 20px; }
-.ds-window-body::-webkit-scrollbar { width: 8px; }
-.ds-window-body::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.1); border-radius: 4px; }
 
 /* ---------- Dock ---------- */
 .ds-dock-wrap {
@@ -478,6 +514,8 @@
   transition: border-color 0.15s, background 0.15s;
 }
 .ds-expand-row:hover { border-color: var(--ds-line-strong); background: rgba(255, 255, 255, 0.045); }
+.ds-expand.has-expanded .ds-expand-slot .ds-expand-row { transition: border-color 0.18s, background 0.18s, opacity 0.28s ease; }
+.ds-expand.has-expanded .ds-expand-slot .ds-expand-row:hover { opacity: 1; border-color: var(--ds-accent-line); }
 .ds-expand-row-inner { display: block; }
 .ds-expand-placeholder { height: 0; }
 .ds-expand-slot { display: block; }
@@ -535,7 +573,13 @@
 .ds-seg-thumb { position: absolute; inset: 0; border-radius: 5px; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--ds-line-strong); }
 .ds-seg-label { position: relative; z-index: 1; }
 .ds-meter { display: block; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
-.ds-meter-fill { display: block; height: 100%; background: var(--ds-accent); box-shadow: 0 0 8px var(--ds-accent-glow); }
+.ds-meter-fill {
+  display: block;
+  height: 100%;
+  background: var(--ds-accent);
+  box-shadow: 0 0 8px var(--ds-accent-glow);
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
 .ds-meter.tone-ok .ds-meter-fill { background: var(--ds-ok); box-shadow: none; }
 .ds-meter.tone-warn .ds-meter-fill { background: var(--ds-warn); box-shadow: none; }
 
@@ -613,9 +657,32 @@
   color: var(--ds-text);
   cursor: pointer;
   font-size: 12px;
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    transform 0.12s ease,
+    box-shadow 0.18s ease,
+    filter 0.18s ease;
 }
-.ds-btn:hover { background: rgba(255, 255, 255, 0.08); }
-.ds-btn.primary { background: var(--ds-accent); border-color: var(--ds-accent); color: #fff; }
+.ds-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
+.ds-btn:active:not(:disabled) { transform: translateY(1px); }
+.ds-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ds-accent-soft);
+  border-color: var(--ds-accent-line);
+}
+.ds-btn.primary,
+.ds-btn-primary {
+  background: var(--ds-accent);
+  border-color: var(--ds-accent);
+  color: #fff;
+}
+.ds-btn.primary:hover:not(:disabled),
+.ds-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.07);
+  background: var(--ds-accent);
+}
 .ds-btn:disabled { opacity: 0.45; cursor: default; }
 .ds-input {
   height: 30px;
@@ -655,7 +722,8 @@
 .ds-lock { display: inline-flex; align-items: center; gap: 5px; color: var(--ds-text-3); font-family: var(--ds-font-mono); font-size: 10.5px; letter-spacing: 0.06em; }
 
 /* ---------- Charts (EvilCharts aesthetic) ---------- */
-.ec-frame { width: 100%; position: relative; }
+.ec-frame { width: 100%; position: relative; min-height: 0; }
+.ec-frame .recharts-responsive-container { min-height: 0 !important; }
 .ec-tooltip {
   min-width: 120px;
   padding: 8px 10px;
@@ -807,9 +875,8 @@ body:has(.panel) { background: #06070A; }
   min-height: 0;
   overflow: auto;
   padding: 6px 2px 8px;
+  overscroll-behavior: contain;
 }
-.ds-app-body::-webkit-scrollbar { width: 8px; }
-.ds-app-body::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.1); border-radius: 4px; }
 
 /* HUD panes float on the blurred live canvas */
 .ds-app .ds-hud {
@@ -1412,7 +1479,13 @@ body:has(.panel) { background: #06070A; }
 .ds-widget-bar-label { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--ds-text-2); }
 .ds-widget-bar-label strong { font-family: var(--ds-font-mono); font-weight: 500; color: var(--ds-text); }
 .ds-widget-bar-track { display: block; height: 4px; margin-top: 3px; background: rgba(255,255,255,0.08); }
-.ds-widget-bar-track > span { display: block; height: 100%; background: var(--ds-accent); box-shadow: 0 0 8px var(--ds-accent-glow); }
+.ds-widget-bar-track > span {
+  display: block;
+  height: 100%;
+  background: var(--ds-accent);
+  box-shadow: 0 0 8px var(--ds-accent-glow);
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
 .ds-widget-launch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ds-widget-launch-btn {
   display: flex; flex-direction: column; align-items: center; gap: 4px;

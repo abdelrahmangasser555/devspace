@@ -62,6 +62,31 @@ function seriesColor(series: ChartSeries, index: number): string {
   return series.color ?? TOKEN_COLORS[index % TOKEN_COLORS.length] ?? "var(--ds-accent)";
 }
 
+/** Alpha for ECharts gradients; works with #RGB, #RRGGBB, and rgb()/rgba(). */
+function colorWithAlpha(color: string, alpha: number): string {
+  const a = Math.max(0, Math.min(1, alpha));
+  const hex = color.trim();
+  if (hex.startsWith("rgba(") || hex.startsWith("rgb(")) {
+    const inner = hex.replace(/^rgba?\(/, "").replace(/\)$/, "");
+    const parts = inner.split(",").map((p) => p.trim());
+    if (parts.length >= 3) return `rgba(${parts[0]}, ${parts[1]}, ${parts[2]}, ${a})`;
+  }
+  if (hex.startsWith("#") && (hex.length === 7 || hex.length === 4)) {
+    const full = hex.length === 4 ? `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}` : hex;
+    const r = parseInt(full.slice(1, 3), 16);
+    const g = parseInt(full.slice(3, 5), 16);
+    const b = parseInt(full.slice(5, 7), 16);
+    if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) return `rgba(${r}, ${g}, ${b}, ${a})`;
+  }
+  return color;
+}
+
+function radialArcLength(value: number, circumference: number, strokeWidth: number): number {
+  const clamped = Math.max(0, Math.min(100, value)) / 100;
+  const arc = circumference * clamped;
+  return Math.max(0, arc - strokeWidth * clamped);
+}
+
 function useUid() {
   return "c" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
 }
@@ -113,7 +138,7 @@ export function ChartLegend(props: { series: ChartSeries[] }) {
 
 export function ChartFrame(props: { height?: number; children: ReactNode; className?: string; style?: CSSProperties }) {
   return (
-    <div className={`ec-frame ${props.className ?? ""}`} style={{ height: props.height ?? 200, ...props.style }}>
+    <div className={`ec-frame ${props.className ?? ""}`} style={{ height: props.height ?? 200, minHeight: 0, ...props.style }}>
       {props.children}
     </div>
   );
@@ -389,6 +414,7 @@ export function RadialMeterChart(props: {
             if (radius <= 4) return null;
             const circumference = 2 * Math.PI * radius;
             const value = Math.max(0, Math.min(100, item.value));
+            const arc = radialArcLength(value, circumference, stroke);
             const color = item.color ?? TOKEN_COLORS[index % TOKEN_COLORS.length];
             return (
               <g key={item.label}>
@@ -410,7 +436,7 @@ export function RadialMeterChart(props: {
                   stroke={color}
                   strokeWidth={stroke}
                   strokeLinecap="round"
-                  strokeDasharray={`${(circumference * value) / 100} ${circumference}`}
+                  strokeDasharray={`${arc} ${circumference}`}
                   filter={index === 0 ? `url(#${uid}-glow)` : undefined}
                 />
               </g>
@@ -542,7 +568,7 @@ export function EChartsTelemetry(props: {
               borderRadius: [2, 2, 0, 0],
               color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
                 { offset: 0, color },
-                { offset: 1, color: color + "55" },
+                { offset: 1, color: colorWithAlpha(color, 0.32) },
               ]),
             },
           };
@@ -558,8 +584,8 @@ export function EChartsTelemetry(props: {
           areaStyle: series.area
             ? {
                 color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                  { offset: 0, color: color + "66" },
-                  { offset: 1, color: color + "05" },
+                  { offset: 0, color: colorWithAlpha(color, 0.4) },
+                  { offset: 1, color: colorWithAlpha(color, 0.04) },
                 ]),
               }
             : undefined,
@@ -582,7 +608,7 @@ export function EChartsTelemetry(props: {
   }, []);
 
   useEffect(() => {
-    chartRef.current?.setOption(option, { notMerge: true });
+    chartRef.current?.setOption(option, { notMerge: false, lazyUpdate: true });
   }, [option]);
 
   return <div ref={ref} className="ec-frame" style={{ height: props.height ?? 220, width: "100%" }} />;
@@ -592,16 +618,17 @@ export function EChartsTelemetry(props: {
 export function MicroSparkline(props: { values: number[]; width?: number; height?: number; color?: string }) {
   const width = props.width ?? 72;
   const height = props.height ?? 20;
-  const max = Math.max(...props.values, 1);
-  const min = Math.min(...props.values, 0);
+  const values = props.values.length ? props.values : [0];
+  const max = Math.max(...values, 1);
+  const min = Math.min(...values, 0);
   const span = max - min || 1;
-  const points = props.values
-    .map((value, index) => {
-      const x = (index / Math.max(1, props.values.length - 1)) * width;
-      const y = height - ((value - min) / span) * (height - 2) - 1;
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(" ");
+  const pts = values.map((value, index) => {
+    const x = values.length === 1 ? width / 2 : (index / (values.length - 1)) * width;
+    const y = height - ((value - min) / span) * (height - 2) - 1;
+    return { x, y };
+  });
+  const plot = values.length === 1 ? [pts[0]!, { x: width, y: pts[0]!.y }] : pts;
+  const points = plot.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" style={{ display: "block" }}>
       <polyline points={points} fill="none" stroke={props.color ?? "var(--ds-accent)"} strokeWidth="1.4" strokeLinejoin="round" />
