@@ -26,7 +26,7 @@ Real pooled credentials never enter a user pod. Locally, the mock upstream retur
 
 ## Setup
 
-Requirements: Node 22, pnpm 10, Go 1.22, Rust stable, PostgreSQL 16, `curl`, `jq`. The admin app also needs the [Tauri Linux libraries](https://v2.tauri.app/start/prerequisites/).
+Requirements: Node 22, pnpm 10, Go 1.22, Rust stable, PostgreSQL 16, `curl`, `jq`. The admin app also needs the [Tauri Linux libraries](https://v2.tauri.app/start/prerequisites/). On Windows, run `pnpm setup:windows` once, then `pnpm dev`. That path does not need Bash or WSL.
 
 ```bash
 # Ubuntu example
@@ -62,6 +62,13 @@ When `DATABASE_URL` points at another host, `pnpm dev` skips the local Postgres 
 pnpm dev
 ```
 
+On Windows, from PowerShell in the repo root:
+
+```powershell
+pnpm setup:windows
+pnpm dev
+```
+
 That installs dependencies, migrates Postgres, creates the first admin, writes MCP configs, and starts the mock CLIProxyAPI, API, proxy, cloud app, MCP gateway, and every registered harness.
 
 Default admin (local only):
@@ -69,15 +76,18 @@ Default admin (local only):
 - email: `admin@devspace.local`
 - password: `change-me-admin`
 
-Admin desktop:
+Open the OS desktop in a browser (no Tauri):
+
+```bash
+pnpm open
+```
+
+Then visit http://127.0.0.1:1421 and sign in as `admin@devspace.local`.
+
+Native desktop apps:
 
 ```bash
 pnpm admin:dev
-```
-
-Dev-box desktop:
-
-```bash
 pnpm dev-box:dev
 ```
 

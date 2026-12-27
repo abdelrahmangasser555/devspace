@@ -50,6 +50,10 @@ async function ensureUser(pool: DbPool, user: SeedUser, passwordHash: string) {
     "INSERT INTO user_auth_methods (user_id, provider_id, enabled) VALUES ($1,'password',TRUE), ($1,'github',FALSE) ON CONFLICT DO NOTHING",
     [user.id],
   );
+  await pool.query(
+    "INSERT INTO identity_links (id, user_id, provider, subject) VALUES ($1,$2,'credential',$3) ON CONFLICT (provider, subject) DO NOTHING",
+    [newId("idn"), user.id, user.id],
+  );
   return user.id;
 }
 

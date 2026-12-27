@@ -4,12 +4,22 @@
   "private": true,
   "packageManager": "pnpm@10.15.0",
   "pnpm": {
-    "onlyBuiltDependencies": ["esbuild"]
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
   },
   "scripts": {
-    "dev": "bash scripts/dev.sh",
+    "dev": "node scripts/dev.mjs",
+    "dev:ui": "node scripts/dev.mjs --ui",
+    "open": "node scripts/dev.mjs --ui",
+    "setup:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/windows/setup.ps1",
+    "dev-box:web": "pnpm --filter @devspace/dev-box dev",
+    "admin:web": "pnpm --filter @devspace/admin-desktop dev",
     "migrate": "pnpm --filter @devspace/db migrate",
     "create-admin": "pnpm --filter @devspace/api create-admin",
+    "seed": "pnpm --filter @devspace/api seed",
+    "prepare": "husky",
+    "precommit": "pnpm lint",
     "lint": "pnpm -r --if-present lint && node scripts/check-deps.mjs && node scripts/check-agent-docs.mjs && node scripts/version.mjs check",
     "typecheck": "pnpm -r --if-present typecheck && (cd apps/ai-proxy && go test ./...) && cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings",
     "test": "bash scripts/ci-areas.sh",
@@ -25,6 +35,7 @@
     "dev-box:dev": "pnpm --filter @devspace/dev-box tauri:dev"
   },
   "devDependencies": {
+    "husky": "^9.1.7",
     "tsx": "^4.20.3"
   }
 }

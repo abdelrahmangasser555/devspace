@@ -6,6 +6,17 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const errors = [];
 
+/** Repo-relative paths always use POSIX slashes so checks work on Windows. */
+function repoRel(file) {
+  return relative(root, file).split("\\").join("/");
+}
+
+const BROWSER_SESSION_FILES = new Set([
+  "apps/dev-box/src/web-session.ts",
+  "apps/dev-box/src/transport.ts",
+  "apps/admin-desktop/src/transport.ts",
+]);
+
 function walk(dir, files = []) {
   if (!statSync(dir, { throwIfNoEntry: false })) return files;
   for (const entry of readdirSync(dir)) {
@@ -75,7 +86,7 @@ for (const item of packages) {
 
 const sourceFiles = walk(root).filter((path) => /\.(ts|tsx|js|mjs|go|rs)$/.test(path));
 for (const file of sourceFiles) {
-  const rel = relative(root, file);
+  const rel = repoRel(file);
   const text = readFileSync(file, "utf8");
   if (rel.startsWith("apps/") && /from ["']@devspace\/(api|ai-proxy|admin-desktop|dev-box|developer-web|mcp-gateway|cloud)["']/.test(text)) {
     errors.push(`${rel} imports another app`);
@@ -94,7 +105,8 @@ for (const file of sourceFiles) {
   if (
     (rel.startsWith("apps/admin-desktop/src/") || rel.startsWith("apps/dev-box/src/")) &&
     /fetch\(/.test(text) &&
-    !rel.includes("api-client")
+    !rel.includes("api-client") &&
+    !BROWSER_SESSION_FILES.has(rel)
   ) {
     errors.push(`${rel} calls fetch directly; use @devspace/api-client`);
   }
@@ -127,7 +139,7 @@ for (const file of sourceFiles) {
 
 const backendDb = ["apps/api/", "apps/cloud/", "packages/db/"];
 for (const file of sourceFiles) {
-  const rel = relative(root, file);
+  const rel = repoRel(file);
   const text = readFileSync(file, "utf8");
   if (
     (/from ["']@devspace\/db["']/.test(text) || /from ["']pg["']/.test(text)) &&

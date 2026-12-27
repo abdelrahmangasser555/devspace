@@ -4,7 +4,7 @@ Tauri 2 app for the person who uses the devbox. Area (e) owns this folder and `c
 
 The owner has not approved dashboard screens. Keep the shell: configurable API address, email/password and 2FA, signed-in user, and minimal stubs for usage meters and revocable tokens.
 
-API client calls, auth session handling, token actions, and usage grouping live in `crates/dev-box-core`. That crate has no Tauri or UI imports, so a later mobile app can reuse it. This app only renders the core snapshot. The webview must not hold the session cookie and must not call the API with `fetch`.
+API client calls, auth session handling, token actions, and usage grouping live in `crates/dev-box-core`. That crate has no Tauri or UI imports, so a later mobile app can reuse it. This app only renders the core snapshot. The Tauri webview must not hold the session cookie and must not call the API with `fetch`. Browser preview (`pnpm dev-box:web` / `pnpm open`) is the exception: it signs in through `fetch` with credentials against the local API so Windows and other machines can test the OS desktop without a native shell.
 
 The shared Rust session crate is `crates/desktop-session`. This app uses keychain service `devspace-dev-box`. Do not copy session code into this folder.
 

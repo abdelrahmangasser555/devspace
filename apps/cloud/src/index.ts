@@ -1,7 +1,7 @@
 import http from "node:http";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { createPool, newId, type DbPool } from "@devspace/db";
+import { createPool, loadRootEnv, newId, type DbPool } from "@devspace/db";
 import { z } from "zod";
 import { normalizeCloudPath } from "./paths.js";
 
@@ -214,8 +214,10 @@ export async function buildCloud(options: CloudOptions = {}) {
   };
 }
 
-const invoked = process.argv[1]?.includes("/cloud/");
-if (invoked && process.env.CLOUD_START === "1") {
+const invoked = /[/\\]cloud[/\\]/.test(process.argv[1] ?? "");
+const shouldStart = process.env.CLOUD_START === "1" || process.env.npm_lifecycle_event === "start";
+if (invoked && shouldStart) {
+  loadRootEnv();
   const port = Number(process.env.CLOUD_PORT ?? 3201);
   const cloud = await buildCloud();
   await cloud.listen(port, "0.0.0.0");

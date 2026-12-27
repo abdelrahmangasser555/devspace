@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadRootEnv } from "./load-root-env.js";
 import { createPool } from "./pool.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -75,6 +76,7 @@ export async function migrate(connectionString = migrationConnectionString()): P
 
 const invoked = process.argv[1] ? path.basename(process.argv[1]) : "";
 if (invoked === "migrate.ts" || invoked === "migrate.js") {
+  loadRootEnv();
   migrate().catch((err) => {
     console.error(err);
     process.exit(1);

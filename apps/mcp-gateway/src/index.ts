@@ -311,8 +311,9 @@ export async function buildGateway(options: GatewayOptions = {}) {
   };
 }
 
-const invoked = process.argv[1]?.includes("mcp-gateway");
-if (invoked && process.env.MCP_GATEWAY_START === "1") {
+const invoked = /mcp-gateway/.test(process.argv[1] ?? "");
+const shouldStart = process.env.MCP_GATEWAY_START === "1" || process.env.npm_lifecycle_event === "start";
+if (invoked && shouldStart) {
   gatewaySecret({});
   const port = Number(process.env.MCP_GATEWAY_PORT ?? 3200);
   const gateway = await buildGateway();

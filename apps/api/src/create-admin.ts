@@ -1,7 +1,9 @@
 import { hashPassword } from "better-auth/crypto";
-import { createPool, migrationConnectionString, newId } from "@devspace/db";
+import { createPool, loadRootEnv, migrationConnectionString, newId } from "@devspace/db";
 import { ensureAuthMethods, normalizeEmail, ownerCount } from "./identity.js";
 import { ADMINISTRATOR_ROLE_ID } from "./permissions.js";
+
+loadRootEnv();
 
 const email = process.env.ADMIN_EMAIL;
 const password = process.env.ADMIN_PASSWORD;

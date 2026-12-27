@@ -121,6 +121,11 @@ The owner asked for this layout. Choices made while building it:
 - `CLAUDE.md` only imports `AGENTS.md`, so Claude Code sessions that prefer `CLAUDE.md` still see the same guide.
 - Company dashboard is later and is not a folder yet.
 
+## Windows and browser local desktops (2026-12-27)
+
+- `pnpm setup:windows` installs the Windows toolchain and a portable Postgres. `pnpm dev` is `scripts/dev.mjs` on every OS so PowerShell does not need Bash.
+- Native Tauri still owns the session cookie. Browser preview on Vite 1420/1421 is a local-testing path: the API trusts those origins for CORS, and the UI uses `fetch` with credentials only when `__TAURI_INTERNALS__` is missing.
+
 ## Platform and fork versioning (2026-12-27)
 
 - The owner requested a `versioning` skill in every DevSpace codebase and a `sync` skill in both forks.
