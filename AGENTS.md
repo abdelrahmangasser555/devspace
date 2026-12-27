@@ -311,6 +311,7 @@ Development uses local Postgres or Neon. Production starts with self-hosted Post
 - `pnpm create-admin` — create the first admin (owner)
 - `pnpm seed` — insert demo users, servers, logs, quotas, and releases for local testing
 - `pnpm lint` — types plus dependency and agent-doc checks
+- `pnpm precommit` — same check as the Husky pre-commit hook (`pnpm lint`)
 - `pnpm typecheck` — TypeScript, Go, Rust fmt and clippy
 - `pnpm test` — unit tests for every workspace package and crate. API tests that need Postgres use `apps/api/src/test-harness.ts` so each file gets its own database and a free port.
 - `pnpm e2e` — end-to-end slice, needs the stack
