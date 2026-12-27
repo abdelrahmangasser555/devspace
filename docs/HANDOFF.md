@@ -1,7 +1,7 @@
 # DevSpace — Agent Handoff & Operations Guide
 
 > **Last updated:** 2026-12-27  
-> **Purpose:** Single turnkey reference for any coding agent picking up DevSpace. Covers product naming, locked vs. open architecture decisions, every repository and active branch/PR, exact run/test commands, what is already verified, and the ordered pending roadmap.
+> **Purpose:** Single turnkey reference for any coding agent picking up DevSpace. Covers product naming, locked architecture decisions, remaining open items, every repository and current pull-request state, exact run/test commands, what is already verified, and the ordered pending roadmap.
 
 ---
 
@@ -25,26 +25,47 @@
   - **Devsist** mounts `/workspaces` directly so it can read/edit files even while G3 Code is asleep.
   - **Devsist** connects to the **DevSpace G3 Code MCP harness** (`create_thread`, `send_prompt`, `get_thread_status`, `list_threads`). When Devsist dispatches coding work (single or multiple parallel threads), the MCP harness auto-wakes the user's G3 Code pod on demand and runs parallel threads in separate **git worktrees** so they never clobber each other's files.
 - **Desktop UI rules (locked 2026-12-26):** Preserved verbatim in root `AGENTS.md` (OS shell, no sidebars, no generic card grids, EvilCharts only, bespoke theme-unified app logos, 3 curated themes: Gaming, Sketchbook, Studio, with distinct theme-oriented widget UIs).
+- **Decision #3 — Central API hosting (locked 2026-12-27):**
+  - Run the stateless central API (`apps/api`) on the owner's laptop now.
+  - Then run the same service on the Roushdy k3s cluster during testing.
+  - When scaling, move the same container to a 24/7 online VPS (about $5–10/month).
+- **Decision #4 — OpenCode fork (locked 2026-12-27):** Skip the OpenCode fork for v1. G3 Code and Devsist cover v1.
+- **Decision #5 — Pooled AI subscriptions (locked 2026-12-27):**
+  - Use pooled AI subscriptions, starting with Claude, Codex, and Grok Build for 10 testers.
+  - Keep the same subscriptions as long as possible and scale gradually based on measured usage.
+  - Antigravity may be added later.
+  - No API credits at the start.
+  - Later, DevSpace subscriptions will include a separate API quota backed by OpenRouter or a similar provider. Each user gets one or more DevSpace API keys, mainly for the apps they build, and can still use OpenRouter directly if they want.
+  - **Current G3 Code state (verified 2026-12-27 against [`t3code` `devspace` `docs/devspace/README.md`](https://github.com/abdelrahmangasser555/t3code/blob/devspace/docs/devspace/README.md)):** pooled mode currently documents only Claude and Codex (`DEVSPACE_DEFAULT_PROVIDER` is `claude` or `codex`; Claude uses `/anthropic/v1/messages` and Codex uses `/codex/v1/responses`). Grok Build integration is still pending. This monorepo's `apps/ai-proxy` currently forwards only Claude and Codex as well.
+- **Database (locked 2026-12-27):**
+  - Keep Neon for development.
+  - Start production with self-hosted Postgres on the owner's cluster, to evaluate self-hosting and compare latency.
+  - The app should have caching.
+  - After the first few users, the owner may migrate production to Neon and continue scaling there.
+  - Keep the code on standard Postgres, switched through `DATABASE_URL`.
+  - Redis caching was suggested by an assistant and already appears in earlier architecture plans. If Redis is mentioned, treat it as a **proposal**, not a locked choice.
+- **Licence (locked 2026-12-27):** The owner chose to decide later. Do **not** add a `LICENSE` file.
 
-### Open decisions still to lock with the owner
-- **Decision #3 — Central API + Postgres hosting:** Proposed v1 = run `apps/api` as a stateless k3s pod on the test laptop / Roushdy cluster first (with Neon for dev, swappable via `DATABASE_URL`), then move the exact same container to a small ~$5–10/mo VPS when scaling or adding a second region. Needs final owner lock.
-- **Decision #4 — `opencode` fork:** Confirm skipping the `opencode` fork for v1 (G3 Code + Devsist cover v1).
-- **Decision #5 — Staged AI subscription & pooling plan:** Starting small for 5–10 testers, then scaling pooled accounts.
-- **Production DB choice & open-source license:** Still TBD by owner (do **not** add a `LICENSE` file until the owner chooses one).
+Final architecture sketch (being created by a separate process): [DevSpace Final Arch](https://evoked-prana-y86f.here.now/#sketch=devspace-final-arch).
+
+### Remaining open items
+- Open-source licence: decide later. Do not add a `LICENSE` file until the owner chooses one.
+- Caching store: caching is required; Redis remains a proposal, not a locked choice.
+- Grok Build in G3 Code pooled mode, and in `apps/ai-proxy`: still pending.
 
 ---
 
 ## 2. All Repositories & Active Branches / PRs
 
-| Repository | Default / Target Branch | Active Work Branch / PR | Status |
+| Repository | Default / Target Branch | Current PR / branch | Status |
 |---|---|---|---|
-| `abdelrahmangasser555/devspace` | `main` (protected, required check: `lint-types-test`) | `feat/versioning-skill-and-handoff-refresh` | [PR #14](https://github.com/abdelrahmangasser555/devspace/pull/14) is **merged into `main`** (`e7f10f7`): Devsist rename, distinct theme-oriented widget UIs (Gaming/Sketchbook/Studio), Sketchbook avatar contrast fix, `AGENTS.md` + `docs/HANDOFF.md`. The versioning branch adds the `versioning` skill, changelog, release procedure, and this handoff refresh. |
-| `abdelrahmangasser555/t3code` | `devspace` | [PR #1](https://github.com/abdelrahmangasser555/t3code/pull/1) (`feat/devspace-g3code-overlay`) | **Open into `devspace`.** Fork `main` and `devspace` are synced with upstream `pingdotgg/t3code:main` at `e161081`. Adds the minimal DevSpace overlay, configurable `DEVSPACE_CODE_APP_NAME` (default `G3 Code`), pooled/personal modes, G3 Code MCP harness, git worktree parallel threads, and the fork's `sync` and `versioning` skills. |
-| `abdelrahmangasser555/openbot` | `devspace` | [PR #3](https://github.com/abdelrahmangasser555/openbot/pull/3) (`feat/devspace-sync-versioning-skills`) | [PR #2](https://github.com/abdelrahmangasser555/openbot/pull/2) is **merged into `devspace`** (`8729a15`), building on PR #1: **Devsist** branding, clean-stop status fix, dual remote/local mode, shared `/workspaces` editing, G3 Code MCP bridge, release manifest script. The new branch adds the fork's `sync` and `versioning` skills. |
-| `abdelrahmangasser555/business` | `main` (private) | — | Business plan, pricing, cluster hardware rollout & architecture docs |
-| Live Sketchbook site | — | `https://evoked-prana-y86f.here.now/` | Public architecture & product sketches |
+| `abdelrahmangasser555/devspace` | `main` (protected, required check: `lint-types-test`) | none open | [PR #14](https://github.com/abdelrahmangasser555/devspace/pull/14) is **merged into `main`** (`e7f10f7`): Devsist rename, distinct theme-oriented widget UIs (Gaming/Sketchbook/Studio), Sketchbook avatar contrast fix, `AGENTS.md` + `docs/HANDOFF.md`. [PR #15](https://github.com/abdelrahmangasser555/devspace/pull/15) is **merged into `main`** (`9dcf1a9`): `versioning` skill, changelog, release procedure, and the previous handoff refresh. Verified 2026-12-27: no open pull requests. |
+| `abdelrahmangasser555/t3code` | `devspace` | none open | [PR #1](https://github.com/abdelrahmangasser555/t3code/pull/1) is **merged into `devspace`** (`27e0f24`). Fork `main` stays synced with upstream `pingdotgg/t3code:main` at `e161081`. The overlay adds configurable `DEVSPACE_CODE_APP_NAME` (default `G3 Code`), pooled/personal modes, G3 Code MCP harness, git worktree parallel threads, and the fork's `sync` and `versioning` skills. Verified 2026-12-27: no open pull requests. |
+| `abdelrahmangasser555/openbot` | `devspace` | none open | [PR #2](https://github.com/abdelrahmangasser555/openbot/pull/2) is **merged into `devspace`** (`8729a15`): **Devsist** branding, clean-stop status fix, dual remote/local mode, shared `/workspaces` editing, G3 Code MCP bridge, release manifest script. [PR #3](https://github.com/abdelrahmangasser555/openbot/pull/3) is **merged into `devspace`** (`ac0c2bf`): the fork's `sync` and `versioning` skills. Verified 2026-12-27: no open pull requests. |
+| `abdelrahmangasser555/business` | `main` (private) | — | Business plan, pricing, cluster hardware rollout & architecture docs. A separate process is updating this private repo; do not edit it from this public repository. |
+| Live Sketchbook site | — | `https://evoked-prana-y86f.here.now/` | Public architecture & product sketches. Final Arch sketch: [https://evoked-prana-y86f.here.now/#sketch=devspace-final-arch](https://evoked-prana-y86f.here.now/#sketch=devspace-final-arch) |
 
-This is a snapshot from 2026-12-27. Check GitHub for the current state of each pull request before starting work.
+This is a snapshot from 2026-12-27, after verifying GitHub. Check GitHub again before starting work.
 
 ### Sync and versioning skills
 
@@ -134,7 +155,7 @@ Roughly **50%+ of the v1 foundation** is built and verified:
 - **Real OS Explorer:** Backed by real API filesystem routes (`apps/api/src/routes/desktop.ts`), supporting navigation, editing, and preview.
 - **RBAC, Identity & Admin Control:** Email/password + 2FA, region-scoped roles, User Management pods with live PowerBarMeter quota sliders, Device X-Ray telemetry, Logs, and Releases screens.
 - **Go `ai-proxy` & MCP Gateway:** Working Go proxy with rate limits/usage tracking, custom MCP gateway (`apps/mcp-gateway`), and 3 registered harnesses (`test-echo`, `admin-control`, `servers-ops`).
-- **Merged Work:** DevSpace PR #14 is on `main`, and OpenBot PR #2 is on `openbot` `devspace`. G3 Code is synced to upstream `e161081`, but its overlay remains in open t3code PR #1 until the owner merges it.
+- **Merged Work (verified 2026-12-27):** DevSpace PR #14 and PR #15 are on `main` (`9dcf1a9`). G3 Code PR #1 is on `t3code` `devspace` (`27e0f24`). OpenBot PR #2 and PR #3 are on `openbot` `devspace` (`ac0c2bf`). No open pull requests remain on those three repositories.
 - **Versioning Process:** The `versioning` skill and `scripts/version.mjs` manage one synchronized platform version. Admin Releases accepts the forks' `<upstream>-devspace.<N>` versions. No platform or fork release has been published yet.
 - **Both Forks Verified End-to-End:** Joint E2E test verified real **OS Dev Box + Devsist + G3 Code** sharing one workspace: Devsist edited `README.md` directly (immediately visible in Explorer) and dispatched 2 parallel coding threads to G3 Code in separate git worktrees, while G3 Code kept DevSpace pooled provider settings locked.
 
@@ -142,15 +163,9 @@ Roughly **50%+ of the v1 foundation** is built and verified:
 
 ## 5. Ordered Pending Roadmap (Next Agent Steps)
 
-Before starting the roadmap, finish merging the remaining pull requests in this order:
+Architecture decisions #3, #4, and #5, the production database start, and the licence deferral were locked on 2026-12-27. The remaining pull requests listed in earlier handoff snapshots are merged: [G3 Code PR #1](https://github.com/abdelrahmangasser555/t3code/pull/1), [OpenBot PR #3](https://github.com/abdelrahmangasser555/openbot/pull/3), and [DevSpace PR #15](https://github.com/abdelrahmangasser555/devspace/pull/15). A separate process is creating the [Final Arch sketch](https://evoked-prana-y86f.here.now/#sketch=devspace-final-arch) and updating the private business repo. Do not edit the business repo, the forks, or the sketchbook from this work.
 
-1. [G3 Code PR #1](https://github.com/abdelrahmangasser555/t3code/pull/1) into `t3code` `devspace`.
-2. [OpenBot PR #3](https://github.com/abdelrahmangasser555/openbot/pull/3) into `openbot` `devspace`.
-3. The DevSpace `feat/versioning-skill-and-handoff-refresh` pull request into `devspace` `main`.
-
-Then lock architecture decisions #3, #4, and #5 with the owner and create the Final Arch sketch, updating the business docs and sketches with each decision.
-
-Execute the following after those steps:
+The next implementation step is the native dock launcher and release manifests:
 
 1. **Native External Dock Launcher & Release Manifest Integration (`apps/dev-box` + `crates/dev-box-core`):**
    - Wire OS Dev Box's dock & Quick Launch buttons (`g3-code`, `openbot`/Devsist) to spawn G3 Code and Devsist in separate managed native Tauri windows.
@@ -171,4 +186,6 @@ Execute the following after those steps:
    - Add macOS and Windows process discovery in Devsist's local launcher.
 5. **Hardware Cluster Rollout & Stress Testing:**
    - Deploy and stress-test full stack (K3s + Kata + Longhorn RWX + API + `ai-proxy` + user pods) on owner's spare Ubuntu laptop (16 GB RAM, 500 GB SSD).
-   - Scale to 2-PC cluster (verify Longhorn replication & failover), then 5-PC Roushdy cluster for initial 5–10 testers.
+   - Scale to 2-PC cluster (verify Longhorn replication & failover), then 5-PC Roushdy cluster for the initial 10 testers.
+   - Host the stateless central API on the owner's laptop first, then on the Roushdy k3s cluster during testing, then move the same container to a 24/7 VPS when scaling.
+   - Start production Postgres self-hosted on the owner's cluster, with caching. Keep Neon for development. After the first few users, production may move to Neon. Redis is a proposed cache, not a locked choice.

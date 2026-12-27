@@ -47,7 +47,7 @@ cp .env.example .env
 
 Local development can use the Postgres on this machine, with the URLs in `.env.example`. `pnpm dev` checks that Postgres is ready on `127.0.0.1:5432` when `DATABASE_URL` points at this machine.
 
-Development can also use a remote Postgres, including Neon. Production is not chosen yet, so the code stays standard Postgres. Put the real connection strings only in `.env`, never in the repo.
+Development can also use Neon. Production starts with self-hosted Postgres on the owner's cluster and may later move to Neon. The code stays standard Postgres and switches hosts through `DATABASE_URL`. Put the real connection strings only in `.env`, never in the repo.
 
 - `DATABASE_URL` is the address the API, the AI proxy, and the cloud app use. On a remote host that offers a pooler, this is the pooled address. Harnesses check tokens through the API and do not use this address.
 - `DATABASE_URL_DIRECT` is the direct address. Migrations and `pnpm create-admin` use it when it is set, and fall back to `DATABASE_URL`.

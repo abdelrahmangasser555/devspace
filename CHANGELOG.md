@@ -23,6 +23,7 @@ Current development version: **0.1.0**. No DevSpace version has been tagged or p
 
 ### Changed
 
+- Recorded the owner's 2026-12-27 architecture decisions for central API hosting, skipping the OpenCode fork, pooled AI subscriptions, the production database start, and the deferred licence. The next implementation step is the native dock launcher and release manifests.
 - Renamed the user-facing assistant from OpenBot to **Devsist**. Internal `openbot` identifiers remain for compatibility ([#14](https://github.com/abdelrahmangasser555/devspace/pull/14)).
 - The root `package.json` now declares the platform version, `0.1.0`, as the source for all synchronized platform versions.
 - Admin Releases accepts upstream-anchored fork versions such as `0.1.18-devspace.1` and `0.96.5-devspace.2`, in addition to existing plain numeric versions.

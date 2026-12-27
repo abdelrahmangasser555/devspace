@@ -1,26 +1,33 @@
 # Roadmap
 
-Milestones are in order. No dates. The owner still has to approve dashboard design (M0) before screens are built.
+Milestones are in order. No dates. Later dated notes override earlier milestone text. The live ordered pending work is also in `docs/HANDOFF.md`.
+
+## Current next step (2026-12-27)
+
+Architecture decisions #3, #4, and #5, the production database start, and the licence deferral are locked. See `docs/HANDOFF.md` and `docs/decisions.md`.
+
+The next implementation step is the **native dock launcher and release manifests**: wire OS Dev Box dock and Quick Launch to spawn G3 Code and Devsist in separate managed native windows, add automatic localhost port forwarding for remote Kata pods, and connect Admin Releases pinning and rollback to the fork release manifests and `docs/releases/compatibility.json`.
+
+After that, continue with cluster storage and workspace alignment, real MCP harnesses and cloud, native packaging, then hardware cluster rollout. Grok Build pooled-mode integration remains pending.
 
 ## Done now
 
 - Backend slice: sign-in, Postgres, hashed tokens, Go AI proxy, mock CLIProxyAPI, test harness. Landed on the identity branch history as PR #1.
 - Identity, roles, and region-scoped permissions, including the later security fixes on `cursor/identity-permissions-618d`.
 - This frame: repo map, dependency checks, harness registry, dashboard shells, agent guide, skills, and this plan.
+- Shared OS desktop shell, curated themes, Explorer, admin control, servers, connections, MCP gateway, cloud, G3 Code, and Devsist. See `docs/HANDOFF.md`.
 
 ## Next
 
-1. Owner reviews this frame pull request and PR #2 when ready. Do not merge them from this work.
-2. Keep the dashboard shells signing in against the current API.
-3. After M0 design approval, start M3 screens. M2 real AI accounts can proceed on the proxy without waiting for screens.
+1. Native dock launcher and release manifests (`apps/dev-box`, `crates/dev-box-core`, Admin Releases).
+2. Cluster storage and workspace alignment.
+3. Real MCP harnesses and the cloud component.
 
 ## Waiting on the owner
 
-- Approve dashboard design (M0).
-- Confirm merge of PR #2 and this frame pull request.
-- Confirm the reading that the first version has no image builds and no pods for users' containers.
-- Provide real AI accounts when M2 starts.
+- Choose an open-source licence later. Do not add a `LICENSE` file until then.
 - Confirm GitHub OAuth app credentials when GitHub sign-in is tested for real.
+- After the first few production users, decide whether to keep self-hosted Postgres or migrate production to Neon.
 
 ## M0 — Design approval
 
@@ -63,9 +70,9 @@ Goal: replace the mock upstream with real pooled accounts the user never sees.
 Folders: `apps/ai-proxy`, `deploy`.
 
 First tasks:
-- Point `CLIPROXY_URL` at a real CLIProxyAPI with one Claude account.
-- Repeat for Codex.
-- Record Cursor pass-through gaps from `docs/cursor-proxy-test.md`.
+- Point `CLIPROXY_URL` at a real CLIProxyAPI with pooled Claude, Codex, and Grok Build for the first testers.
+- Keep the same subscriptions as long as possible and scale from measured usage.
+- Record Cursor pass-through gaps from `docs/cursor-proxy-test.md`. Grok Build pooled mode in G3 Code is still pending.
 
 Depends on: M1.
 
