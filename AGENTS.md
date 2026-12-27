@@ -71,9 +71,11 @@ Everything below is on `main` or in the single combined pull request that lands 
 Current state (2026-12-27): Shared OS desktop shell (`packages/ui`), 3 curated themes (Gaming, Sketchbook, Studio) with distinct theme-oriented widget UIs, real API-backed Explorer, RBAC & User Management, Device X-Ray, Go `ai-proxy`, and both forks (G3 Code + Devsist) are built and jointly E2E verified. See `docs/HANDOFF.md` for the full status and ordered pending roadmap.
 
 - DevSpace [PR #14](https://github.com/abdelrahmangasser555/devspace/pull/14) (Devsist rename, theme-oriented widgets, agent handoff) is merged into `main` (`e7f10f7`).
-- OpenBot [PR #2](https://github.com/abdelrahmangasser555/openbot/pull/2) is merged into `openbot` `devspace` (`8729a15`).
-- The G3 Code fork is synced with upstream `pingdotgg/t3code:main` at `e161081`. [G3 Code PR #1](https://github.com/abdelrahmangasser555/t3code/pull/1) is open into `t3code` `devspace`.
+- DevSpace [PR #15](https://github.com/abdelrahmangasser555/devspace/pull/15) (versioning skill, changelog, release procedure) is merged into `main` (`9dcf1a9`).
+- OpenBot [PR #2](https://github.com/abdelrahmangasser555/openbot/pull/2) is merged into `openbot` `devspace` (`8729a15`). [OpenBot PR #3](https://github.com/abdelrahmangasser555/openbot/pull/3) (sync and versioning skills) is merged into `openbot` `devspace` (`ac0c2bf`).
+- The G3 Code fork is synced with upstream `pingdotgg/t3code:main` at `e161081`. [G3 Code PR #1](https://github.com/abdelrahmangasser555/t3code/pull/1) is merged into `t3code` `devspace` (`27e0f24`).
 - DevSpace is at development version `0.1.0`; no platform release has been published.
+- Architecture decisions #3, #4, and #5, the production database start, and the licence deferral were locked on 2026-12-27. See `docs/HANDOFF.md`. The next implementation step is the native dock launcher and release manifests.
 
 `main` is protected: a branch must be up to date with `main` and pass the `lint-types-test` check before it can merge, and force pushes and deletion are blocked.
 
@@ -291,7 +293,7 @@ These rules apply to both desktop apps: the dev-box (`apps/dev-box`) and the adm
 
 ## Database
 
-Development uses local Postgres or a remote Postgres such as Neon. Production is not chosen yet, so stay on standard Postgres.
+Development uses local Postgres or Neon. Production starts with self-hosted Postgres on the owner's cluster, and may later move to Neon. Stay on standard Postgres and switch hosts through `DATABASE_URL`. The app should have caching. Redis is a proposed cache, not a locked choice.
 
 - `DATABASE_URL` is the address for the API, the AI proxy, and other apps. On a pooled remote host this is the pooled address.
 - `DATABASE_URL_DIRECT` is the direct address. `pnpm migrate` and `pnpm create-admin` use it when it is set, and fall back to `DATABASE_URL`.
@@ -356,6 +358,7 @@ Development uses local Postgres or a remote Postgres such as Neon. Production is
 - `apps/mcp-gateway/README.md`, `apps/cloud/README.md`, `deploy/README.md`, `deploy/cluster/README.md`, `crates/installer/README.md`
 - Business architecture: https://github.com/abdelrahmangasser555/business/blob/main/devspace/architecture.md
 - Interactive sketchbook: https://evoked-prana-y86f.here.now/
+- Final Arch sketch: https://evoked-prana-y86f.here.now/#sketch=devspace-final-arch
 
 ## Forks
 

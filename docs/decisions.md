@@ -131,4 +131,14 @@ The owner asked for this layout. Choices made while building it:
 - The owner requested a `versioning` skill in every DevSpace codebase and a `sync` skill in both forks.
 - DevSpace releases the monorepo as one SemVer version. G3 Code and Devsist release independently as `<upstream>-devspace.<N>`.
 - `docs/releases/compatibility.json` records the tested combination. The procedure is in `.agents/skills/versioning/SKILL.md`.
-- G3 Code was synced with upstream `pingdotgg/t3code:main` at `e161081`; its overlay is in t3code PR #1 into `devspace`.
+- G3 Code was synced with upstream `pingdotgg/t3code:main` at `e161081`. [G3 Code PR #1](https://github.com/abdelrahmangasser555/t3code/pull/1) is merged into `t3code` `devspace` (`27e0f24`).
+
+## Owner architecture decisions (2026-12-27)
+
+Decisions #1 and #2 and the desktop UI rules stay locked as they were. The owner locked the remaining items below.
+
+- **Decision #3 — Central API hosting:** Run the stateless central API on the owner's laptop now, then on the Roushdy k3s cluster during testing, and move the same container to a 24/7 online VPS (about $5–10/month) when scaling.
+- **Decision #4 — OpenCode fork:** Skip the OpenCode fork for v1. G3 Code and Devsist cover v1.
+- **Decision #5 — Pooled AI subscriptions:** Use pooled AI subscriptions, starting with Claude, Codex, and Grok Build for 10 testers. Keep the same subscriptions as long as possible and scale gradually based on measured usage. Antigravity may be added later. No API credits at the start. Later, DevSpace subscriptions include a separate API quota backed by OpenRouter or a similar provider. Each user gets one or more DevSpace API keys, mainly for the apps they build, and can still use OpenRouter directly. G3 Code pooled mode currently documents only Claude and Codex, so Grok Build integration is still pending.
+- **Database:** Keep Neon for development. Start production with self-hosted Postgres on the owner's cluster to evaluate self-hosting and compare latency. The app should have caching. After the first few users, the owner may migrate production to Neon and continue scaling there. Keep the code on standard Postgres, switched through `DATABASE_URL`. Redis caching is a proposal, not a locked choice.
+- **Licence:** The owner chose to decide later. Do not add a `LICENSE` file.

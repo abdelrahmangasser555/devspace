@@ -51,3 +51,15 @@ Admin control APIs cover per-user apps and release channels, global feature swit
 ## Update 2026-12-25 — development database
 
 Development can use local Postgres or a remote Postgres such as Neon. Production is not chosen yet, so the code stays standard Postgres. Apps keep `DATABASE_URL`, which is the pooled address on a remote host that offers a pooler. Migrations and create-admin use `DATABASE_URL_DIRECT` when it is set. The pooled address is PgBouncer in transaction mode, so session advisory locks, session `SET`, temp tables, and `LISTEN`/`NOTIFY` are not used there. Unit tests in CI stay on local Postgres.
+
+## Update 2026-12-27 — owner architecture decisions
+
+This replaces the earlier notes that production hosting, the OpenCode fork, the pooled-subscription plan, the production database, and the licence were still open. Decisions #1 and #2 and the desktop UI rules stay as they were.
+
+- **Central API:** run the stateless central API on the owner's laptop now, then on the Roushdy k3s cluster during testing, and move the same container to a 24/7 online VPS (about $5–10/month) when scaling.
+- **OpenCode:** skip the OpenCode fork for v1. G3 Code and Devsist cover v1.
+- **Pooled AI:** use pooled AI subscriptions, starting with Claude, Codex, and Grok Build for 10 testers. Keep the same subscriptions as long as possible and scale gradually based on measured usage. Antigravity may be added later. No API credits at the start. Later, DevSpace subscriptions include a separate API quota backed by OpenRouter or a similar provider. Each user gets one or more DevSpace API keys, mainly for the apps they build, and can still use OpenRouter directly. As of 2026-12-27, G3 Code pooled mode documents only Claude and Codex, so Grok Build integration is still pending. `apps/ai-proxy` currently forwards only Claude and Codex.
+- **Database:** keep Neon for development. Start production with self-hosted Postgres on the owner's cluster to evaluate self-hosting and compare latency. The app should have caching. After the first few users, production may migrate to Neon and continue scaling there. Keep the code on standard Postgres, switched through `DATABASE_URL`. Redis caching is a proposal from earlier architecture plans, not a locked choice.
+- **Licence:** decide later. Do not add a `LICENSE` file.
+
+The next implementation step is the native dock launcher and release manifests. See `docs/HANDOFF.md`.
