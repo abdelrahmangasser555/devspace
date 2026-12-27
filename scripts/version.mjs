@@ -21,7 +21,7 @@ function fail(message) {
   process.exit(1);
 }
 
-const read = (path) => readFileSync(join(root, path), "utf8");
+const read = (path) => readFileSync(join(root, path), "utf8").replace(/\r\n/g, "\n");
 const json = (path) => JSON.parse(read(path));
 
 function parse(version) {
