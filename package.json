@@ -26,6 +26,7 @@
     "version:check": "node scripts/version.mjs check",
     "version:bump": "node scripts/version.mjs bump",
     "e2e": "bash scripts/e2e.sh",
+    "perf:check": "node scripts/perf/check-desktop-perf.mjs",
     "build": "pnpm -r --if-present build && (cd apps/ai-proxy && go build -o bin/ai-proxy ./cmd/ai-proxy)",
     "harness:create": "node scripts/create-harness.mjs",
     "harness:check": "pnpm exec tsx scripts/check-harnesses.mjs",
@@ -36,6 +37,7 @@
   },
   "devDependencies": {
     "husky": "^9.1.7",
+    "playwright": "^1.55.0",
     "tsx": "^4.20.3"
   }
 }

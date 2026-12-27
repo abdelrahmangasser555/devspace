@@ -1,4 +1,5 @@
-import { useEffect, useId, useState } from "react";
+import { useId } from "react";
+import { useDocumentMotionGate } from "../hooks/useDocumentMotionGate.js";
 import { DEFAULT_SCENE_ID, SCENE_REGISTRY } from "./scenes.js";
 
 /**
@@ -15,26 +16,12 @@ export function DesktopBackdrop(props: {
   bootLive?: boolean;
 }) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const [hidden, setHidden] = useState(() => typeof document !== "undefined" && document.visibilityState === "hidden");
-  const [reduced, setReduced] = useState(false);
-
-  useEffect(() => {
-    const onVisibility = () => setHidden(document.visibilityState === "hidden");
-    document.addEventListener("visibilitychange", onVisibility);
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const onMotion = () => setReduced(query.matches);
-    onMotion();
-    query.addEventListener("change", onMotion);
-    return () => {
-      document.removeEventListener("visibilitychange", onVisibility);
-      query.removeEventListener("change", onMotion);
-    };
-  }, []);
+  const motion = useDocumentMotionGate();
 
   const scene = (props.sceneId && SCENE_REGISTRY[props.sceneId]) || SCENE_REGISTRY[DEFAULT_SCENE_ID];
   if (!scene) return null;
   const Scene = scene.Component;
-  const paused = Boolean(props.paused) || hidden || reduced;
+  const paused = Boolean(props.paused) || motion.paused;
 
   return (
     <div
