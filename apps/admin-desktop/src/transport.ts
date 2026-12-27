@@ -1,12 +1,28 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ApiTransport } from "@devspace/api-client";
+import { cookieTransport, type ApiTransport } from "@devspace/api-client";
+import { runningInTauri } from "./runtime.js";
 
 type ApiResult = {
   status: number;
   body: string;
 };
 
+const STORAGE_KEY = "devspace-admin-api";
+const DEFAULT_API = "http://127.0.0.1:3001";
+
+function readApiBase(): string {
+  if (typeof localStorage === "undefined") return DEFAULT_API;
+  return localStorage.getItem(STORAGE_KEY) ?? DEFAULT_API;
+}
+
 export function tauriTransport(): ApiTransport {
+  if (!runningInTauri()) {
+    return {
+      request(path, init) {
+        return cookieTransport(readApiBase()).request(path, init);
+      },
+    };
+  }
   return {
     async request(path, init) {
       const result = await invoke<ApiResult>("api_request", {
@@ -23,18 +39,34 @@ export function tauriTransport(): ApiTransport {
 }
 
 export function getApiBase(): Promise<string> {
+  if (!runningInTauri()) return Promise.resolve(readApiBase());
   return invoke("get_api_base");
 }
 
 export function setApiBase(url: string): Promise<string> {
+  if (!runningInTauri()) {
+    const saved = url.replace(/\/$/, "") || DEFAULT_API;
+    localStorage.setItem(STORAGE_KEY, saved);
+    return Promise.resolve(saved);
+  }
   return invoke("set_api_base", { url });
 }
 
 /**
- * Raw API call through the Rust session (cookie stays in Rust). Used for admin
- * routes that the typed client does not wrap yet, such as the user list.
+ * Native Tauri keeps the session cookie in Rust. Browser preview uses cookies
+ * against the local API so Admin Desktop can be tested at http://127.0.0.1:1420.
  */
 export async function apiRequest<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  if (!runningInTauri()) {
+    const response = await fetch(`${readApiBase()}${path}`, {
+      method,
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error(`Request failed (${response.status})`);
+    return response.json() as Promise<T>;
+  }
   const result = await invoke<ApiResult>("api_request", {
     path,
     method,

@@ -1,13 +1,14 @@
 import { betterAuth } from "better-auth";
 import { Pool } from "pg";
 import { env } from "./env.js";
+import { localAppOrigins } from "./origins.js";
 
 export function createAuth(pool: Pool, options?: { allowSignUp?: boolean }) {
   return betterAuth({
     secret: env.authSecret,
     baseURL: env.authUrl,
     database: pool,
-    trustedOrigins: [env.adminOrigin, env.developerOrigin, "http://localhost:3002", "http://localhost:3003"],
+    trustedOrigins: localAppOrigins(env.adminOrigin, env.developerOrigin),
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 8,

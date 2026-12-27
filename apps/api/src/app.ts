@@ -23,6 +23,7 @@ import { registerConnectionsInternalRoutes } from "./routes/connections-internal
 import { registerHarnessTokenRoutes } from "./routes/harness-token.js";
 import { registerDesktopRoutes } from "./routes/desktop.js";
 import { registerDevboxFsRoutes } from "./routes/devbox-fs.js";
+import { localAppOrigins } from "./origins.js";
 
 export type AppDeps = {
   pool?: DbPool;
@@ -35,7 +36,7 @@ export async function buildApp(deps: AppDeps = {}) {
   const app = Fastify({ logger: process.env.NODE_ENV !== "test" });
 
   await app.register(cors, {
-    origin: [env.adminOrigin, env.developerOrigin, "http://localhost:3002", "http://localhost:3003"],
+    origin: localAppOrigins(env.adminOrigin, env.developerOrigin),
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],

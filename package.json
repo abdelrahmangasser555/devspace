@@ -7,9 +7,15 @@
     "onlyBuiltDependencies": ["esbuild"]
   },
   "scripts": {
-    "dev": "bash scripts/dev.sh",
+    "dev": "node scripts/dev.mjs",
+    "dev:ui": "node scripts/dev.mjs --ui",
+    "open": "node scripts/dev.mjs --ui",
+    "setup:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/windows/setup.ps1",
+    "dev-box:web": "pnpm --filter @devspace/dev-box dev",
+    "admin:web": "pnpm --filter @devspace/admin-desktop dev",
     "migrate": "pnpm --filter @devspace/db migrate",
     "create-admin": "pnpm --filter @devspace/api create-admin",
+    "seed": "pnpm --filter @devspace/api seed",
     "lint": "pnpm -r --if-present lint && node scripts/check-deps.mjs && node scripts/check-agent-docs.mjs && node scripts/version.mjs check",
     "typecheck": "pnpm -r --if-present typecheck && (cd apps/ai-proxy && go test ./...) && cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings",
     "test": "bash scripts/ci-areas.sh",

@@ -66,6 +66,7 @@ DevSpace uses one platform version, currently **`0.1.0` (unpublished)**. The for
 - **Rust stable** (`rustc >= 1.92`) with `rustfmt` and `clippy`
 - **PostgreSQL 16** (local or remote Neon)
 - **Linux desktop libs** (for Tauri builds): `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev pkg-config`
+- **Windows:** run `pnpm setup:windows` once. `pnpm dev` then starts the stack without Bash or WSL. Desktop apps need the MSVC Build Tools and WebView2.
 
 ### Environment setup (`.env`)
 ```bash
@@ -76,7 +77,7 @@ cp .env.example .env
 - **Local Postgres default:** `DATABASE_URL=postgres://devspace:devspace@127.0.0.1:5432/devspace`
 - **Neon / remote Postgres:** put pooled URL in `DATABASE_URL` and direct URL in `DATABASE_URL_DIRECT` (use `sslmode=verify-full`).
 - **Default local owner account:** `admin@devspace.local` / `change-me-admin` (`ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env`).
-- **Optional demo data:** set `DEVSPACE_SEED_DEMO=1` when starting the API to seed demo telemetry, logs, and releases.
+- **Optional demo data:** run `pnpm seed`, or set `DEVSPACE_SEED_DEMO=1` when starting the API, to seed demo users, telemetry, logs, and releases. Demo users use password `devspace-demo` unless `DEVSPACE_DEMO_PASSWORD` is set.
 
 ### Running the core stack (`devspace`)
 ```bash
@@ -93,12 +94,13 @@ pnpm dev            # starts API (3001), ai-proxy (8080), mock-cliproxy (8317),
   pnpm admin:dev      # Admin Desktop (Vite 1420 + Tauri shell)
   pnpm dev-box:dev    # OS Dev Box (Vite 1421 + Tauri shell)
   ```
-- **Vite browser preview mode (fast UI iteration / Playwright visual checks):**
+- **Browser preview (working sign-in, no Tauri):**
   ```bash
-  pnpm --filter @devspace/dev-box dev -- --port 1421
-  pnpm --filter @devspace/admin-desktop dev -- --port 1420
+  pnpm open            # stack + Dev Box http://127.0.0.1:1421 + Admin http://127.0.0.1:1420
+  pnpm dev-box:web
+  pnpm admin:web
   ```
-  *(Note: in browser mode without Tauri, desktop apps can run against the local API or mock transport; native cookie keychain lives in `crates/desktop-session`.)*
+  Sign in as `admin@devspace.local` / `change-me-admin`. The browser uses cookie `fetch` against the API. Native Tauri still keeps the session in Rust.
 
 ### Running G3 Code & Devsist in DevSpace mode
 - **G3 Code (`abdelrahmangasser555/t3code`):**

@@ -94,3 +94,54 @@ button, input {
   padding: 16px;
   margin-bottom: 16px;
 }
+
+html,
+body,
+#root {
+  min-height: 100vh;
+}
+
+html:has(.panel),
+html:has(.panel) body,
+html:has(.panel) #root,
+body:has(.panel) {
+  background: #06070A;
+  color: #F2F4F8;
+}
+
+body:has(.panel) .panel {
+  background: rgba(12, 14, 20, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #F2F4F8;
+  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.8);
+}
+
+body:has(.panel) .panel h1 {
+  font-family: "Chakra Petch", sans-serif;
+  letter-spacing: 0.06em;
+  color: #F2F4F8;
+}
+
+body:has(.panel) .panel .muted {
+  color: #B7BDC9;
+}
+
+body:has(.panel) .field {
+  color: #F2F4F8;
+}
+
+body:has(.panel) .field input {
+  background: rgba(0, 0, 0, 0.45);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #F2F4F8;
+}
+
+body:has(.panel) .actions button,
+body:has(.panel) .panel button {
+  background: var(--ds-accent, #FF1E3C);
+  color: #fff;
+}
+
+body:has(.panel) .error {
+  color: #FF8A9A;
+}

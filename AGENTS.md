@@ -45,7 +45,8 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `crates/installer` — SSH installer for K3s, Kata, and Longhorn
 - `deploy` — local mock and cluster files
 - `deploy/cluster` — K3s, Kata, Longhorn V1, and on-demand Devsist (openbot) and G3 Code (t3code) pods
-- `scripts` — local start, checks, harness commands
+- `scripts` — local start, checks, harness commands (`scripts/dev.mjs` on every OS, `scripts/dev.sh` on Linux)
+- `scripts/windows` — one-time Windows toolchain, WebView2, and local Postgres setup
 - `docs` — handoff (`docs/HANDOFF.md`), roadmap, decisions, architecture, parallel work
 - `docs/areas` — one docs and decisions folder per later area
 - `docs/parallel-work.md` — four later branches, ownership, merge order
@@ -78,7 +79,7 @@ Current state (2026-12-27): Shared OS desktop shell (`packages/ui`), 3 curated t
 
 ## Run it locally
 
-Requirements: Node 22, pnpm 10 (`corepack enable`), Go 1.22+, a current stable Rust toolchain with `rustfmt` and `clippy` (Tauri dependencies need rustc 1.92 or newer), and Postgres 16. On Linux the desktop apps also need `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev pkg-config`.
+Requirements: Node 22, pnpm 10 (`corepack enable`), Go 1.22+, a current stable Rust toolchain with `rustfmt` and `clippy` (Tauri dependencies need rustc 1.92 or newer), and Postgres 16. On Linux the desktop apps also need `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev pkg-config`. On Windows run `pnpm setup:windows` once; it installs Go, Rust, Visual Studio C++ Build Tools, WebView2, and a local Postgres under `%LOCALAPPDATA%\DevSpace`. `pnpm dev` uses Node and does not need Bash or WSL.
 
 1. Environment:
 
@@ -95,9 +96,10 @@ Requirements: Node 22, pnpm 10 (`corepack enable`), Go 1.22+, a current stable R
    pnpm install
    pnpm migrate        # applies 001-005, 010-016, 020-024, 030-031
    pnpm create-admin   # uses ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_NAME from .env
+   pnpm seed           # optional demo users, servers, logs, quotas, and releases
    ```
 
-3. Start the whole local stack with `pnpm dev`. It writes `.env` if missing, checks local Postgres, migrates, creates the admin, generates MCP configs, and starts:
+3. Start the whole local stack with `pnpm dev`. On Windows this uses `scripts/dev.mjs` and does not need Bash. It writes `.env` if missing, checks local Postgres, migrates, creates the admin, generates MCP configs, and starts:
 
    | Service | Address | Start alone |
    |---|---|---|
@@ -115,11 +117,14 @@ Requirements: Node 22, pnpm 10 (`corepack enable`), Go 1.22+, a current stable R
 4. Desktop apps (need the API running):
 
    ```bash
-   pnpm admin:dev      # admin desktop, Vite on 1420
-   pnpm dev-box:dev    # dev-box desktop, Vite on 1421
+   pnpm open           # API stack + browser Dev Box on 1421 and Admin on 1420
+   pnpm admin:web      # Admin in the browser, Vite on 1420
+   pnpm dev-box:web    # Dev Box in the browser, Vite on 1421
+   pnpm admin:dev      # native Admin Tauri
+   pnpm dev-box:dev    # native Dev Box Tauri
    ```
 
-   Sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env` (defaults `admin@devspace.local` / `change-me-admin`).
+   Sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env` (defaults `admin@devspace.local` / `change-me-admin`). Open **http://127.0.0.1:1421** for a working OS desktop without Tauri. The native apps still keep the session cookie in Rust.
 
 5. Try the MCP side. Create a DevSpace token for a signed-in user with `POST /v1/tokens`, export it as `DEVSPACE_TOKEN`, then:
 
@@ -299,8 +304,10 @@ Development uses local Postgres or a remote Postgres such as Neon. Production is
 
 <!-- commands -->
 - `pnpm dev` — start the local stack
+- `pnpm setup:windows` — install and prepare a Windows machine for local DevSpace
 - `pnpm migrate` — apply database migrations
 - `pnpm create-admin` — create the first admin (owner)
+- `pnpm seed` — insert demo users, servers, logs, quotas, and releases for local testing
 - `pnpm lint` — types plus dependency and agent-doc checks
 - `pnpm typecheck` — TypeScript, Go, Rust fmt and clippy
 - `pnpm test` — unit tests for every workspace package and crate. API tests that need Postgres use `apps/api/src/test-harness.ts` so each file gets its own database and a free port.
@@ -311,8 +318,11 @@ Development uses local Postgres or a remote Postgres such as Neon. Production is
 - `pnpm harness:connect` — connect as the main agent would
 - `bash scripts/start-harnesses.sh` — start every registered harness
 - `bash scripts/ci-areas.sh` — discover and run every area test
+- `pnpm open` — start the stack plus browser Dev Box (`http://127.0.0.1:1421`) and Admin (`http://127.0.0.1:1420`)
+- `pnpm admin:web` — Admin Vite preview
+- `pnpm dev-box:web` — Dev Box Vite preview
 - `pnpm admin:dev` — run the admin desktop app
-- `pnpm dev-box:dev` — run the dev-box desktop app
+- `pnpm dev-box:dev` — run the native Dev Box app
 <!-- /commands -->
 
 ## Skills

@@ -10,6 +10,8 @@ Current development version: **0.1.0**. No DevSpace version has been tagged or p
 
 ### Added
 
+- Windows setup (`pnpm setup:windows`) and a cross-platform `pnpm dev` launcher so the local stack and desktop apps can run without Bash or WSL. `pnpm open` serves a working Dev Box at `http://127.0.0.1:1421` with browser sign-in against the local API.
+- `pnpm seed` command that loads demo users, servers, logs, quotas, and releases for local desktop testing.
 - Versioning skill, synchronized version check and bump script, fork compatibility matrix, and a CI-gated GitHub Release procedure.
 - Shared OS desktop shell for OS Dev Box and Admin Desktop, with live animated SVG backgrounds, a top status bar, a bottom dock, and Gaming, Sketchbook, and Studio themes ([#13](https://github.com/abdelrahmangasser555/devspace/pull/13)).
 - Distinct widget UIs for each of the three themes, including matching previews in the Widgets drawer ([#14](https://github.com/abdelrahmangasser555/devspace/pull/14)).
