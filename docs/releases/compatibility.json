@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "devspaceVersion": "0.1.0",
+  "note": "Development snapshot recorded on 2026-12-27. These are source commits, not published release pins. Publish and test fork releases before marking an entry verified.",
+  "contracts": {
+    "launch": 1,
+    "status": 1,
+    "mcp": 1
+  },
+  "apps": {
+    "t3code": {
+      "displayName": "G3 Code",
+      "repository": "abdelrahmangasser555/t3code",
+      "branch": "devspace",
+      "status": "development",
+      "version": "0.1.18-devspace.1",
+      "upstreamVersion": "0.1.18",
+      "upstreamCommit": "e161081249813e72ec89ce90d3065544e9607bb1",
+      "tag": null,
+      "commit": "638c44d225f83dba693996c166a3b74684540272",
+      "channel": "canary",
+      "image": "ghcr.io/abdelrahmangasser555/t3code",
+      "imageDigest": null,
+      "previousVersion": null,
+      "contracts": {
+        "launch": 1,
+        "status": 1,
+        "mcp": 1
+      }
+    },
+    "openbot": {
+      "displayName": "Devsist",
+      "repository": "abdelrahmangasser555/openbot",
+      "branch": "devspace",
+      "status": "development",
+      "version": "0.96.5-devspace.2",
+      "upstreamVersion": "0.96.5",
+      "upstreamCommit": "ba20be447c266d91ad74874a83fd5fb17e62356b",
+      "tag": null,
+      "commit": "8729a15733b0242385ec9d6640939921ee8503d2",
+      "channel": "canary",
+      "image": "ghcr.io/abdelrahmangasser555/openbot",
+      "imageDigest": null,
+      "previousVersion": null,
+      "contracts": {
+        "launch": 1,
+        "status": 1,
+        "mcp": 1
+      }
+    }
+  }
+}

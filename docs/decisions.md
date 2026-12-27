@@ -120,3 +120,10 @@ The owner asked for this layout. Choices made while building it:
 - Claude Code reads `.claude/skills/`. Each skill there is a symlink to `.agents/skills/`, which stays the only source.
 - `CLAUDE.md` only imports `AGENTS.md`, so Claude Code sessions that prefer `CLAUDE.md` still see the same guide.
 - Company dashboard is later and is not a folder yet.
+
+## Platform and fork versioning (2026-12-27)
+
+- The owner requested a `versioning` skill in every DevSpace codebase and a `sync` skill in both forks.
+- DevSpace releases the monorepo as one SemVer version. G3 Code and Devsist release independently as `<upstream>-devspace.<N>`.
+- `docs/releases/compatibility.json` records the tested combination. The procedure is in `.agents/skills/versioning/SKILL.md`.
+- G3 Code was synced with upstream `pingdotgg/t3code:main` at `e161081`; its overlay is in t3code PR #1 into `devspace`.

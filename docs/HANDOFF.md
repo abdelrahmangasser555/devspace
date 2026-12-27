@@ -1,6 +1,6 @@
 # DevSpace — Agent Handoff & Operations Guide
 
-> **Last updated:** 2026-12-26  
+> **Last updated:** 2026-12-27  
 > **Purpose:** Single turnkey reference for any coding agent picking up DevSpace. Covers product naming, locked vs. open architecture decisions, every repository and active branch/PR, exact run/test commands, what is already verified, and the ordered pending roadmap.
 
 ---
@@ -38,11 +38,23 @@
 
 | Repository | Default / Target Branch | Active Work Branch / PR | Status |
 |---|---|---|---|
-| `abdelrahmangasser555/devspace` | `main` (protected, required check: `lint-types-test`) | `feat/devsist-theme-widgets-handoff` | Devsist rename, distinct theme-oriented widget UIs (Gaming/Sketchbook/Studio), Sketchbook avatar contrast fix, `AGENTS.md` + `docs/HANDOFF.md` |
-| `abdelrahmangasser555/t3code` | `devspace` | `feat/devspace-g3code-overlay` | Synced with upstream `pingdotgg/t3code`, minimal DevSpace overlay, configurable `DEVSPACE_CODE_APP_NAME` (default `G3 Code`), pooled/personal modes, G3 Code MCP harness, git worktree parallel threads |
-| `abdelrahmangasser555/openbot` | `devspace` | PR #2 (`feat/devspace-phase2-g3code-mcp`) | Built on PR #1; renamed user-facing branding to **Devsist**, clean-stop status fix, dual remote/local mode, shared `/workspaces` editing, G3 Code MCP bridge, release manifest script |
+| `abdelrahmangasser555/devspace` | `main` (protected, required check: `lint-types-test`) | `feat/versioning-skill-and-handoff-refresh` | [PR #14](https://github.com/abdelrahmangasser555/devspace/pull/14) is **merged into `main`** (`e7f10f7`): Devsist rename, distinct theme-oriented widget UIs (Gaming/Sketchbook/Studio), Sketchbook avatar contrast fix, `AGENTS.md` + `docs/HANDOFF.md`. The versioning branch adds the `versioning` skill, changelog, release procedure, and this handoff refresh. |
+| `abdelrahmangasser555/t3code` | `devspace` | [PR #1](https://github.com/abdelrahmangasser555/t3code/pull/1) (`feat/devspace-g3code-overlay`) | **Open into `devspace`.** Fork `main` and `devspace` are synced with upstream `pingdotgg/t3code:main` at `e161081`. Adds the minimal DevSpace overlay, configurable `DEVSPACE_CODE_APP_NAME` (default `G3 Code`), pooled/personal modes, G3 Code MCP harness, git worktree parallel threads, and the fork's `sync` and `versioning` skills. |
+| `abdelrahmangasser555/openbot` | `devspace` | [PR #3](https://github.com/abdelrahmangasser555/openbot/pull/3) (`feat/devspace-sync-versioning-skills`) | [PR #2](https://github.com/abdelrahmangasser555/openbot/pull/2) is **merged into `devspace`** (`8729a15`), building on PR #1: **Devsist** branding, clean-stop status fix, dual remote/local mode, shared `/workspaces` editing, G3 Code MCP bridge, release manifest script. The new branch adds the fork's `sync` and `versioning` skills. |
 | `abdelrahmangasser555/business` | `main` (private) | — | Business plan, pricing, cluster hardware rollout & architecture docs |
 | Live Sketchbook site | — | `https://evoked-prana-y86f.here.now/` | Public architecture & product sketches |
+
+This is a snapshot from 2026-12-27. Check GitHub for the current state of each pull request before starting work.
+
+### Sync and versioning skills
+
+| Repository | Skills |
+|---|---|
+| `abdelrahmangasser555/devspace` | [`versioning`](../.agents/skills/versioning/SKILL.md): platform SemVer, `CHANGELOG.md`, compatibility matrix, tags, and GitHub Releases. The existing [`sync-upstream-fork`](../.agents/skills/sync-upstream-fork/SKILL.md) skill describes the same sync from this repo's point of view. |
+| `abdelrahmangasser555/t3code` (G3 Code) | [`sync`](https://github.com/abdelrahmangasser555/t3code/blob/devspace/.cursor/skills/sync/SKILL.md), [`versioning`](https://github.com/abdelrahmangasser555/t3code/blob/devspace/.cursor/skills/versioning/SKILL.md) |
+| `abdelrahmangasser555/openbot` (Devsist) | [`sync`](https://github.com/abdelrahmangasser555/openbot/blob/devspace/.cursor/skills/sync/SKILL.md), [`versioning`](https://github.com/abdelrahmangasser555/openbot/blob/devspace/.cursor/skills/versioning/SKILL.md) |
+
+DevSpace uses one platform version, currently **`0.1.0` (unpublished)**. The forks use upstream-anchored versions, currently **`0.1.18-devspace.1`** for G3 Code and **`0.96.5-devspace.2`** for Devsist. See [`CHANGELOG.md`](../CHANGELOG.md) and [`docs/releases/compatibility.json`](releases/compatibility.json).
 
 ---
 
@@ -100,7 +112,7 @@ pnpm dev            # starts API (3001), ai-proxy (8080), mock-cliproxy (8317),
 ### Full CI verification (`lint-types-test`)
 Before opening or updating any PR targeting `main`, run every check that `.github/workflows/ci.yml` runs:
 ```bash
-pnpm lint                                      # workspace lint + check-deps + check-agent-docs
+pnpm lint                                      # workspace lint + check-deps + check-agent-docs + version check
 pnpm typecheck                                 # TS typecheck + Go test + cargo fmt --check + cargo clippy
 bash scripts/ci-areas.sh                       # all workspace & crate unit tests
 HARNESS_CHECK_SKIP_LIVE=1 pnpm harness:check   # structural harness check
@@ -122,18 +134,30 @@ Roughly **50%+ of the v1 foundation** is built and verified:
 - **Real OS Explorer:** Backed by real API filesystem routes (`apps/api/src/routes/desktop.ts`), supporting navigation, editing, and preview.
 - **RBAC, Identity & Admin Control:** Email/password + 2FA, region-scoped roles, User Management pods with live PowerBarMeter quota sliders, Device X-Ray telemetry, Logs, and Releases screens.
 - **Go `ai-proxy` & MCP Gateway:** Working Go proxy with rate limits/usage tracking, custom MCP gateway (`apps/mcp-gateway`), and 3 registered harnesses (`test-echo`, `admin-control`, `servers-ops`).
+- **Merged Work:** DevSpace PR #14 is on `main`, and OpenBot PR #2 is on `openbot` `devspace`. G3 Code is synced to upstream `e161081`, but its overlay remains in open t3code PR #1 until the owner merges it.
+- **Versioning Process:** The `versioning` skill and `scripts/version.mjs` manage one synchronized platform version. Admin Releases accepts the forks' `<upstream>-devspace.<N>` versions. No platform or fork release has been published yet.
 - **Both Forks Verified End-to-End:** Joint E2E test verified real **OS Dev Box + Devsist + G3 Code** sharing one workspace: Devsist edited `README.md` directly (immediately visible in Explorer) and dispatched 2 parallel coding threads to G3 Code in separate git worktrees, while G3 Code kept DevSpace pooled provider settings locked.
 
 ---
 
 ## 5. Ordered Pending Roadmap (Next Agent Steps)
 
-Execute these in order after the current PRs merge:
+Before starting the roadmap, finish merging the remaining pull requests in this order:
+
+1. [G3 Code PR #1](https://github.com/abdelrahmangasser555/t3code/pull/1) into `t3code` `devspace`.
+2. [OpenBot PR #3](https://github.com/abdelrahmangasser555/openbot/pull/3) into `openbot` `devspace`.
+3. The DevSpace `feat/versioning-skill-and-handoff-refresh` pull request into `devspace` `main`.
+
+Then lock architecture decisions #3, #4, and #5 with the owner and create the Final Arch sketch, updating the business docs and sketches with each decision.
+
+Execute the following after those steps:
 
 1. **Native External Dock Launcher & Release Manifest Integration (`apps/dev-box` + `crates/dev-box-core`):**
    - Wire OS Dev Box's dock & Quick Launch buttons (`g3-code`, `openbot`/Devsist) to spawn G3 Code and Devsist in separate managed native Tauri windows.
    - Implement automatic `localhost` port forwarding for remote Kata pods.
-   - Integrate Admin Releases version pinning and rollback manifests (`scripts/devspace/release.ts` outputs).
+   - Integrate Admin Releases version pinning and rollback manifests (`scripts/devspace/release.ts` outputs) and `docs/releases/compatibility.json`.
+   - Unify the `t3code` and `g3-code` release identifiers between `apps/api/src/routes/admin-releases.ts` and `apps/api/src/routes/desktop.ts`, and replace the development `:devspace` image tags with pinned digests.
+   - Optionally automate GitHub Release creation with a tag-triggered workflow that runs `lint-types-test`. Pushing workflow files requires GitHub `workflow` permission; releases are currently created with the manual procedure in the `versioning` skill.
 2. **Cluster Storage & Workspace Alignment (`deploy/cluster` + `apps/api` + `apps/dev-box`):**
    - Update pod templates and Longhorn manifests in `deploy/cluster/` to provision `ReadWriteMany` (`RWX`) `/workspaces` volumes shared between Devsist and G3 Code Kata VMs.
    - Standardize workspace root env variable naming across all three repos (`DEVSPACE_WORKSPACE_ROOT` vs `DEVSPACE_WORKSPACES_DIR`).

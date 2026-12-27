@@ -14,7 +14,7 @@ When a change alters architecture, structure, commands, contracts, or convention
 
 When you notice a procedure that will be repeated, create or improve a skill under `.agents/skills/` and list it below. If a skill is wrong, correct it immediately.
 
-Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/skills/`. Claude Code also needs the links in `.claude/skills/`. Do not copy skill text into a second tree.
+Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/skills/`. Claude Code also needs the links in `.claude/skills/`. The `versioning` skill also has a link in `.cursor/skills/`. Do not copy skill text into a second tree.
 
 ## Map
 
@@ -67,7 +67,12 @@ Everything below is on `main` or in the single combined pull request that lands 
 | Servers, node agent, installer, cluster | PR #6 | Servers APIs, analytics, `crates/node-agent`, `crates/installer`, `deploy/cluster`, `harnesses/servers-ops` |
 | Connections, MCP gateway, cloud | PR #5 | `/v1/connections`, `apps/mcp-gateway`, `apps/cloud`, API token checks for harnesses |
 
-Current state (2026-12-26): Shared OS desktop shell (`packages/ui`), 3 curated themes (Gaming, Sketchbook, Studio) with distinct theme-oriented widget UIs, real API-backed Explorer, RBAC & User Management, Device X-Ray, Go `ai-proxy`, and both forks (G3 Code + Devsist) are built and jointly E2E verified. See `docs/HANDOFF.md` for the full status and ordered pending roadmap.
+Current state (2026-12-27): Shared OS desktop shell (`packages/ui`), 3 curated themes (Gaming, Sketchbook, Studio) with distinct theme-oriented widget UIs, real API-backed Explorer, RBAC & User Management, Device X-Ray, Go `ai-proxy`, and both forks (G3 Code + Devsist) are built and jointly E2E verified. See `docs/HANDOFF.md` for the full status and ordered pending roadmap.
+
+- DevSpace [PR #14](https://github.com/abdelrahmangasser555/devspace/pull/14) (Devsist rename, theme-oriented widgets, agent handoff) is merged into `main` (`e7f10f7`).
+- OpenBot [PR #2](https://github.com/abdelrahmangasser555/openbot/pull/2) is merged into `openbot` `devspace` (`8729a15`).
+- The G3 Code fork is synced with upstream `pingdotgg/t3code:main` at `e161081`. [G3 Code PR #1](https://github.com/abdelrahmangasser555/t3code/pull/1) is open into `t3code` `devspace`.
+- DevSpace is at development version `0.1.0`; no platform release has been published.
 
 `main` is protected: a branch must be up to date with `main` and pass the `lint-types-test` check before it can merge, and force pushes and deletion are blocked.
 
@@ -208,6 +213,10 @@ Never edit an applied migration. Add a new file in your area's range. See `packa
 
 Every harness change is a release. Bump the version in the harness `manifest.json` and `package.json`, add `releases/<version>.md`, and record the version in `harnesses/registry.json`. The previous version stays in git and in `releases/` so the admin rollback screen can restore it. `pnpm harness:check` verifies this. See `.agents/skills/update-harness/SKILL.md`.
 
+## Platform versions and releases
+
+Use `.agents/skills/versioning/SKILL.md` for platform versions and releases. Add notable changes to `[Unreleased]` in `CHANGELOG.md` in the same pull request. Bump all platform files together with `pnpm version:bump` only when preparing a release; `pnpm version:check` verifies consistency and runs as part of `pnpm lint`. Record compatible G3 Code and Devsist releases in `docs/releases/compatibility.json`.
+
 ## Desktop UI rules (owner, locked 2026-12-26)
 
 These rules apply to both desktop apps: the dev-box (`apps/dev-box`) and the admin desktop (`apps/admin-desktop`). They are locked by the owner. Follow them in every UI change. If a request conflicts with them, ask the owner before building.
@@ -318,6 +327,7 @@ Development uses local Postgres or a remote Postgres such as Neon. Production is
 - `review-pull-request`
 - `update-architecture`
 - `create-skill`
+- `versioning`
 <!-- /skills -->
 
 ## Where to read more
@@ -325,6 +335,8 @@ Development uses local Postgres or a remote Postgres such as Neon. Production is
 - `docs/architecture.md` — architecture and dated updates
 - `docs/decisions.md` — decisions, including the custom MCP gateway choice
 - `docs/HANDOFF.md` — full agent handoff, locked decisions, runbook, and ordered pending roadmap
+- `CHANGELOG.md` — unreleased changes and release history
+- `docs/releases/compatibility.json` — compatible G3 Code and Devsist versions for this DevSpace version
 - `docs/cli-mcp.md` — connecting Claude Code, Codex, Cursor, and Devsist (openbot)
 - `docs/cli-connect.md`, `docs/cursor-proxy-test.md` — CLI and proxy checks
 - `docs/api-permissions.md` — API and permission contract
@@ -338,6 +350,13 @@ Development uses local Postgres or a remote Postgres such as Neon. Production is
 ## Forks
 
 T3 Code upstream: `pingdotgg/t3code`. OpenBot upstream: `openbot-hub/openbot`. Forks: `abdelrahmangasser555/t3code` and `abdelrahmangasser555/openbot`. Sync with `.agents/skills/sync-upstream-fork/SKILL.md`: fast-forward `main` to upstream, merge `main` into a new branch from `devspace`, and open a pull request into `devspace`. Never rebase or force-push `devspace`. Usage for T3 Code is `GET /v1/usage` on the AI proxy. MCP configs for both come from the harness registry. Nothing from those forks is copied into this repo.
+
+Both forks have their own `sync` and `versioning` skills:
+
+- G3 Code: [sync](https://github.com/abdelrahmangasser555/t3code/blob/devspace/.cursor/skills/sync/SKILL.md) and [versioning](https://github.com/abdelrahmangasser555/t3code/blob/devspace/.cursor/skills/versioning/SKILL.md).
+- Devsist: [sync](https://github.com/abdelrahmangasser555/openbot/blob/devspace/.cursor/skills/sync/SKILL.md) and [versioning](https://github.com/abdelrahmangasser555/openbot/blob/devspace/.cursor/skills/versioning/SKILL.md).
+
+Prefer the fork's own `sync` skill when working inside that fork. Preserve DevSpace changes and branding when resolving upstream conflicts, and add release notes for major upstream updates. Forks use `<upstream>-devspace.<N>` versions; this monorepo uses `vMAJOR.MINOR.PATCH`.
 
 **Frameless app overlay (v2).** A built-in app opens directly on the desktop, not inside a window box or tab frame. The live backdrop stays full-bleed and blurs slightly (blur 8px) under a light dark scrim, so the turbo fans remain visible. The app fills the space from just under the top status bar to just above the floating dock. Its only chrome is a minimal floating header: app name, a quiet i info button, and close. Esc or the active dock icon closes it. HUD sections float on that canvas with translucent surfaces (rgba(10, 12, 16, 0.55)) and 1px hairlines.
 

@@ -61,7 +61,12 @@ export function registerAdminReleaseRoutes({ app, pool, auth }: AppContext) {
     const version = typeof body.version === "string" ? body.version.trim() : "";
     const notes = typeof body.notes === "string" ? body.notes.trim() : "";
     const channel = body.channel ?? "stable";
-    if (!/^\d+\.\d+\.\d+$/.test(version)) return reply.code(400).send({ error: "version must be dotted numbers." });
+    // Keep accepting existing numeric versions, and accept the fork format <upstream>-devspace.<N>.
+    const legacyVersion = /^\d+\.\d+\.\d+$/.test(version);
+    const forkVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-devspace\.[1-9]\d*$/.test(version);
+    if (!legacyVersion && !forkVersion) {
+      return reply.code(400).send({ error: "version must be dotted numbers or <upstream>-devspace.<N>." });
+    }
     if (!notes) return reply.code(400).send({ error: "notes are required." });
     if (!isChannel(channel)) return reply.code(400).send({ error: "Unknown channel." });
     const duplicate = await pool.query(`SELECT id FROM app_releases WHERE app_id = $1 AND version = $2`, [appId, version]);
