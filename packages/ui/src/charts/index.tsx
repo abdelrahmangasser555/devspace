@@ -452,6 +452,68 @@ export function RadialMeterChart(props: {
   );
 }
 
+/** Day-by-hour activity as a 24-hour rhythm, not a raw heatmap grid. */
+export function ActivityRhythmChart(props: {
+  days: Array<{ day: string; hours: number[] }>;
+  height?: number;
+}) {
+  const uid = useUid();
+  const hours = Array.from({ length: 24 }, (_, hour) => {
+    const row: ChartDatum = { hour: String(hour).padStart(2, "0") };
+    for (const day of props.days) row[day.day] = day.hours[hour] ?? 0;
+    return row;
+  });
+  const peak = props.days.reduce(
+    (best, day) => {
+      day.hours.forEach((value, hour) => {
+        if (value > best.value) best = { day: day.day, hour, value };
+      });
+      return best;
+    },
+    { day: "—", hour: 0, value: 0 },
+  );
+  const series = props.days.map((day, index) => ({
+    key: day.day,
+    label: day.day,
+    color: TOKEN_COLORS[index % TOKEN_COLORS.length],
+  }));
+  return (
+    <div className="ds-rhythm">
+      <div className="ds-rhythm-peak">
+        <span>Peak</span>
+        <strong>
+          {peak.day} {String(peak.hour).padStart(2, "0")}:00
+        </strong>
+      </div>
+      <ChartFrame height={props.height ?? 220}>
+        <ResponsiveContainer width="100%" height="100%">
+          <RadarChart data={hours} outerRadius="70%">
+            <defs>
+              <GlowFilter id={`${uid}-rhythm`} />
+            </defs>
+            <PolarGrid stroke="var(--ds-line)" gridType="circle" />
+            <PolarAngleAxis dataKey="hour" tick={axisTick} />
+            <PolarRadiusAxis tick={false} axisLine={false} />
+            <Tooltip content={<EvilTooltip series={series} />} />
+            {series.map((item, index) => (
+              <Radar
+                key={item.key}
+                dataKey={item.key}
+                stroke={seriesColor(item, index)}
+                strokeWidth={index === 0 ? 1.8 : 1.2}
+                fill={seriesColor(item, index)}
+                fillOpacity={0.08}
+                filter={index === 0 ? `url(#${uid}-rhythm)` : undefined}
+                dot={false}
+              />
+            ))}
+          </RadarChart>
+        </ResponsiveContainer>
+      </ChartFrame>
+    </div>
+  );
+}
+
 /** EvilCharts radar telemetry chart. */
 export function RadarTelemetryChart(props: {
   data: ChartDatum[];

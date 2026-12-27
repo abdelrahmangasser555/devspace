@@ -12,7 +12,13 @@ const DEFAULT_API = "http://127.0.0.1:3001";
 
 function readApiBase(): string {
   if (typeof localStorage === "undefined") return DEFAULT_API;
-  return localStorage.getItem(STORAGE_KEY) ?? DEFAULT_API;
+  const stored = localStorage.getItem(STORAGE_KEY);
+  if (!stored) return DEFAULT_API;
+  try {
+    return normalizeApiBase(stored);
+  } catch {
+    return DEFAULT_API;
+  }
 }
 
 export function tauriTransport(): ApiTransport {
@@ -43,9 +49,24 @@ export function getApiBase(): Promise<string> {
   return invoke("get_api_base");
 }
 
+function normalizeApiBase(url: string): string {
+  const trimmed = url.trim().replace(/\/$/, "");
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error("API address must be a valid http:// or https:// URL.");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("API address must start with http:// or https://.");
+  }
+  if (!parsed.hostname) throw new Error("API address must include a host.");
+  return parsed.origin + (parsed.pathname === "/" ? "" : parsed.pathname.replace(/\/$/, ""));
+}
+
 export function setApiBase(url: string): Promise<string> {
   if (!runningInTauri()) {
-    const saved = url.replace(/\/$/, "") || DEFAULT_API;
+    const saved = normalizeApiBase(url || DEFAULT_API);
     localStorage.setItem(STORAGE_KEY, saved);
     return Promise.resolve(saved);
   }

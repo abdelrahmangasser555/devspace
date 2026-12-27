@@ -27,6 +27,7 @@ const existing = await pool.query(
 );
 
 let userId = existing.rows[0]?.id as string | undefined;
+const createdUser = !userId;
 if (!userId) {
   userId = newId("usr");
   await pool.query(
@@ -40,14 +41,12 @@ if (!userId) {
   );
 }
 
-const hashed = await hashPassword(password);
 const account = await pool.query(
   `SELECT id FROM account WHERE "userId" = $1 AND "providerId" = 'credential' LIMIT 1`,
   [userId],
 );
-if (account.rowCount) {
-  await pool.query(`UPDATE account SET password = $2, "updatedAt" = now() WHERE id = $1`, [account.rows[0].id, hashed]);
-} else {
+if (!account.rowCount) {
+  const hashed = await hashPassword(password);
   await pool.query(
     `INSERT INTO account (id, "accountId", "providerId", "userId", password)
      VALUES ($1,$2,'credential',$3,$4)`,
@@ -80,7 +79,7 @@ if ((await ownerCount(pool)) === 0) {
     );
     await pool.query(`UPDATE "user" SET role = 'admin', "updatedAt" = now() WHERE id = $1`, [userId]);
   }
-  console.log(`admin already exists: ${normalized}`);
+  console.log(createdUser ? `created admin ${normalized}` : `admin already exists: ${normalized}`);
 }
 
 const manifestPath = await writeLocalDevManifest(pool);

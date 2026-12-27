@@ -167,11 +167,15 @@ export function App() {
       <SignInPanel
         title="DevSpace admin"
         apiBaseUrl={state.apiBaseUrl}
+        apiBaseEditable
         busy={state.busy || state.status === "loading"}
         error={state.error}
         twoFactor={state.status === "two-factor"}
         setupRequired={state.status === "setup-2fa"}
         setupSecret={state.setupSecret}
+        onApiBaseUrlChange={(url) => {
+          void session.setApiBaseUrl(url);
+        }}
         onSignIn={(email, password) => session.signIn(email, password)}
         onVerifyTwoFactor={(code) => session.verifyTwoFactor(code)}
         onStartSetup={() => session.startTwoFactorSetup()}

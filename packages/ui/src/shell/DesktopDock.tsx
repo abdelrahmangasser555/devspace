@@ -2,7 +2,7 @@ import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { ResolvedDesktopApp, UserDesktopPreferences } from "../config/types.js";
 import { AnimatedIconHover } from "../icons/animated/index.js";
-import { dsSpringDock, dsSpringLayout } from "../motion/presets.js";
+import { dsSpringDock } from "../motion/presets.js";
 import { playHaptic } from "../sound/engine.js";
 
 const SIZES: Record<UserDesktopPreferences["dockSize"], number> = { compact: 42, regular: 50, large: 58 };
@@ -54,13 +54,6 @@ function DockItem(props: {
           whileTap={{ scale: 0.94 }}
           transition={dsSpringDock}
         >
-          {props.app.kind === "builtin" && !props.active ? (
-            <motion.span
-              layoutId={`ds-surface-${props.app.id}`}
-              className="ds-dock-surface"
-              transition={dsSpringLayout}
-            />
-          ) : null}
           <span className="ds-dock-logo" style={{ width: props.size - 6, height: props.size - 6 }}>
             {props.app.icon}
           </span>
@@ -117,10 +110,7 @@ export function DesktopDock(props: {
         )}
       </div>
       {props.companionApps.map((app) => (
-        <div className="ds-companion" key={app.id} data-app={app.id}>
-          <span className="ds-dock-edge" aria-hidden="true" />
-          <span className="ds-dock-fill" aria-hidden="true" />
-          <span className="ds-dock-ticks" aria-hidden="true" />
+        <div className="ds-companion ds-companion-bare" key={app.id} data-app={app.id}>
           <span className="ds-companion-aura" aria-hidden="true" />
           {renderItem(app, 99)}
         </div>

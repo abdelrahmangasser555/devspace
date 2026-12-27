@@ -66,7 +66,7 @@ export function DevsistBlobatar(props: DevsistBlobatarProps) {
   const palette = useMemo(
     () => ({
       head: props.accentColor,
-      bg: props.accentColor,
+      bg: "transparent",
     }),
     [props.accentColor],
   );

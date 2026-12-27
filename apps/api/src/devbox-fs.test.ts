@@ -89,6 +89,11 @@ test("devbox file system lists seeded projects, navigates, creates, edits and de
   assert.equal(read.json.content, "# Todo\n- ship v5\n");
   assert.equal(read.json.language, "markdown");
 
+  const image = await api("/v1/devbox/fs/file?path=/bbs/media/poster.png", { cookie: dev });
+  assert.equal(image.status, 200, JSON.stringify(image.json));
+  assert.equal(image.json.previewKind, "image");
+  assert.ok(typeof image.json.contentBase64 === "string" && image.json.contentBase64.length > 10);
+
   const del = await api("/v1/devbox/fs?path=/devspace/notes", { method: "DELETE", cookie: dev });
   assert.equal(del.status, 200);
   const gone = await api("/v1/devbox/fs/list?path=/devspace/notes", { cookie: dev });

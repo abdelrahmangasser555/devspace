@@ -10,6 +10,9 @@ Current development version: **0.1.0**. No DevSpace version has been tagged or p
 
 ### Added
 
+- Explorer image and video previews, a projects-and-recents rail, and an opaque Explorer surface.
+- Admin user expansion with identity first and tabbed observability for sessions, quotas, apps, servers, audit, tokens, mail, and roles.
+- Usage activity rhythm chart for day-by-hour intensity.
 - Windows setup (`pnpm setup:windows`) and a cross-platform `pnpm dev` launcher so the local stack and desktop apps can run without Bash or WSL. `pnpm open` serves a working Dev Box at `http://127.0.0.1:1421` with browser sign-in against the local API.
 - Husky pre-commit hook that runs `pnpm lint` before each commit.
 - `pnpm seed` command that loads demo users, servers, logs, quotas, and releases for local desktop testing.
@@ -23,6 +26,18 @@ Current development version: **0.1.0**. No DevSpace version has been tagged or p
 - Identity, sign-in, two-factor authentication, roles, tokens, and region-scoped permissions ([#2](https://github.com/abdelrahmangasser555/devspace/pull/2)).
 - Initial backend API ([#1](https://github.com/abdelrahmangasser555/devspace/pull/1)).
 - Agent handoff guide in `docs/HANDOFF.md` ([#14](https://github.com/abdelrahmangasser555/devspace/pull/14)).
+
+### Fixed
+
+- Engine boot intro eases in without a first-paint flash, and app chrome no longer jumps in from the dock.
+- Opening a built-in app stays in place and no longer flashes a horizontal scrollbar.
+- Gaming tabs, switches, and leftover rounded controls now follow the chamfered carbon look.
+- Devsist dock icon is the blobatar silhouette without a surrounding tile.
+- Sign-in uses dark surfaces and readable text on both desktop apps.
+- `pnpm create-admin` keeps an existing admin password and reports whether the account was created.
+- Sign-in API address is saved only after a complete valid URL is committed.
+- Demo seed fills a missing `abdelrahman@devspace.local` owner without rotating existing demo passwords.
+- Connections reports G3 Code and Devsist as unavailable until the native launcher exists.
 
 ### Changed
 

@@ -3,9 +3,9 @@
 @import "./desktop.css";
 
 :root {
-  color: #1b1f24;
-  background: #f4f6f8;
-  font-family: "Liberation Sans", "Noto Sans", sans-serif;
+  color: #f2f4f8;
+  background: #06070a;
+  font-family: "Geist", "Liberation Sans", "Noto Sans", sans-serif;
   line-height: 1.45;
 }
 
@@ -60,31 +60,35 @@ button, input {
 .panel {
   max-width: 420px;
   margin: 48px auto;
-  background: white;
-  border: 1px solid #d9e2ec;
+  background: rgba(12, 14, 20, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
   padding: 24px;
+  color: #f2f4f8;
 }
 
-.panel h1 { margin-top: 0; font-size: 22px; }
+.panel h1 { margin-top: 0; font-size: 22px; color: #f2f4f8; }
 
 .field {
   display: flex;
   flex-direction: column;
   gap: 6px;
   margin-bottom: 14px;
+  color: #f2f4f8;
 }
 
 .field input {
-  border: 1px solid #bcccdc;
+  border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 6px;
   padding: 8px 10px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #f2f4f8;
 }
 
 .actions { display: flex; gap: 8px; }
 
 .actions button, .panel button {
-  background: #1f2933;
+  background: var(--ds-accent, #ff1e3c);
   color: white;
   border: 0;
   border-radius: 6px;
@@ -92,22 +96,25 @@ button, input {
   cursor: pointer;
 }
 
-.error { color: #9b1c1c; }
+.error { color: #ff8a9a; }
 
-.muted { color: #52606d; }
+.muted { color: #b7bdc9; }
 
 .user-card {
-  background: white;
-  border: 1px solid #d9e2ec;
+  background: rgba(12, 14, 20, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
   padding: 16px;
   margin-bottom: 16px;
+  color: #f2f4f8;
 }
 
 html,
 body,
 #root {
   min-height: 100vh;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 html:has(.ds-signin),

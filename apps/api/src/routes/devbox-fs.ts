@@ -16,7 +16,38 @@ import type { AppContext } from "../context.js";
  */
 
 const MAX_FILE_BYTES = 512 * 1024;
+const MAX_MEDIA_BYTES = 8 * 1024 * 1024;
 const MAX_NAME = 120;
+
+const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico"]);
+const VIDEO_EXT = new Set(["mp4", "webm", "ogg", "mov", "m4v"]);
+const MIME: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  svg: "image/svg+xml",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  ogg: "video/ogg",
+  mov: "video/quicktime",
+  m4v: "video/mp4",
+};
+
+function previewKindFor(name: string): "image" | "video" | "text" | "binary" {
+  const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
+  if (IMAGE_EXT.has(ext)) return "image";
+  if (VIDEO_EXT.has(ext)) return "video";
+  return "text";
+}
+
+function mimeFor(name: string): string {
+  const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
+  return MIME[ext] ?? "application/octet-stream";
+}
 
 type Kind = "project" | "folder" | "file";
 
@@ -234,7 +265,27 @@ async function ensureUserRoot(pool: AppContext["pool"], userId: string) {
       await writeSeed(dir, seed);
     }
   }
+  await ensurePreviewMedia(root);
   return root;
+}
+
+async function ensurePreviewMedia(root: string) {
+  const mediaDir = path.join(root, "bbs", "media");
+  await fs.mkdir(mediaDir, { recursive: true });
+  const assetDir = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "..", "preview-media");
+  for (const name of ["poster.png", "clip.mp4"]) {
+    const target = path.join(mediaDir, name);
+    try {
+      await fs.stat(target);
+    } catch {
+      const source = path.join(assetDir, name);
+      try {
+        await fs.copyFile(source, target);
+      } catch {
+        /* preview assets are optional in partial checkouts */
+      }
+    }
+  }
 }
 
 async function projectMeta(pool: AppContext["pool"], userId: string) {
@@ -372,17 +423,23 @@ export function registerDevboxFsRoutes({ app, pool, auth }: AppContext) {
         const st = await fs.stat(target).catch(() => null);
         if (!st) throw new FsError(404, "File not found.");
         if (!st.isFile()) throw new FsError(400, "That path is a folder.");
-        if (st.size > MAX_FILE_BYTES) throw new FsError(413, "File is too large to preview.");
+        const name = parts[parts.length - 1]!;
+        const kind = previewKindFor(name);
+        const media = kind === "image" || kind === "video";
+        if (st.size > (media ? MAX_MEDIA_BYTES : MAX_FILE_BYTES)) throw new FsError(413, "File is too large to preview.");
         const buf = await fs.readFile(target);
-        const binary = buf.subarray(0, 8000).includes(0);
-        const lang = languageFor(parts[parts.length - 1]!);
+        const binary = media || buf.subarray(0, 8000).includes(0);
+        const lang = languageFor(name);
         return {
           path: virtualPath(parts),
-          name: parts[parts.length - 1],
+          name,
           size: st.size,
           updatedAt: st.mtime.toISOString(),
           binary,
-          content: binary ? "" : buf.toString("utf8"),
+          previewKind: media ? kind : binary ? "binary" : "text",
+          mime: media ? mimeFor(name) : binary ? "application/octet-stream" : "text/plain",
+          content: binary && !media ? "" : media ? "" : buf.toString("utf8"),
+          contentBase64: media ? buf.toString("base64") : undefined,
           ...lang,
         };
       } catch (err) {

@@ -1,7 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AnimatedIconHover, CloseIcon } from "../icons/animated/index.js";
-import { dsFadePanel, dsSpringSurface } from "../motion/presets.js";
 import { IconButton, InfoHint } from "./controls.js";
 
 export type DesktopWindowProps = {
@@ -26,19 +25,14 @@ export function DesktopWindow(props: DesktopWindowProps) {
   return (
     <motion.section
       className="ds-app"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1, transition: { duration: 0.2 } }}
-      exit={{ opacity: 0, transition: { duration: 0.16 } }}
+      initial={{ opacity: 0, scale: 0.985 }}
+      animate={{ opacity: 1, scale: 1, transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] } }}
+      exit={{ opacity: 0, scale: 0.99, transition: { duration: 0.16 } }}
       role="dialog"
       aria-label={props.title}
     >
-      <motion.div
-        layoutId={`ds-surface-${props.appId}`}
-        className="ds-app-surface"
-        style={{ borderRadius: 14 }}
-        transition={dsSpringSurface}
-      >
-        <motion.div className="ds-app-inner" initial={dsFadePanel.initial} animate={dsFadePanel.animate} exit={dsFadePanel.exit}>
+      <div className="ds-app-surface">
+        <div className="ds-app-inner">
           <header className="ds-app-head">
             <div className="ds-app-title">
               {props.icon ? <span className="ds-app-icon">{props.icon}</span> : null}
@@ -54,8 +48,8 @@ export function DesktopWindow(props: DesktopWindowProps) {
             </div>
           </header>
           <div className="ds-app-body">{props.children}</div>
-        </motion.div>
-      </motion.div>
+        </div>
+      </div>
     </motion.section>
   );
 }

@@ -24,12 +24,13 @@ export function DesktopBootGate(props: DesktopBootGateProps) {
   const [devTick, setDevTick] = useState(0);
   const dev = useMemo(() => getDevToolState(), [devTick]);
   const [reduced, setReduced] = useState(false);
-  const [phase, setPhase] = useState<BootPhase>("complete");
-  const [contentReady, setContentReady] = useState(true);
-  const [playBoot, setPlayBoot] = useState(false);
-  const [terminalVisible, setTerminalVisible] = useState<"on" | "fade" | "off">("off");
+  const bootOnMount = typeof window !== "undefined" && shouldPlayBootSession();
+  const [phase, setPhase] = useState<BootPhase>(bootOnMount ? "terminal" : "complete");
+  const [contentReady, setContentReady] = useState(!bootOnMount);
+  const [playBoot, setPlayBoot] = useState(bootOnMount);
+  const [terminalVisible, setTerminalVisible] = useState<"on" | "fade" | "off">(bootOnMount ? "on" : "off");
   const userScene = props.sceneId ?? DEFAULT_SCENE_ID;
-  const [sceneId, setSceneId] = useState(userScene);
+  const [sceneId, setSceneId] = useState(bootOnMount ? ENGINE_SCENE_ID : userScene);
   const showDevTool =
     typeof import.meta !== "undefined" && Boolean((import.meta as { env?: { DEV?: boolean } }).env?.DEV);
 

@@ -22,6 +22,7 @@ import {
   refreshDashboard,
   revokeToken,
   signIn,
+  setApiBase,
   signOut,
   startTwoFactorSetup,
   verifyTwoFactor,
@@ -219,11 +220,19 @@ export function App() {
     <SignInPanel
       title="DevSpace dev-box"
       apiBaseUrl={state.apiBaseUrl}
+      apiBaseEditable
       busy={busy || state.status === "loading"}
       error={state.error}
       twoFactor={state.status === "two-factor"}
       setupRequired={state.status === "setup-2fa"}
       setupSecret={state.setupSecret}
+      onApiBaseUrlChange={(url) => {
+        void setApiBase(url)
+          .then((saved) => setState((current) => ({ ...current, apiBaseUrl: saved, error: null })))
+          .catch((error: unknown) =>
+            setState((current) => ({ ...current, error: error instanceof Error ? error.message : "Could not save the API address." })),
+          );
+      }}
       onSignIn={(email, password) => run(() => signIn(email, password))}
       onVerifyTwoFactor={(code) => run(() => verifyTwoFactor(code))}
       onStartSetup={() => run(startTwoFactorSetup)}
