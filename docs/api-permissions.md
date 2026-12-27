@@ -78,7 +78,7 @@ Public sign-up is disabled.
 |---|---|---|
 | GET | `/v1/admin/users?q=` | `users.view` |
 | POST | `/v1/admin/users` | `users.create` |
-| GET | `/v1/admin/users/:id` | `users.view` |
+| GET | `/v1/admin/users/:id` | `users.view` (includes sessions, emails, workspaces, apps, pins, audit, tokens, and quotas the caller may see) |
 | PATCH | `/v1/admin/users/:id` | `users.edit` |
 | POST | `/v1/admin/users/:id/disable` | `users.disable` |
 | POST | `/v1/admin/users/:id/enable` | `users.disable` |

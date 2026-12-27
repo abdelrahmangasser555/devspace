@@ -29,6 +29,28 @@ export function SignInPanel(props: SignInPanelProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
+  const [apiDraft, setApiDraft] = useState(props.apiBaseUrl);
+  const [apiError, setApiError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setApiDraft(props.apiBaseUrl);
+  }, [props.apiBaseUrl]);
+
+  function commitApiAddress() {
+    if (!props.apiBaseEditable || !props.onApiBaseUrlChange) return;
+    const next = apiDraft.trim();
+    try {
+      const parsed = new URL(next);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        setApiError("Use an http:// or https:// address.");
+        return;
+      }
+      setApiError(null);
+      props.onApiBaseUrlChange(parsed.origin + (parsed.pathname === "/" ? "" : parsed.pathname.replace(/\/$/, "")));
+    } catch {
+      setApiError("Enter a complete API address before saving.");
+    }
+  }
 
   const shellStyle = useMemo(
     () => themeCssVariables(theme, accent?.id) as CSSProperties,
@@ -74,6 +96,29 @@ export function SignInPanel(props: SignInPanelProps) {
 
           {phase === "credentials" ? (
             <>
+              {props.apiBaseEditable ? (
+                <label className="ds-signin-field">
+                  <span>API</span>
+                  <span className="ds-signin-input-wrap">
+                    <input
+                      value={apiDraft}
+                      onChange={(event) => setApiDraft(event.target.value)}
+                      onBlur={() => commitApiAddress()}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          commitApiAddress();
+                        }
+                      }}
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder="http://127.0.0.1:3001"
+                      aria-label="API address"
+                    />
+                  </span>
+                  {apiError ? <span className="ds-signin-error">{apiError}</span> : null}
+                </label>
+              ) : null}
               <label className="ds-signin-field">
                 <span>Email</span>
                 <span className="ds-signin-input-wrap">

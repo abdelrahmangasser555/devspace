@@ -333,8 +333,8 @@ export function registerDesktopRoutes({ app, pool, auth }: AppContext) {
       github: { connected: Boolean(github.rowCount), login: github.rowCount ? user.email : null },
       mcpServers: mcp.rows.map((row) => ({ id: row.id, name: row.name, kind: row.kind, status: "connected" })),
       bridges: [
-        { id: "g3-code", name: "G3 Code", status: "ready", detail: "Launches as a native app" },
-        { id: "openbot", name: "Devsist", status: "ready", detail: "Default Devsist instance" },
+        { id: "g3-code", name: "G3 Code", status: "unavailable", detail: "Native launcher is not wired yet" },
+        { id: "openbot", name: "Devsist", status: "unavailable", detail: "Native launcher is not wired yet" },
       ],
     };
   });

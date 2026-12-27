@@ -20,7 +20,6 @@ export type FsEntry = {
 };
 
 type ListResponse = { path: string; entries: FsEntry[]; projects: FsEntry[] };
-type TreeNode = { name: string; path: string; kind: "project" | "folder"; children?: TreeNode[] };
 type FileResponse = {
   path: string;
   name: string;
@@ -29,7 +28,28 @@ type FileResponse = {
   binary: boolean;
   content: string;
   language: string | null;
+  previewKind?: "image" | "video" | "text" | "binary";
+  mime?: string;
+  contentBase64?: string;
 };
+type RecentFile = { path: string; name: string; openedAt: string };
+
+const RECENTS_KEY = "devspace.explorer.recents";
+
+function loadRecents(): RecentFile[] {
+  try {
+    const raw = localStorage.getItem(RECENTS_KEY);
+    return raw ? (JSON.parse(raw) as RecentFile[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecent(file: RecentFile) {
+  const next = [file, ...loadRecents().filter((item) => item.path !== file.path)].slice(0, 12);
+  localStorage.setItem(RECENTS_KEY, JSON.stringify(next));
+  return next;
+}
 
 const enc = (p: string) => encodeURIComponent(p);
 
@@ -75,54 +95,15 @@ function EntryGlyph({ entry }: { entry: FsEntry }) {
   return <FolderGlyph project={entry.kind === "project"} />;
 }
 
-function TreeBranch(props: {
-  node: TreeNode;
-  depth: number;
-  current: string;
-  expanded: Set<string>;
-  toggle: (p: string) => void;
-  navigate: (p: string) => void;
-}) {
-  const open = props.expanded.has(props.node.path);
-  const active = props.current === props.node.path;
-  const kids = props.node.children ?? [];
-  return (
-    <div className="ds-fs-tree-branch">
-      <div className={"ds-fs-tree-row " + (active ? "is-active" : "")} style={{ paddingLeft: 6 + props.depth * 14 }}>
-        <button
-          type="button"
-          className="ds-fs-tree-caret"
-          aria-label={(open ? "Collapse " : "Expand ") + props.node.name}
-          aria-expanded={open}
-          onClick={() => props.toggle(props.node.path)}
-          disabled={!kids.length}
-        >
-          {kids.length ? (open ? "▾" : "▸") : ""}
-        </button>
-        <button type="button" className="ds-fs-tree-name" onClick={() => props.navigate(props.node.path)}>
-          <FolderGlyph project={props.node.kind === "project"} />
-          <span>{props.node.name}</span>
-        </button>
-      </div>
-      {open
-        ? kids.map((child) => (
-            <TreeBranch key={child.path} node={child} depth={props.depth + 1} current={props.current} expanded={props.expanded} toggle={props.toggle} navigate={props.navigate} />
-          ))
-        : null}
-    </div>
-  );
-}
-
 export function ExplorerApp({ data }: { data: { api: Api; userName: string; onDataChanged?: () => void } }) {
   const api = data.api;
   const [cwd, setCwd] = useState("/");
   const [listing, setListing] = useState<ListResponse | null>(null);
-  const [tree, setTree] = useState<TreeNode[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"list" | "grid">("list");
-  const [expanded, setExpanded] = useState<Set<string>>(new Set(["/devspace"]));
+  const [recents, setRecents] = useState<RecentFile[]>(() => (typeof localStorage === "undefined" ? [] : loadRecents()));
   const [selected, setSelected] = useState<string | null>(null);
   const [file, setFile] = useState<FileResponse | null>(null);
   const [draft, setDraft] = useState("");
@@ -137,12 +118,8 @@ export function ExplorerApp({ data }: { data: { api: Api; userName: string; onDa
     async (path: string) => {
       setLoading(true);
       try {
-        const [list, t] = await Promise.all([
-          api<ListResponse>("/v1/devbox/fs/list?path=" + enc(path)),
-          api<{ tree: TreeNode[] }>("/v1/devbox/fs/tree?depth=4"),
-        ]);
+        const list = await api<ListResponse>("/v1/devbox/fs/list?path=" + enc(path));
         setListing(list);
-        setTree(t.tree);
         setError(null);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Could not load files.");
@@ -175,13 +152,6 @@ export function ExplorerApp({ data }: { data: { api: Api; userName: string; onDa
         setHistIdx(next.length - 1);
         return next;
       });
-      // expand ancestors in the tree
-      setExpanded((prev) => {
-        const next = new Set(prev);
-        const parts = path.split("/").filter(Boolean);
-        for (let i = 1; i <= parts.length; i++) next.add("/" + parts.slice(0, i).join("/"));
-        return next;
-      });
     },
     [histIdx],
   );
@@ -201,6 +171,7 @@ export function ExplorerApp({ data }: { data: { api: Api; userName: string; onDa
       const f = await api<FileResponse>("/v1/devbox/fs/file?path=" + enc(entry.path));
       setFile(f);
       setDraft(f.content);
+      setRecents(saveRecent({ path: entry.path, name: entry.name, openedAt: new Date().toISOString() }));
       playHaptic("windowOpen");
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Could not open file.");
@@ -308,7 +279,7 @@ export function ExplorerApp({ data }: { data: { api: Api; userName: string; onDa
 
   return (
     <div className="ds-fs" data-preview-open={file ? "true" : "false"}>
-      <aside className="ds-fs-side" aria-label="Projects and folders">
+      <aside className="ds-fs-side" aria-label="Projects and recent files">
         <div className="ds-fs-side-title">Projects</div>
         <ul className="ds-fs-projects">
           {projects.map((p) => {
@@ -333,34 +304,34 @@ export function ExplorerApp({ data }: { data: { api: Api; userName: string; onDa
             );
           })}
         </ul>
-        <div className="ds-fs-side-title">Folders</div>
-        <div className="ds-fs-tree" role="tree">
-          <div className={"ds-fs-tree-row " + (cwd === "/" ? "is-active" : "")} style={{ paddingLeft: 6 }}>
-            <span className="ds-fs-tree-caret" />
-            <button type="button" className="ds-fs-tree-name" onClick={() => navigate("/")}>
-              <FolderGlyph />
-              <span>workspaces</span>
-            </button>
-          </div>
-          {tree.map((node) => (
-            <TreeBranch
-              key={node.path}
-              node={node}
-              depth={1}
-              current={cwd}
-              expanded={expanded}
-              toggle={(p) =>
-                setExpanded((prev) => {
-                  const next = new Set(prev);
-                  if (next.has(p)) next.delete(p);
-                  else next.add(p);
-                  return next;
-                })
-              }
-              navigate={navigate}
-            />
+        <div className="ds-fs-side-title">Recent</div>
+        <ul className="ds-fs-projects">
+          {recents.length === 0 ? <li className="ds-fs-empty">No recent files yet.</li> : null}
+          {recents.map((item) => (
+            <li key={item.path} className={"ds-fs-project " + (file?.path === item.path ? "is-active" : "")}>
+              <button
+                type="button"
+                className="ds-fs-project-main"
+                onClick={() => {
+                  const parent = parentOf(item.path);
+                  if (cwd !== parent) navigate(parent);
+                  void openFile({
+                    name: item.name,
+                    path: item.path,
+                    kind: "file",
+                    size: 0,
+                    updatedAt: item.openedAt,
+                    extension: null,
+                    language: null,
+                  });
+                }}
+              >
+                <FileGlyph language={null} />
+                <span className="ds-fs-project-name">{item.name}</span>
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
       </aside>
 
       <section className="ds-fs-main">
@@ -480,22 +451,32 @@ export function ExplorerApp({ data }: { data: { api: Api; userName: string; onDa
                 </div>
                 <button type="button" className="ds-fs-navbtn" aria-label="Close preview" onClick={() => { setFile(null); }}>×</button>
               </div>
-              <div className="ds-fs-editor">
-                <div className="ds-fs-gutter" aria-hidden="true">
-                  {Array.from({ length: Math.min(lineCount, 400) }, (_, i) => (
-                    <span key={i}>{i + 1}</span>
-                  ))}
+              {file.previewKind === "image" && file.contentBase64 ? (
+                <div className="ds-fs-media">
+                  <img alt={file.name} src={`data:${file.mime ?? "image/png"};base64,${file.contentBase64}`} />
                 </div>
-                <textarea
-                  className="ds-fs-code"
-                  aria-label={"Edit " + file.name}
-                  spellCheck={false}
-                  value={file.binary ? "(binary file — preview unavailable)" : draft}
-                  readOnly={file.binary}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={onEditorKey}
-                />
-              </div>
+              ) : file.previewKind === "video" && file.contentBase64 ? (
+                <div className="ds-fs-media">
+                  <video controls src={`data:${file.mime ?? "video/mp4"};base64,${file.contentBase64}`} />
+                </div>
+              ) : (
+                <div className="ds-fs-editor">
+                  <div className="ds-fs-gutter" aria-hidden="true">
+                    {Array.from({ length: Math.min(lineCount, 400) }, (_, i) => (
+                      <span key={i}>{i + 1}</span>
+                    ))}
+                  </div>
+                  <textarea
+                    className="ds-fs-code"
+                    aria-label={"Edit " + file.name}
+                    spellCheck={false}
+                    value={file.binary ? "(binary file — preview unavailable)" : draft}
+                    readOnly={file.binary}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onKeyDown={onEditorKey}
+                  />
+                </div>
+              )}
               <div className="ds-fs-preview-actions">
                 <button type="button" className="ds-btn ds-btn-primary" disabled={!dirty || saving || file.binary} onClick={() => void save()}>{saving ? "Saving…" : "Save"}</button>
                 <button type="button" className="ds-btn" onClick={() => openInG3(file.path)}><G3CodeLogo size={16} /> Open in G3 Code</button>

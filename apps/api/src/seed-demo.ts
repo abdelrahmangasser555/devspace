@@ -124,7 +124,7 @@ export async function seedDemoData(
     const password = generateSeedPassword();
     const passwordHash = await hashPassword(password);
     if (!resetUsers) {
-      const exists = await pool.query('SELECT id FROM "user" WHERE id = $1 OR lower(email) = $2', [user.id, user.email]);
+      const exists = await pool.query('SELECT id FROM "user" WHERE id = $1 OR lower(email) = $2', [user.id, user.email.toLowerCase()]);
       if (exists.rowCount) {
         const id = String(exists.rows[0].id);
         await pool.query(
@@ -132,11 +132,19 @@ export async function seedDemoData(
           [id],
         );
         await pool.query(`DELETE FROM user_totp WHERE user_id = $1`, [id]);
-        await pool.query(`UPDATE account SET password = $2, "updatedAt" = now() WHERE "userId" = $1 AND "providerId" = 'credential'`, [
-          id,
-          passwordHash,
-        ]);
-        logins.push({ id, name: user.name, email: user.email, password });
+        const account = await pool.query(
+          `SELECT id FROM account WHERE "userId" = $1 AND "providerId" = 'credential' LIMIT 1`,
+          [id],
+        );
+        if (!account.rowCount) {
+          await pool.query(
+            `INSERT INTO account (id, "accountId", "providerId", "userId", password) VALUES ($1,$2,'credential',$2,$3)`,
+            [newId("acc"), id, passwordHash],
+          );
+          logins.push({ id, name: user.name, email: user.email, password });
+        } else {
+          logins.push({ id, name: user.name, email: user.email, password: "" });
+        }
         continue;
       }
     }

@@ -9,6 +9,7 @@ import {
   IconButton,
   MeterBar,
   PlusIcon,
+  ActivityRhythmChart,
   RadialMeterChart,
   RefreshIcon,
   Segmented,
@@ -168,7 +169,6 @@ function UsageApp({ data }: { data: DevBoxData }) {
   const bars = points.map((p) => ({ day: p.label, ...Object.fromEntries(seriesKeys.map((k) => [k, Number(p[k] ?? 0)])) }));
   const requests = points.map((p, i) => ({ day: p.label, requests: Math.round((history.data?.requests ?? 0) / Math.max(1, points.length) * (0.6 + ((i * 7) % 5) / 6)) }));
   const heat = summary.data?.heatmap ?? [];
-  const heatMax = Math.max(1, ...heat.flatMap((d) => d.hours));
   const burn = summary.data?.burnRate;
 
   return (
@@ -229,25 +229,8 @@ function UsageApp({ data }: { data: DevBoxData }) {
             </div>
           </section>
           <section className="ds-hud">
-            <div className="ds-hud-title"><span>Activity · day × hour</span></div>
-            <div className="ds-heat" role="img" aria-label="Usage intensity by day and hour">
-              {heat.map((row) => (
-                <div className="ds-heat-row" key={row.day}>
-                  <span className="ds-heat-day">{row.day}</span>
-                  {row.hours.map((value, hour) => {
-                    const v = value / heatMax;
-                    return (
-                      <span
-                        key={hour}
-                        className="ds-heat-cell"
-                        style={{ background: "rgba(var(--ds-accent-rgb, 255, 30, 60), " + (0.08 + v * 0.82) + ")", boxShadow: v > 0.72 ? "0 0 6px rgba(var(--ds-accent-rgb, 255, 30, 60), 0.45)" : undefined }}
-                        title={row.day + " " + String(hour).padStart(2, "0") + ":00"}
-                      />
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
+            <div className="ds-hud-title"><span>Activity rhythm</span></div>
+            <ActivityRhythmChart days={heat} height={228} />
           </section>
         </div>
         <div className="ds-pane-grid">
@@ -324,7 +307,7 @@ function ConnectionsApp({ data }: { data: DevBoxData }) {
         ) : null}
         {(c?.bridges ?? []).map((b) => (
           <section className="ds-conn-card" key={b.id}>
-            <div className="ds-ws-head"><h4>{b.name}</h4><span className="ds-chip ok">{b.status}</span></div>
+            <div className="ds-ws-head"><h4>{b.name}</h4><span className={"ds-chip " + (b.status === "ready" ? "ok" : "warn")}>{b.status}</span></div>
             <span className="ds-muted">{b.detail}</span>
           </section>
         ))}

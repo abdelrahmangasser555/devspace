@@ -176,6 +176,30 @@ function UserHud(props: { user: AdminUser; data: AdminData; onClose: () => void 
   const [save, setSave] = useState<SaveState>("idle");
   const regions = data.regions.length ? data.regions : FALLBACK_REGIONS;
   const quotaTimers = useRef<Record<string, number>>({});
+  const [tab, setTab] = useState("overview");
+  const [detail, setDetail] = useState<{
+    sessions?: Array<{ id: string; createdAt?: string; updatedAt?: string; expiresAt?: string; ipAddress?: string | null; userAgent?: string | null }>;
+    emails?: Array<{ id: string; email: string; is_primary?: boolean }>;
+    workspaces?: Array<{ id: string; name: string; branch?: string | null; container_state?: string | null }>;
+    apps?: Array<{ app_id: string; enabled: boolean; channel: string }>;
+    pins?: Array<{ server_id: string; hostname?: string; region_id?: string; status?: string }>;
+    audit?: Array<{ id: string; action: string; created_at: string; actor_user_id?: string | null }>;
+    tokens?: Array<{ id: string; name: string; token_prefix: string; created_at: string; last_used_at?: string | null; revoked_at?: string | null }>;
+    usage?: Array<{ provider: string; units: number }>;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void data
+      .api<typeof detail>("/v1/admin/users/" + user.id)
+      .then((value) => {
+        if (!cancelled) setDetail(value);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [data, user.id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -268,47 +292,34 @@ function UserHud(props: { user: AdminUser; data: AdminData; onClose: () => void 
         </IconButton>
       </div>
 
-      <div className="ds-uhud-grid">
-        <div className="ds-uhud-col">
-          <section className="ds-hud">
-            <div className="ds-hud-title">
-              <span>AI quota</span>
-              <span className="ds-hud-meta">monthly</span>
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-              {PROVIDERS.map((provider) => {
-                const level = levels[provider.id] ?? 0;
-                const limit = units[provider.id];
-                return (
-                  <PowerBarMeter
-                    key={provider.id}
-                    label={provider.label}
-                    value={level}
-                    readout={
-                      limit !== undefined && limit !== null
-                        ? `${Math.round(level)}% · ${limit.toLocaleString()} u`
-                        : `${Math.round(level)}%`
-                    }
-                    onChange={(next) => onQuota(provider.id, next)}
-                  />
-                );
-              })}
-            </div>
-          </section>
-          <section className="ds-hud">
-            <div className="ds-hud-title"><span>Usage · 7 days</span></div>
-            <div className="ds-cost-strip">
-              <div><span>Est. monthly</span><strong>${(Object.values(units).reduce<number>((sum, value) => sum + (value ?? 0), 0) * 0.00018 || Object.values(levels).reduce((sum, value) => sum + value, 0) * 0.18).toFixed(2)}</strong></div>
-              <div><span>Avg daily</span><strong>{Math.round(usage.reduce((sum, row) => sum + row.units, 0) / usage.length)}<em>u</em></strong></div>
-              <div><span>Active pods</span><strong>{Object.values(apps).filter(Boolean).length}</strong></div>
-            </div>
-            <GlowingBarChart height={72} xKey="day" data={usage} series={[{ key: "units", label: "Units" }]} />
-          </section>
-        </div>
+      <div className="ds-uhud-main">
+        <div className="ds-kv"><span>Region</span><strong>{(region ?? "—").toUpperCase()}</strong></div>
+        <div className="ds-kv"><span>Role</span><strong>{user.role?.label ?? (user.isOwner ? "Owner" : "Developer")}</strong></div>
+        <div className="ds-kv"><span>Status</span><strong>{active ? "active" : "disabled"}</strong></div>
+        <div className="ds-kv"><span>2FA</span><strong>{user.twoFactorEnabled ? "enabled" : twoFa ? "enforced" : "off"}</strong></div>
+        <div className="ds-kv"><span>Dev Box</span><strong>{devbox ? "on" : "off"}</strong></div>
+      </div>
 
-        <div className="ds-uhud-col">
-          <section className="ds-hud">
-            <div className="ds-hud-title"><span>Region</span></div>
+      <Segmented
+        label="User detail"
+        value={tab}
+        options={[
+          { value: "overview", label: "Overview" },
+          { value: "sessions", label: "Sessions" },
+          { value: "quotas", label: "Quotas" },
+          { value: "apps", label: "Apps" },
+          { value: "servers", label: "Servers" },
+          { value: "audit", label: "Audit" },
+          { value: "tokens", label: "Tokens" },
+          { value: "mail", label: "Mail" },
+          { value: "roles", label: "Roles" },
+        ]}
+        onChange={setTab}
+      />
+
+      <div className="ds-uhud-pane">
+        {tab === "overview" ? (
+          <>
             <div className="ds-region-pills">
               {regions.map((id) => (
                 <button
@@ -324,95 +335,60 @@ function UserHud(props: { user: AdminUser; data: AdminData; onClose: () => void 
                 </button>
               ))}
             </div>
-          </section>
-
-          <section className="ds-hud">
-            <div className="ds-hud-title"><span>Access</span></div>
             <div className="ds-setting-row">
               <span className="ds-setting-label">DevBox access</span>
-              <Toggle
-                label="DevBox access"
-                checked={devbox}
-                onChange={(next) => {
-                  setDevbox(next);
-                  void persist(() => data.setUserDevbox(user.id, next));
-                }}
-              />
+              <Toggle label="DevBox access" checked={devbox} onChange={(next) => { setDevbox(next); void persist(() => data.setUserDevbox(user.id, next)); }} />
             </div>
             <div className="ds-setting-row">
               <span className="ds-setting-label">2FA enforced</span>
-              <Toggle
-                label="2FA enforced"
-                checked={twoFa}
-                onChange={(next) => {
-                  setTwoFa(next);
-                  void persist(() => data.setUserTwoFactor(user.id, next));
-                }}
-              />
+              <Toggle label="2FA enforced" checked={twoFa} onChange={(next) => { setTwoFa(next); void persist(() => data.setUserTwoFactor(user.id, next)); }} />
             </div>
-            <div className="ds-setting-row" style={{ borderBottom: 0 }}>
+            <div className="ds-setting-row">
               <span className="ds-setting-label">Account active</span>
-              <Toggle
-                label="Account active"
-                checked={active}
-                onChange={(next) => {
-                  setActive(next);
-                  void persist(() => data.setUserActive(user.id, next));
-                }}
-              />
+              <Toggle label="Account active" checked={active} onChange={(next) => { setActive(next); void persist(() => data.setUserActive(user.id, next)); }} />
             </div>
-          </section>
+          </>
+        ) : null}
 
-          <section className="ds-hud">
-            <div className="ds-hud-title"><span>Role &amp; region permissions</span><span className="ds-hud-meta">RBAC</span></div>
-            {user.isOwner ? (
-              <p className="ds-muted" style={{ fontSize: 12 }}>The owner holds every permission in every region. Ownership only changes through an ownership transfer.</p>
-            ) : (
-              <>
-                <Segmented
-                  label="Role preset"
-                  value={rolePreset}
-                  options={[
-                    { value: "developer", label: "Developer" },
-                    { value: "operator", label: "Operator" },
-                    { value: "region_admin", label: "Region Admin" },
-                  ]}
-                  onChange={(preset) => void applyRole(preset, preset === "region_admin" && roleRegions.length === 0 && region ? [region] : roleRegions)}
+        {tab === "sessions" ? (
+          <div className="ds-uhud-table">
+            {(detail?.sessions ?? []).length === 0 ? <p className="ds-muted">No recorded sessions.</p> : null}
+            {(detail?.sessions ?? []).map((session) => (
+              <div className="ds-kv" key={session.id}>
+                <span>{session.ipAddress ?? "unknown IP"} · {(session.userAgent ?? "unknown agent").slice(0, 42)}</span>
+                <strong>{session.updatedAt ? new Date(session.updatedAt).toLocaleString() : "—"}</strong>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {tab === "quotas" ? (
+          <>
+            {PROVIDERS.map((provider) => {
+              const level = levels[provider.id] ?? 0;
+              const limit = units[provider.id];
+              return (
+                <PowerBarMeter
+                  key={provider.id}
+                  label={provider.label}
+                  value={level}
+                  readout={limit !== undefined && limit !== null ? `${Math.round(level)}% · ${limit.toLocaleString()} u` : `${Math.round(level)}%`}
+                  onChange={(next) => onQuota(provider.id, next)}
                 />
-                {rolePreset !== "developer" ? (
-                  <div style={{ marginTop: 10 }}>
-                    <div className="ds-muted" style={{ fontSize: 11.5, marginBottom: 6 }}>{rolePreset === "operator" && roleRegions.length === 0 ? "All regions" : "Regions this role applies to"}</div>
-                    <div className="ds-region-pills">
-                      {regions.map((id) => (
-                        <button
-                          key={id}
-                          type="button"
-                          className={"ds-region-pill-btn " + (roleRegions.includes(id) ? "is-selected" : "")}
-                          onClick={() => {
-                            const next = roleRegions.includes(id) ? roleRegions.filter((r) => r !== id) : [...roleRegions, id];
-                            void applyRole(rolePreset, next);
-                          }}
-                        >
-                          {id.toUpperCase()}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-                {roleError ? <p className="ds-chip warn">{roleError}</p> : null}
-              </>
-            )}
-            <div className="ds-perm-chips" style={{ marginTop: 10 }} aria-label="Effective permissions">
-              {user.isOwner ? <span className="ds-perm-chip is-on">* · all regions</span> : null}
-              {(user.grants ?? []).map((g) => (
-                <span className="ds-perm-chip is-on" key={g.permission + ":" + (g.regionId ?? "*")}>{g.permission}{g.regionId ? " · " + g.regionId : " · all"}</span>
-              ))}
-              {!user.isOwner && !(user.grants ?? []).length ? <span className="ds-muted" style={{ fontSize: 12 }}>No admin permissions. Dev-box user only.</span> : null}
-            </div>
-          </section>
+              );
+            })}
+            <GlowingBarChart height={88} xKey="day" data={usage} series={[{ key: "units", label: "Units" }]} />
+          </>
+        ) : null}
 
-          <section className="ds-hud">
-            <div className="ds-hud-title"><span>Apps &amp; channels</span></div>
+        {tab === "apps" ? (
+          <>
+            {(detail?.workspaces ?? []).map((workspace) => (
+              <div className="ds-kv" key={workspace.id}>
+                <span>{workspace.name}</span>
+                <strong>{workspace.branch ?? "main"} · {workspace.container_state ?? "stopped"}</strong>
+              </div>
+            ))}
             {[
               { id: "t3code", label: "G3 Code" },
               { id: "openbot", label: "Devsist" },
@@ -444,8 +420,102 @@ function UserHud(props: { user: AdminUser; data: AdminData; onClose: () => void 
                 />
               </div>
             ))}
-          </section>
-        </div>
+          </>
+        ) : null}
+
+        {tab === "servers" ? (
+          <div className="ds-uhud-table">
+            {(detail?.pins ?? []).length === 0 ? <p className="ds-muted">No server pin.</p> : null}
+            {(detail?.pins ?? []).map((pin) => (
+              <div className="ds-kv" key={pin.server_id}>
+                <span>{pin.hostname ?? pin.server_id}</span>
+                <strong>{(pin.region_id ?? "—").toUpperCase()} · {pin.status ?? "unknown"}</strong>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {tab === "audit" ? (
+          <div className="ds-uhud-table">
+            {(detail?.audit ?? []).length === 0 ? <p className="ds-muted">No admin actions recorded for this user.</p> : null}
+            {(detail?.audit ?? []).map((row) => (
+              <div className="ds-kv" key={row.id}>
+                <span>{row.action}</span>
+                <strong>{new Date(row.created_at).toLocaleString()}</strong>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {tab === "tokens" ? (
+          <div className="ds-uhud-table">
+            {(detail?.tokens ?? []).length === 0 ? <p className="ds-muted">No DevSpace tokens.</p> : null}
+            {(detail?.tokens ?? []).map((token) => (
+              <div className="ds-kv" key={token.id}>
+                <span>{token.name} · {token.token_prefix}</span>
+                <strong>{token.revoked_at ? "revoked" : token.last_used_at ? "used" : "unused"}</strong>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {tab === "mail" ? (
+          <div className="ds-uhud-table">
+            {(detail?.emails ?? [{ id: "primary", email: user.email, is_primary: true }]).map((email) => (
+              <div className="ds-kv" key={email.id}>
+                <span>{email.email}</span>
+                <strong>{email.is_primary ? "primary" : "alias"}</strong>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {tab === "roles" ? (
+          <>
+            {user.isOwner ? (
+              <p className="ds-muted" style={{ fontSize: 12 }}>The owner holds every permission in every region. Ownership only changes through an ownership transfer.</p>
+            ) : (
+              <>
+                <Segmented
+                  label="Role preset"
+                  value={rolePreset}
+                  options={[
+                    { value: "developer", label: "Developer" },
+                    { value: "operator", label: "Operator" },
+                    { value: "region_admin", label: "Region Admin" },
+                  ]}
+                  onChange={(preset) => void applyRole(preset, preset === "region_admin" && roleRegions.length === 0 && region ? [region] : roleRegions)}
+                />
+                {rolePreset !== "developer" ? (
+                  <div style={{ marginTop: 10 }}>
+                    <div className="ds-region-pills">
+                      {regions.map((id) => (
+                        <button
+                          key={id}
+                          type="button"
+                          className={"ds-region-pill-btn " + (roleRegions.includes(id) ? "is-selected" : "")}
+                          onClick={() => {
+                            const next = roleRegions.includes(id) ? roleRegions.filter((r) => r !== id) : [...roleRegions, id];
+                            void applyRole(rolePreset, next);
+                          }}
+                        >
+                          {id.toUpperCase()}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+                {roleError ? <p className="ds-chip warn">{roleError}</p> : null}
+              </>
+            )}
+            <div className="ds-perm-chips" style={{ marginTop: 10 }} aria-label="Effective permissions">
+              {user.isOwner ? <span className="ds-perm-chip is-on">* · all regions</span> : null}
+              {(user.grants ?? []).map((g) => (
+                <span className="ds-perm-chip is-on" key={g.permission + ":" + (g.regionId ?? "*")}>{g.permission}{g.regionId ? " · " + g.regionId : " · all"}</span>
+              ))}
+            </div>
+          </>
+        ) : null}
       </div>
     </div>
   );

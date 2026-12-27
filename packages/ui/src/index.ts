@@ -59,6 +59,7 @@ export {
   ClippedAreaChart,
   RadialMeterChart,
   RadarTelemetryChart,
+  ActivityRhythmChart,
   EChartsTelemetry,
   MicroSparkline,
   ChartLegend,

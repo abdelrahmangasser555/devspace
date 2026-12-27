@@ -173,7 +173,57 @@ export function registerUserRoutes({ app, pool, auth }: AppContext) {
           )
         ).rows
       : [];
-    return { user, allowances, usage, tokens };
+    const sessions = (
+      await pool.query(
+        `SELECT id, "createdAt", "updatedAt", "expiresAt", "ipAddress", "userAgent"
+         FROM session WHERE "userId" = $1 ORDER BY "updatedAt" DESC LIMIT 20`,
+        [id],
+      )
+    ).rows;
+    const emails = (
+      await pool.query(`SELECT id, email, is_primary, created_at FROM user_emails WHERE user_id = $1 ORDER BY is_primary DESC, created_at`, [id])
+    ).rows;
+    const workspaces = can(admin.access, "devbox.view", user.regionId)
+      ? (
+          await pool.query(
+            `SELECT id, name, repo_url, branch, dirty_files, container_state, last_opened_at, updated_at
+             FROM devbox_workspaces WHERE user_id = $1 ORDER BY updated_at DESC`,
+            [id],
+          ).catch(() => ({ rows: [] }))
+        ).rows
+      : [];
+    const apps = can(admin.access, "devbox.view", user.regionId)
+      ? (
+          await pool.query(`SELECT app_id, enabled, channel, updated_at FROM user_devbox_apps WHERE user_id = $1 ORDER BY app_id`, [id]).catch(() => ({
+            rows: [],
+          }))
+        ).rows
+      : [];
+    const pins = can(admin.access, "servers.view", user.regionId)
+      ? (
+          await pool.query(
+            `SELECT p.server_id, p.region_id, p.pinned_at, s.hostname, s.status
+             FROM user_server_pins p JOIN servers s ON s.id = p.server_id WHERE p.user_id = $1`,
+            [id],
+          ).catch(() => ({ rows: [] }))
+        ).rows
+      : [];
+    const audit = can(admin.access, "history.view", user.regionId)
+      ? (
+          await pool.query(
+            `SELECT id, actor_user_id, action, target_user_id, target_region_id, created_at
+             FROM admin_actions WHERE target_user_id = $1 OR actor_user_id = $1
+             ORDER BY created_at DESC LIMIT 40`,
+            [id],
+          )
+        ).rows
+      : [];
+    const quotas = (
+      await pool.query(`SELECT provider, period, limit_units, used_units FROM provider_quotas WHERE user_id = $1 ORDER BY provider, period`, [id]).catch(
+        () => ({ rows: [] }),
+      )
+    ).rows;
+    return { user, allowances, usage, tokens, sessions, emails, workspaces, apps, pins, audit, quotas };
   });
 
   app.patch("/v1/admin/users/:id", async (request, reply) => {

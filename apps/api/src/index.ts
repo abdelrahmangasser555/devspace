@@ -8,7 +8,10 @@ assertProductionSecrets();
 const { app, pool } = await buildApp();
 if (process.env.DEVSPACE_SEED_DEMO === "1") {
   const { seedDemoData } = await import("./seed-demo.js");
-  await seedDemoData(pool, { resetUsers: false });
+  const { writeLocalDevManifest } = await import("@devspace/db");
+  const seeded = await seedDemoData(pool, { resetUsers: false });
+  const passwords = Object.fromEntries(seeded.users.filter((user) => user.password).map((user) => [user.email, user.password]));
+  if (Object.keys(passwords).length) await writeLocalDevManifest(pool, process.env, { passwords });
   app.log.info("Demo data seeded (DEVSPACE_SEED_DEMO=1).");
 }
 await app.listen({ port: env.port, host: "0.0.0.0" });
