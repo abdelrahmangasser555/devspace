@@ -13,8 +13,15 @@ export const THEME_REGISTRY: Record<string, DesktopThemeDefinition> = {
 
 export const DEFAULT_THEME_ID = gamingTheme.id;
 
+/** Themes shown in pickers (Studio hidden while focus is Gaming + Comfy). */
+export const ACTIVE_THEME_IDS = ["gaming", "sketchbook"] as const;
+
 export function listThemes(): DesktopThemeDefinition[] {
   return Object.values(THEME_REGISTRY);
+}
+
+export function listActiveThemes(): DesktopThemeDefinition[] {
+  return ACTIVE_THEME_IDS.map((id) => THEME_REGISTRY[id]).filter(Boolean);
 }
 
 export function getTheme(id: string | null | undefined): DesktopThemeDefinition {

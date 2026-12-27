@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { DesktopAppRenderContext } from "../shell/DesktopShell.js";
-import { listThemes, GAMING_ACCENTS } from "../theme/registry.js";
+import { listActiveThemes, GAMING_ACCENTS } from "../theme/registry.js";
 import { listScenes } from "../backdrop/scenes.js";
 import { Segmented, Toggle } from "../shell/controls.js";
 import { ShieldIcon } from "../icons/animated/index.js";
@@ -48,7 +48,7 @@ export function DesktopSettings(props: {
   const sections: SettingsSection[] = ["appearance", "sound", "desktop", "policy", "account"];
   const [section, setSection] = useState<SettingsSection>(props.initialSection ?? "appearance");
   const sound = useSoundHaptics();
-  const themes = listThemes();
+  const themes = listActiveThemes();
   const theme = themes.find((t) => t.id === ctx.config.themeId) ?? themes[0]!;
   const scenes = listScenes().filter((s) => s.themeIds.includes(theme.id));
   const accents = theme.accents ?? [];

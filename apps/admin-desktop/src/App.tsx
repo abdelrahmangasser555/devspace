@@ -1,8 +1,21 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createAdminCore, visibleAdminSections } from "@devspace/admin-core";
 import { createApiClient } from "@devspace/api-client";
 import { createDashboardSession } from "@devspace/dashboard-core";
-import { ActivityIcon, CpuIcon, DesktopShell, RadialMeterChart, SignInPanel, WifiIcon, type AdminDesktopPolicy, type WidgetData } from "@devspace/ui";
+import {
+  ActivityIcon,
+  CpuIcon,
+  DesktopBootGate,
+  DesktopShell,
+  RadialMeterChart,
+  SignInPanel,
+  WifiIcon,
+  DEFAULT_SCENE_ID,
+  browserPreferencesStorage,
+  loadUserPreferences,
+  type AdminDesktopPolicy,
+  type WidgetData,
+} from "@devspace/ui";
 import { apiRequest, getApiBase, setApiBase, tauriTransport } from "./transport.js";
 import {
   adminApps,
@@ -142,34 +155,37 @@ export function App() {
     void refresh();
   }, [refresh]);
 
-  if (state.status !== "signed-in" || !state.user || !state.permissions) {
-    return (
+  const signedIn = state.status === "signed-in" && Boolean(state.user) && Boolean(state.permissions);
+  const desktopPrefs = useMemo(
+    () => loadUserPreferences(browserPreferencesStorage(), "devspace.desktop.prefs.admin"),
+    [signedIn],
+  );
+
+  let content: ReactNode;
+  if (!signedIn || !state.user || !state.permissions) {
+    content = (
       <SignInPanel
         title="DevSpace admin"
         apiBaseUrl={state.apiBaseUrl}
-        apiBaseEditable
         busy={state.busy || state.status === "loading"}
         error={state.error}
         twoFactor={state.status === "two-factor"}
         setupRequired={state.status === "setup-2fa"}
         setupSecret={state.setupSecret}
-        onApiBaseUrlChange={(value) => {
-          void session.setApiBaseUrl(value);
-        }}
         onSignIn={(email, password) => session.signIn(email, password)}
         onVerifyTwoFactor={(code) => session.verifyTwoFactor(code)}
         onStartSetup={() => session.startTwoFactorSetup()}
         onConfirmSetup={(code) => session.confirmTwoFactorSetup(code)}
       />
     );
-  }
-
+  } else {
   const online = nodes.filter((node) => node.online).length;
   const region = state.user.regionId ?? policy.regionLabel;
 
-  return (
+  content = (
     <DesktopShell
       surface="admin"
+      sharedBackdrop
       workspaceSuffix="ADMIN"
       apps={adminApps({
         users,
@@ -318,6 +334,17 @@ export function App() {
         },
       ]}
     />
+  );
+  }
+
+  return (
+    <DesktopBootGate
+      themeId={signedIn ? desktopPrefs.themeId : "gaming"}
+      sceneId={signedIn ? undefined : DEFAULT_SCENE_ID}
+      userName={state.user?.name ?? null}
+    >
+      {content}
+    </DesktopBootGate>
   );
 }
 

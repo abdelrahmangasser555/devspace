@@ -191,7 +191,7 @@ export function GamingTurboRigScene({ uid }: BackdropSceneProps) {
       <rect width="1600" height="1000" fill={`url(#${uid}-vignette)`} />
 
       {/* accent PCB traces / circuit threads */}
-      <g fill="none" strokeLinecap="square" strokeLinejoin="miter">
+      <g className="ds-scene-traces" fill="none" strokeLinecap="square" strokeLinejoin="miter">
         {/* original stray lines */}
         <path d="M0 214 H214 L262 262 H470" stroke="var(--ds-scene-line-soft)" strokeWidth="1" />
         <path d="M0 760 H150 L196 714 H330 L360 744" stroke="var(--ds-scene-line-soft)" strokeWidth="1" />
@@ -286,7 +286,7 @@ export function GamingTurboRigScene({ uid }: BackdropSceneProps) {
       </g>
 
       {/* traveling light pulses */}
-      <g fill="none" stroke="var(--ds-scene-line)" strokeWidth="1.6" strokeLinecap="round" filter={"url(#" + uid + "-glow)"}>
+      <g className="ds-scene-pulses" fill="none" stroke="var(--ds-scene-line)" strokeWidth="1.6" strokeLinecap="round" filter={"url(#" + uid + "-glow)"}>
         <path className="ds-pulse" d="M0 214 H214 L262 262 H520" pathLength={100} />
         <path className="ds-pulse ds-pulse-b" d="M1600 812 H1436 L1392 768 H1250" pathLength={100} />
         <path className="ds-pulse ds-pulse-c" d="M1600 180 H1390 L1344 226 H1164" pathLength={100} />
@@ -300,14 +300,12 @@ export function GamingTurboRigScene({ uid }: BackdropSceneProps) {
       {/* center glow */}
       <ellipse cx="800" cy="500" rx="680" ry="420" fill={`url(#${uid}-center-glow)`} />
 
-      {/* angular connector bridge between the two fans */}
-      <g opacity="0.85">
-        <path d="M748 486 H852 L862 500 L852 514 H748 L738 500 Z" fill="none" stroke="var(--ds-scene-ring)" strokeOpacity="0.35" strokeWidth="1.2" />
-        <path d="M736 500 H864" stroke="var(--ds-scene-line)" strokeOpacity="0.45" strokeWidth="1" strokeDasharray="6 6" />
+      <g className="ds-fan-unit ds-fan-left">
+        <TurboFan uid={uid} cx={520} cy={500} scale={1.8} />
       </g>
-
-      <TurboFan uid={uid} cx={520} cy={500} scale={1.8} />
-      <TurboFan uid={uid} cx={1080} cy={500} scale={1.8} reverse delay="-1.3s" />
+      <g className="ds-fan-unit ds-fan-right">
+        <TurboFan uid={uid} cx={1080} cy={500} scale={1.8} reverse delay="-1.3s" />
+      </g>
     </svg>
   );
 }

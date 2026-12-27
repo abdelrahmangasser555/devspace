@@ -6,7 +6,14 @@ import { DEFAULT_SCENE_ID, SCENE_REGISTRY } from "./scenes.js";
  * its CSS animations when the document is hidden, when the user prefers
  * reduced motion, or when the user pauses the backdrop.
  */
-export function DesktopBackdrop(props: { sceneId?: string | null; paused?: boolean }) {
+export type BackdropBootPhase = "idle" | "spinup" | "run";
+
+export function DesktopBackdrop(props: {
+  sceneId?: string | null;
+  paused?: boolean;
+  bootPhase?: BackdropBootPhase;
+  bootLive?: boolean;
+}) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const [hidden, setHidden] = useState(() => typeof document !== "undefined" && document.visibilityState === "hidden");
   const [reduced, setReduced] = useState(false);
@@ -30,7 +37,14 @@ export function DesktopBackdrop(props: { sceneId?: string | null; paused?: boole
   const paused = Boolean(props.paused) || hidden || reduced;
 
   return (
-    <div className="ds-backdrop" data-paused={paused ? "true" : "false"} data-scene={scene.id} aria-hidden="true">
+    <div
+      className="ds-backdrop"
+      data-paused={paused ? "true" : "false"}
+      data-boot-phase={props.bootPhase ?? "run"}
+      data-boot-live={props.bootLive ? "true" : "false"}
+      data-scene={scene.id}
+      aria-hidden="true"
+    >
       <Scene uid={`ds${uid}`} />
     </div>
   );

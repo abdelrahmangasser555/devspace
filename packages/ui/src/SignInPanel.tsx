@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
-import { SignInAssistant } from "./SignInAssistant.js";
+import { SignInBrandHero } from "./SignInBrandHero.js";
+import { SignInTypeTitle } from "./SignInTypeTitle.js";
 import { DEFAULT_THEME_ID, getTheme, themeCssVariables } from "./theme/registry.js";
-import { DesktopBackdrop } from "./backdrop/DesktopBackdrop.js";
 import { findAccent } from "./theme/accents.js";
 
 /** Sign-in is always Gaming; desktop theming starts after authentication. */
@@ -26,10 +26,7 @@ type SignInPanelProps = {
 export function SignInPanel(props: SignInPanelProps) {
   const theme = useMemo(() => getTheme(SIGN_IN_THEME_ID), []);
   const accent = findAccent(theme.accents, theme.defaultAccentId);
-  const sceneId = theme.defaultSceneId ?? "gaming-turbo-rig";
-  const accentColor = accent?.color ?? "#FF1E3C";
-
-  const [email, setEmail] = useState("admin@devspace.local");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
 
@@ -64,50 +61,41 @@ export function SignInPanel(props: SignInPanelProps) {
 
   return (
     <div className="ds-signin ds-signin--gaming" data-theme={SIGN_IN_THEME_ID} style={shellStyle}>
-      <DesktopBackdrop sceneId={sceneId} paused={false} />
       <div className="ds-signin-scrim" aria-hidden="true" />
 
       <div className="ds-signin-layout">
-        <section className="ds-signin-hero" aria-label="Devsist">
-          <SignInAssistant accentColor={accentColor} busy={props.busy} />
-          <p className="ds-signin-assistant-name">Devsist</p>
-          <p className="ds-signin-assistant-hint">Eyes on you. Sign in when ready.</p>
-        </section>
+        <SignInBrandHero busy={props.busy} />
 
         <form className="ds-signin-card" onSubmit={(event) => void submit(event)} aria-labelledby="ds-signin-title">
+          <div className="ds-signin-card-frame">
           <header className="ds-signin-card-head">
-            <h1 id="ds-signin-title">{props.title}</h1>
-            <span className="ds-signin-theme-pill">Gaming</span>
+            <SignInTypeTitle />
           </header>
-
-          {props.apiBaseEditable ? (
-            <label className="ds-signin-field">
-              <span>API</span>
-              <input
-                value={props.apiBaseUrl}
-                onChange={(event) => props.onApiBaseUrlChange?.(event.target.value)}
-                autoComplete="url"
-                spellCheck={false}
-              />
-            </label>
-          ) : (
-            <p className="ds-signin-meta">API · {props.apiBaseUrl.replace(/^https?:\/\//, "")}</p>
-          )}
 
           {phase === "credentials" ? (
             <>
               <label className="ds-signin-field">
                 <span>Email</span>
-                <input value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" />
+                <span className="ds-signin-input-wrap">
+                  <input
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    autoComplete="username"
+                    placeholder="you@example.com"
+                    inputMode="email"
+                  />
+                </span>
               </label>
               <label className="ds-signin-field">
                 <span>Password</span>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  autoComplete="current-password"
-                />
+                <span className="ds-signin-input-wrap">
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    autoComplete="current-password"
+                  />
+                </span>
               </label>
             </>
           ) : (
@@ -127,7 +115,14 @@ export function SignInPanel(props: SignInPanelProps) {
               )}
               <label className="ds-signin-field">
                 <span>Code</span>
-                <input value={code} onChange={(event) => setCode(event.target.value)} autoComplete="one-time-code" inputMode="numeric" />
+                <span className="ds-signin-input-wrap">
+                  <input
+                    value={code}
+                    onChange={(event) => setCode(event.target.value)}
+                    autoComplete="one-time-code"
+                    inputMode="numeric"
+                  />
+                </span>
               </label>
             </>
           )}
@@ -139,6 +134,7 @@ export function SignInPanel(props: SignInPanelProps) {
               <span className="ds-signin-btn-glow" aria-hidden="true" />
               <span className="ds-signin-btn-label">{submitLabel}</span>
             </button>
+          </div>
           </div>
         </form>
       </div>

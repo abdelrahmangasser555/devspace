@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { DevsistBlobatar } from "../../DevsistBlobatar.js";
+import { findAccent } from "../../theme/accents.js";
 import { useDesktopTheme } from "../../theme/DesktopThemeProvider.js";
 import { UnifiedLogo, type LogoId } from "./logo-system.js";
 
@@ -29,7 +31,19 @@ export function G3CodeLogo(props: AppLogoProps) {
   return <ThemedLogo id="g3-code" logo={props} />;
 }
 export function DevsistLogo(props: AppLogoProps) {
-  return <ThemedLogo id="openbot" logo={props} />;
+  const { theme, accentId } = useDesktopTheme();
+  const accent = findAccent(theme.accents, accentId ?? theme.defaultAccentId);
+  const color = accent?.color ?? "#FF1E3C";
+  return (
+    <DevsistBlobatar
+      size={props.size ?? 48}
+      accentColor={color}
+      animate={props.themeMode === "gaming" || !props.themeMode ? "hover" : "always"}
+      hoverAngry
+      className={props.className}
+      title={props.title ?? "Devsist"}
+    />
+  );
 }
 /** @deprecated Use DevsistLogo. */
 export const OpenBotLogo = DevsistLogo;

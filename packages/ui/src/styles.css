@@ -9,6 +9,12 @@
   line-height: 1.45;
 }
 
+html[data-theme],
+html[data-theme] body {
+  color: var(--ds-text, #f2f4f8);
+  background: var(--ds-bg, #06070a);
+}
+
 * { box-sizing: border-box; }
 
 body { margin: 0; }

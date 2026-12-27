@@ -12,6 +12,7 @@ type Json = Record<string, any>;
 let base = "";
 let pool: pg.Pool;
 let closeApp: () => Promise<void>;
+let passwords: Record<string, string> = {};
 
 function cookieFrom(response: Response): string {
   const cookies = typeof response.headers.getSetCookie === "function" ? response.headers.getSetCookie() : [];
@@ -38,7 +39,7 @@ async function api(path: string, options: { method?: string; cookie?: string; bo
   return { status: response.status, json: json ?? {}, cookie: cookieFrom(response) };
 }
 
-async function signIn(email: string, password = "devspace-demo") {
+async function signIn(email: string, password = passwords[email]) {
   const signed = await api("/api/auth/sign-in/email", { method: "POST", body: { email, password } });
   assert.equal(signed.status, 200, email + " " + JSON.stringify(signed.json));
   return signed.cookie;
@@ -47,7 +48,8 @@ async function signIn(email: string, password = "devspace-demo") {
 before(async () => {
   const databaseUrl = await resetTestDatabase(import.meta.url);
   pool = new pg.Pool({ connectionString: databaseUrl });
-  await seedDemoData(pool);
+  const seeded = await seedDemoData(pool);
+  passwords = Object.fromEntries(seeded.users.map((user) => [user.email, user.password]));
   const port = await reserveLocalPort();
   base = localBaseUrl(port);
   const built = await buildApp({ pool });

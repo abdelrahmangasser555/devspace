@@ -47,14 +47,18 @@ export type LocalDevManifest = {
   }>;
 };
 
-export async function writeLocalDevManifest(pool: DbPool, env: NodeJS.ProcessEnv = process.env): Promise<string> {
+export async function writeLocalDevManifest(
+  pool: DbPool,
+  env: NodeJS.ProcessEnv = process.env,
+  extras: { passwords?: Record<string, string> } = {},
+): Promise<string> {
   const dir = localDevDir(env);
   await mkdir(dir, { recursive: true });
 
-  const demoPassword = env.DEVSPACE_DEMO_PASSWORD ?? "devspace-demo";
   const ownerEmail = env.ADMIN_EMAIL?.trim() ?? null;
   const ownerPassword = env.ADMIN_PASSWORD ?? null;
   const ownerName = env.ADMIN_NAME ?? null;
+  const passwords = extras.passwords ?? {};
 
   const users = await pool.query<{
     id: string;
@@ -86,13 +90,10 @@ export async function writeLocalDevManifest(pool: DbPool, env: NodeJS.ProcessEnv
        ORDER BY rp.permission`,
       [row.id],
     );
-    const isDemo = row.email.endsWith("@devspace.local");
     const password =
-      row.isOwner && ownerEmail && row.email.toLowerCase() === ownerEmail.toLowerCase()
-        ? ownerPassword
-        : isDemo
-          ? demoPassword
-          : null;
+      passwords[row.email] ??
+      passwords[row.email.toLowerCase()] ??
+      (row.isOwner && ownerEmail && row.email.toLowerCase() === ownerEmail.toLowerCase() ? ownerPassword : null);
 
     manifestUsers.push({
       id: row.id,
@@ -113,7 +114,7 @@ export async function writeLocalDevManifest(pool: DbPool, env: NodeJS.ProcessEnv
     generatedAt: new Date().toISOString(),
     localOnly: true,
     note: "Generated for local development. Never commit .dev/ — passwords are stored in plaintext for convenience.",
-    demoPassword,
+    demoPassword: null,
     owner: { email: ownerEmail, password: ownerPassword, name: ownerName },
     users: manifestUsers,
   };

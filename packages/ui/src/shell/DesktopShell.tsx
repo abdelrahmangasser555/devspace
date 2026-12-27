@@ -23,6 +23,7 @@ import { WIDGET_REGISTRY, clampWidget, defaultWidgetLayout, placeWidget } from "
 import type { WidgetData } from "../widgets/types.js";
 import { SoundHapticsProvider } from "../sound/SoundHapticsProvider.js";
 import { playHaptic } from "../sound/engine.js";
+import { syncBootBackdropScene } from "../boot/bootBackdropSync.js";
 import { DesktopWindow, useEscape } from "./SpatialStage.js";
 import { TopStatusBar, type StatusIndicator } from "./TopStatusBar.js";
 
@@ -56,6 +57,8 @@ export type DesktopShellProps = {
   preferencesKey?: string;
   /** Live data for desktop widgets. */
   widgetData?: WidgetData;
+  /** Backdrop is rendered by an ancestor (e.g. DesktopBootGate). */
+  sharedBackdrop?: boolean;
 };
 
 export function DesktopShell(props: DesktopShellProps) {
@@ -124,6 +127,9 @@ function DesktopShellInner(
     if (previousThemeKey.current !== null && previousThemeKey.current !== themeKey) playHaptic("themeSwitch");
     previousThemeKey.current = themeKey;
   }, [themeKey]);
+  useEffect(() => {
+    if (props.sharedBackdrop) syncBootBackdropScene(props.config.sceneId);
+  }, [props.sharedBackdrop, props.config.sceneId]);
   const [openAppId, setOpenAppId] = useState<string | null>(null);
   const [launched, setLaunched] = useState<string[]>([]);
   const [toast, setToast] = useState<string | null>(null);
@@ -188,7 +194,9 @@ function DesktopShellInner(
       style={{ ["--ds-dock-cut" as string]: `${theme.dockCornerCutPx ?? 14}px` }}
       data-app-open={openApp && openAllowed ? "true" : "false"}
     >
-      <DesktopBackdrop sceneId={props.config.sceneId} paused={props.config.backdropPaused} />
+      {props.sharedBackdrop ? null : (
+        <DesktopBackdrop sceneId={props.config.sceneId} paused={props.config.backdropPaused} />
+      )}
       <div className="ds-scrim" aria-hidden="true" />
       <LayoutGroup id={`ds-${props.surface}`}>
         <TopStatusBar
