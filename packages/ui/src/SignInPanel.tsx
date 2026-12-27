@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
-import { browserPreferencesStorage, loadUserPreferences, saveUserPreferences } from "./config/resolve.js";
-import type { DesktopSurface } from "./config/types.js";
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
 import { SignInAssistant } from "./SignInAssistant.js";
-import { getTheme, listThemes, themeCssVariables } from "./theme/registry.js";
-import { DesktopBackdrop, DEFAULT_SCENE_ID } from "./backdrop/DesktopBackdrop.js";
+import { DEFAULT_THEME_ID, getTheme, themeCssVariables } from "./theme/registry.js";
+import { DesktopBackdrop } from "./backdrop/DesktopBackdrop.js";
 import { findAccent } from "./theme/accents.js";
+
+/** Sign-in is always Gaming; desktop theming starts after authentication. */
+const SIGN_IN_THEME_ID = DEFAULT_THEME_ID;
 
 type SignInPanelProps = {
   title: string;
@@ -15,7 +16,6 @@ type SignInPanelProps = {
   twoFactor?: boolean;
   setupRequired?: boolean;
   setupSecret?: string | null;
-  surface?: DesktopSurface;
   onApiBaseUrlChange?: (value: string) => void;
   onSignIn: (email: string, password: string) => Promise<void> | void;
   onVerifyTwoFactor: (code: string) => Promise<void> | void;
@@ -24,43 +24,26 @@ type SignInPanelProps = {
 };
 
 export function SignInPanel(props: SignInPanelProps) {
-  const storage = useMemo(() => browserPreferencesStorage(), []);
-  const prefsKey = props.surface ? `devspace.desktop.prefs.${props.surface}` : "devspace.desktop.prefs.dev-box";
-  const [themeId, setThemeId] = useState(() => loadUserPreferences(storage, prefsKey).themeId);
-  const [accentByTheme, setAccentByTheme] = useState(() => loadUserPreferences(storage, prefsKey).accentByTheme);
+  const theme = useMemo(() => getTheme(SIGN_IN_THEME_ID), []);
+  const accent = findAccent(theme.accents, theme.defaultAccentId);
+  const sceneId = theme.defaultSceneId ?? "gaming-turbo-rig";
+  const accentColor = accent?.color ?? "#FF1E3C";
+
   const [email, setEmail] = useState("admin@devspace.local");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
 
-  const theme = useMemo(() => getTheme(themeId), [themeId]);
-  const accent = findAccent(theme.accents, accentByTheme[themeId] ?? theme.defaultAccentId);
-  const sceneId = theme.defaultSceneId ?? DEFAULT_SCENE_ID;
-
   const shellStyle = useMemo(
-    () =>
-      ({
-        ...themeCssVariables(theme, accent?.id),
-        "--ds-signin-accent": accent?.color ?? "var(--ds-accent)",
-      }) as CSSProperties,
+    () => themeCssVariables(theme, accent?.id) as CSSProperties,
     [theme, accent],
   );
 
-  const persistTheme = useCallback(
-    (nextThemeId: string) => {
-      setThemeId(nextThemeId);
-      const current = loadUserPreferences(storage, prefsKey);
-      saveUserPreferences(storage, prefsKey, { ...current, themeId: nextThemeId });
-      setAccentByTheme(current.accentByTheme);
-    },
-    [storage, prefsKey],
-  );
-
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", themeId);
+    document.documentElement.setAttribute("data-theme", SIGN_IN_THEME_ID);
     return () => {
       document.documentElement.removeAttribute("data-theme");
     };
-  }, [themeId]);
+  }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -80,23 +63,21 @@ export function SignInPanel(props: SignInPanelProps) {
     props.busy ? "Working…" : phase === "2fa" || phase === "setup" ? "Verify" : "Sign in";
 
   return (
-    <div className="ds-signin" data-theme={themeId} style={shellStyle}>
+    <div className="ds-signin ds-signin--gaming" data-theme={SIGN_IN_THEME_ID} style={shellStyle}>
       <DesktopBackdrop sceneId={sceneId} paused={false} />
       <div className="ds-signin-scrim" aria-hidden="true" />
 
       <div className="ds-signin-layout">
         <section className="ds-signin-hero" aria-label="Devsist">
-          <SignInAssistant themeId={themeId} busy={props.busy} />
+          <SignInAssistant accentColor={accentColor} busy={props.busy} />
           <p className="ds-signin-assistant-name">Devsist</p>
-          <p className="ds-signin-assistant-hint">
-            {themeId === "gaming" ? "Eyes on you. Sign in when ready." : "Your assistant on this box."}
-          </p>
+          <p className="ds-signin-assistant-hint">Eyes on you. Sign in when ready.</p>
         </section>
 
         <form className="ds-signin-card" onSubmit={(event) => void submit(event)} aria-labelledby="ds-signin-title">
           <header className="ds-signin-card-head">
             <h1 id="ds-signin-title">{props.title}</h1>
-            <span className="ds-signin-theme-pill">{theme.name}</span>
+            <span className="ds-signin-theme-pill">Gaming</span>
           </header>
 
           {props.apiBaseEditable ? (
@@ -136,7 +117,7 @@ export function SignInPanel(props: SignInPanelProps) {
                   {props.setupSecret ? (
                     <p className="ds-signin-meta">Authenticator secret · {props.setupSecret}</p>
                   ) : (
-                    <button type="button" className="ds-btn" onClick={() => void props.onStartSetup?.()}>
+                    <button type="button" className="ds-signin-btn ds-signin-btn-ghost" onClick={() => void props.onStartSetup?.()}>
                       Start two-factor setup
                     </button>
                   )}
@@ -154,23 +135,10 @@ export function SignInPanel(props: SignInPanelProps) {
           {props.error ? <p className="ds-signin-error" role="alert">{props.error}</p> : null}
 
           <div className="ds-signin-actions">
-            <button type="submit" className="ds-btn ds-btn-primary" disabled={props.busy}>
-              {submitLabel}
+            <button type="submit" className="ds-signin-btn ds-signin-btn-primary" disabled={props.busy}>
+              <span className="ds-signin-btn-glow" aria-hidden="true" />
+              <span className="ds-signin-btn-label">{submitLabel}</span>
             </button>
-          </div>
-
-          <div className="ds-signin-themes" role="group" aria-label="Theme preview">
-            {listThemes().map((entry) => (
-              <button
-                key={entry.id}
-                type="button"
-                className={`ds-signin-theme-btn ${entry.id === themeId ? "is-active" : ""}`}
-                aria-pressed={entry.id === themeId}
-                onClick={() => persistTheme(entry.id)}
-              >
-                {entry.name}
-              </button>
-            ))}
           </div>
         </form>
       </div>

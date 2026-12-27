@@ -2,6 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadRootEnv } from "./load-root-env.js";
+import { writeLocalDevManifest } from "./local-dev-manifest.js";
 import { createPool } from "./pool.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -72,6 +73,17 @@ export async function migrateFrom(connectionString: string | undefined, dir: str
 export async function migrate(connectionString = migrationConnectionString()): Promise<void> {
   const dir = path.resolve(here, "../migrations");
   await migrateFrom(connectionString, dir);
+  if (connectionString) {
+    const pool = createPool(connectionString);
+    try {
+      const written = await writeLocalDevManifest(pool);
+      console.log(`Wrote local dev manifest: ${written}`);
+    } catch (error) {
+      console.warn("Could not write .dev/local.json (database may be empty):", error instanceof Error ? error.message : error);
+    } finally {
+      await pool.end();
+    }
+  }
 }
 
 const invoked = process.argv[1] ? path.basename(process.argv[1]) : "";

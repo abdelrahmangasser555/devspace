@@ -1,76 +1,83 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Blobatar } from "@blobatar/react";
 import { useGaze } from "@blobatar/react/gaze";
 import type { BlobatarOptions } from "blobatar";
-import { mad, shy, smug, thinking } from "blobatar/expression";
+import { idle, mad, thinking } from "blobatar/expression";
 
 const DEVSIST_SEED = "devsist@devspace";
+const ANGRY_MS = 2200;
+const CALM_MS = 5200;
 
-type AssistantPreset = {
-  expression: NonNullable<BlobatarOptions["expression"]>;
-  traits?: BlobatarOptions["traits"];
-  hue?: number;
-  tone?: number;
-  pointerGaze: boolean;
-  travel: number;
-};
-
-function presetForTheme(themeId: string): AssistantPreset {
-  switch (themeId) {
-    case "sketchbook":
-      return {
-        expression: shy,
-        traits: { "eye.ratio": 0.52, "eye.gap": 0.55 },
-        hue: 22,
-        tone: 0.42,
-        pointerGaze: true,
-        travel: 2.4,
-      };
-    case "studio":
-      return {
-        expression: smug,
-        traits: { "eye.ratio": 0.38, "eye.gap": 0.48 },
-        hue: 248,
-        tone: 0.55,
-        pointerGaze: true,
-        travel: 2.8,
-      };
-    case "gaming":
-    default:
-      return {
-        expression: mad,
-        traits: { "eye.ratio": 0.08, "eye.gap": 0.22, shape: 0.88 },
-        hue: 352,
-        tone: 0.18,
-        pointerGaze: true,
-        travel: 3.6,
-      };
-  }
+function hexToHue(hex: string): number | undefined {
+  const raw = hex.trim();
+  const m = raw.match(/^#?([0-9a-f]{6})$/i);
+  if (!m) return undefined;
+  const n = m[1]!;
+  const r = parseInt(n.slice(0, 2), 16) / 255;
+  const g = parseInt(n.slice(2, 4), 16) / 255;
+  const b = parseInt(n.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  if (max === min) return 0;
+  const d = max - min;
+  let h = 0;
+  if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+  else if (max === g) h = ((b - r) / d + 2) * 60;
+  else h = ((r - g) / d + 4) * 60;
+  return Math.round(h);
 }
 
-export function SignInAssistant(props: { themeId: string; busy?: boolean; size?: number }) {
-  const preset = useMemo(() => presetForTheme(props.themeId), [props.themeId]);
-  const gaze = useGaze(
-    preset.pointerGaze
-      ? { travel: preset.travel, lookAt: "pointer" }
-      : { travel: 0, lookAt: "rest" },
+function gamingTraits(angry: boolean): BlobatarOptions["traits"] {
+  return angry
+    ? { "eye.ratio": 0.06, "eye.gap": 0.18, shape: 0.88 }
+    : { "eye.ratio": 0.42, "eye.gap": 0.48, shape: 0.88 };
+}
+
+export function SignInAssistant(props: { accentColor: string; busy?: boolean; size?: number }) {
+  const [angry, setAngry] = useState(false);
+  const hue = useMemo(() => hexToHue(props.accentColor) ?? 352, [props.accentColor]);
+  const gaze = useGaze({ travel: 3.6, lookAt: "pointer" });
+
+  useEffect(() => {
+    if (props.busy) {
+      setAngry(false);
+      return;
+    }
+    let timeout: ReturnType<typeof setTimeout>;
+    const schedule = (nextAngry: boolean, delay: number) => {
+      timeout = setTimeout(() => {
+        setAngry(nextAngry);
+        schedule(!nextAngry, nextAngry ? CALM_MS : ANGRY_MS);
+      }, delay);
+    };
+    schedule(true, CALM_MS);
+    return () => clearTimeout(timeout);
+  }, [props.busy]);
+
+  const size = props.size ?? 220;
+  const expression = props.busy ? thinking : angry ? mad : idle;
+  const palette = useMemo(
+    () => ({
+      head: props.accentColor,
+      bg: props.accentColor,
+    }),
+    [props.accentColor],
   );
 
-  const size = props.size ?? (props.themeId === "gaming" ? 220 : 200);
-  const expression = props.busy ? thinking : preset.expression;
-
   return (
-    <div className={`ds-signin-blob ${props.themeId === "gaming" ? "is-gaming" : ""}`}>
+    <div className="ds-signin-blob is-gaming">
       <Blobatar
-        key={`${props.themeId}-${props.busy ? "busy" : "idle"}`}
+        key={`${props.busy ? "busy" : angry ? "mad" : "idle"}`}
         ref={gaze.ref}
         name={DEVSIST_SEED}
         size={size}
         animate="always"
         expression={expression}
-        traits={preset.traits}
-        hue={preset.hue}
-        tone={preset.tone}
+        traits={gamingTraits(angry)}
+        hue={hue}
+        tone={0.22}
+        palette={palette}
+        contrast={false}
         title="Devsist"
         className="ds-signin-blobatar"
         role="img"

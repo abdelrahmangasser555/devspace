@@ -302,12 +302,12 @@ export function GamingTurboRigScene({ uid }: BackdropSceneProps) {
 
       {/* angular connector bridge between the two fans */}
       <g opacity="0.85">
-        <path d="M770 486 H830 L838 500 L830 514 H770 L762 500 Z" fill="none" stroke="var(--ds-scene-ring)" strokeOpacity="0.35" strokeWidth="1.2" />
-        <path d="M768 500 H832" stroke="var(--ds-scene-line)" strokeOpacity="0.45" strokeWidth="1" strokeDasharray="6 6" />
+        <path d="M748 486 H852 L862 500 L852 514 H748 L738 500 Z" fill="none" stroke="var(--ds-scene-ring)" strokeOpacity="0.35" strokeWidth="1.2" />
+        <path d="M736 500 H864" stroke="var(--ds-scene-line)" strokeOpacity="0.45" strokeWidth="1" strokeDasharray="6 6" />
       </g>
 
-      <TurboFan uid={uid} cx={578} cy={500} scale={1.8} />
-      <TurboFan uid={uid} cx={1022} cy={500} scale={1.8} reverse delay="-1.3s" />
+      <TurboFan uid={uid} cx={520} cy={500} scale={1.8} />
+      <TurboFan uid={uid} cx={1080} cy={500} scale={1.8} reverse delay="-1.3s" />
     </svg>
   );
 }

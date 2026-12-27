@@ -1,4 +1,4 @@
-import { createPool, loadRootEnv, migrationConnectionString } from "@devspace/db";
+import { createPool, loadRootEnv, migrationConnectionString, writeLocalDevManifest } from "@devspace/db";
 import { seedDemoData } from "./seed-demo.js";
 
 loadRootEnv();
@@ -32,5 +32,7 @@ console.log(`Servers: ${servers.rows[0].n}`);
 console.log(`Releases: ${releases.rows[0].n}`);
 console.log(`Demo password: ${process.env.DEVSPACE_DEMO_PASSWORD ?? "devspace-demo"}`);
 console.log(`Owner login remains ADMIN_EMAIL / ADMIN_PASSWORD from .env.`);
+const manifestPath = await writeLocalDevManifest(pool);
+console.log(`Local dev credentials: ${manifestPath}`);
 
 await pool.end();

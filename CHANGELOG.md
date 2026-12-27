@@ -26,7 +26,8 @@ Current development version: **0.1.0**. No DevSpace version has been tagged or p
 
 ### Changed
 
-- Redesigned sign-in as a full live-backdrop screen with a theme-aware Devsist `blobatar` assistant (gaming: sharp eyes that track the pointer).
+- Redesigned sign-in as a Gaming-only full-screen backdrop with a Devsist `blobatar` (accent-colored, interval mad expression, pointer gaze) and chamfered HUD buttons; turbo fans in the background scene are spaced apart.
+- Added gitignored `.dev/local.json`, regenerated on `pnpm migrate`, `pnpm create-admin`, and `pnpm seed`, with local users, roles, permissions, and plaintext dev passwords.
 - Polished the shared desktop shell UI: unified scrollbars, consistent button and popover motion, smoother spatial expand switching, and more accurate radial and telemetry charts.
 - Recorded the owner's 2026-12-27 architecture decisions for central API hosting, skipping the OpenCode fork, pooled AI subscriptions, the production database start, and the deferred licence. The next implementation step is the native dock launcher and release manifests.
 - Renamed the user-facing assistant from OpenBot to **Devsist**. Internal `openbot` identifiers remain for compatibility ([#14](https://github.com/abdelrahmangasser555/devspace/pull/14)).
