@@ -1,5 +1,6 @@
 {
   "name": "devspace",
+  "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@10.15.0",
   "pnpm": {
@@ -9,9 +10,11 @@
     "dev": "bash scripts/dev.sh",
     "migrate": "pnpm --filter @devspace/db migrate",
     "create-admin": "pnpm --filter @devspace/api create-admin",
-    "lint": "pnpm -r --if-present lint && node scripts/check-deps.mjs && node scripts/check-agent-docs.mjs",
+    "lint": "pnpm -r --if-present lint && node scripts/check-deps.mjs && node scripts/check-agent-docs.mjs && node scripts/version.mjs check",
     "typecheck": "pnpm -r --if-present typecheck && (cd apps/ai-proxy && go test ./...) && cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings",
     "test": "bash scripts/ci-areas.sh",
+    "version:check": "node scripts/version.mjs check",
+    "version:bump": "node scripts/version.mjs bump",
     "e2e": "bash scripts/e2e.sh",
     "build": "pnpm -r --if-present build && (cd apps/ai-proxy && go build -o bin/ai-proxy ./cmd/ai-proxy)",
     "harness:create": "node scripts/create-harness.mjs",

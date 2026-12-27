@@ -22,6 +22,10 @@ T3 Code and OpenBot are not vendored in this repo. The forks are public. Do not 
 - Never rebase or force-push `devspace`.
 - Never merge DevSpace changes into `main`.
 
+## Fork-local skills
+
+Both forks have `.cursor/skills/sync/SKILL.md` and `.cursor/skills/versioning/SKILL.md`. Follow the fork's own `sync` skill first: preserve DevSpace changes, resolve conflicts before opening the pull request, and add release notes when upstream brings major updates. After the fork release is prepared, update `docs/releases/compatibility.json` in this repo according to `.agents/skills/versioning/SKILL.md`.
+
 ## Steps
 
 1. Work in the fork repository, not in this monorepo.

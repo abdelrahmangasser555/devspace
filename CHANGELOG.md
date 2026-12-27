@@ -1,0 +1,52 @@
+# Changelog
+
+All notable changes to DevSpace are documented in this file.
+
+The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and DevSpace adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). See [.agents/skills/versioning/SKILL.md](.agents/skills/versioning/SKILL.md) for the release process.
+
+## [Unreleased]
+
+Current development version: **0.1.0**. No DevSpace version has been tagged or published as a release yet. Everything below is intended for the first release, **v0.1.0**. The existing `checkpoint/gaming-shell-v*` tags are development checkpoints, not releases.
+
+### Added
+
+- Versioning skill, synchronized version check and bump script, fork compatibility matrix, and a CI-gated GitHub Release procedure.
+- Shared OS desktop shell for OS Dev Box and Admin Desktop, with live animated SVG backgrounds, a top status bar, a bottom dock, and Gaming, Sketchbook, and Studio themes ([#13](https://github.com/abdelrahmangasser555/devspace/pull/13)).
+- Distinct widget UIs for each of the three themes, including matching previews in the Widgets drawer ([#14](https://github.com/abdelrahmangasser555/devspace/pull/14)).
+- API-backed Explorer for navigating, editing, and previewing workspace files ([#13](https://github.com/abdelrahmangasser555/devspace/pull/13)).
+- Locked desktop UI rules ([#12](https://github.com/abdelrahmangasser555/devspace/pull/12)).
+- OS Dev Box and Admin Desktop Tauri apps, admin control, servers, node agent, K3s/Kata/Longhorn installer and cluster deployment, connections, MCP gateway, cloud app, and AI proxy ([#11](https://github.com/abdelrahmangasser555/devspace/pull/11)).
+- Monorepo frame, harness registry with independent harness releases, and dashboard shells ([#4](https://github.com/abdelrahmangasser555/devspace/pull/4), [#9](https://github.com/abdelrahmangasser555/devspace/pull/9)).
+- Identity, sign-in, two-factor authentication, roles, tokens, and region-scoped permissions ([#2](https://github.com/abdelrahmangasser555/devspace/pull/2)).
+- Initial backend API ([#1](https://github.com/abdelrahmangasser555/devspace/pull/1)).
+- Agent handoff guide in `docs/HANDOFF.md` ([#14](https://github.com/abdelrahmangasser555/devspace/pull/14)).
+
+### Changed
+
+- Renamed the user-facing assistant from OpenBot to **Devsist**. Internal `openbot` identifiers remain for compatibility ([#14](https://github.com/abdelrahmangasser555/devspace/pull/14)).
+- The root `package.json` now declares the platform version, `0.1.0`, as the source for all synchronized platform versions.
+- Admin Releases accepts upstream-anchored fork versions such as `0.1.18-devspace.1` and `0.96.5-devspace.2`, in addition to existing plain numeric versions.
+
+### Deprecated
+
+- None.
+
+### Removed
+
+- None.
+
+### Fixed
+
+- Improved avatar contrast in the Sketchbook theme ([#14](https://github.com/abdelrahmangasser555/devspace/pull/14)).
+- Fixed gateway and cloud crashes and aligned harness authentication ([#11](https://github.com/abdelrahmangasser555/devspace/pull/11)).
+
+### Security
+
+- Blocked server-side request forgery in connections and enforced API token checks ([#11](https://github.com/abdelrahmangasser555/devspace/pull/11)).
+
+### Upgrade / Rollback Notes
+
+- This is the initial, unpublished development version. There is no previous published DevSpace release.
+- Apply database migrations with `pnpm migrate` and back up Postgres and user workspaces before upgrading.
+- The compatibility matrix in `docs/releases/compatibility.json` records development snapshots of G3 Code and Devsist. Neither fork has been published as a pinned release yet.
+- Native dock launching and automatic release pinning and rollback for G3 Code and Devsist are still pending. See `docs/HANDOFF.md`.

@@ -77,12 +77,20 @@ export function manifestTools(manifest: HarnessManifest): string[] {
 }
 
 export function compareVersions(a: string, b: string): number {
-  const left = a.split(".").map(Number);
-  const right = b.split(".").map(Number);
+  const [aCore, aPre] = a.split("-", 2);
+  const [bCore, bPre] = b.split("-", 2);
+  const left = aCore.split(".").map(Number);
+  const right = bCore.split(".").map(Number);
   for (let i = 0; i < 3; i += 1) {
     if (left[i] !== right[i]) return left[i] - right[i];
   }
-  return 0;
+  if (aPre === bPre) return 0;
+  if (aPre === undefined) return 1;
+  if (bPre === undefined) return -1;
+  const aRc = /^rc\.([1-9]\d*)$/.exec(aPre);
+  const bRc = /^rc\.([1-9]\d*)$/.exec(bPre);
+  if (aRc && bRc) return Number(aRc[1]) - Number(bRc[1]);
+  return aPre < bPre ? -1 : 1;
 }
 
 export function featuresFromReleaseNotes(notes: string): string[] {

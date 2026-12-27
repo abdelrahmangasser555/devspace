@@ -234,6 +234,35 @@ test("app releases keep the previous version for rollback", async () => {
   assert.equal((rolled.json?.previous as { version: string }).version, "1.1.0");
 });
 
+test("app releases accept upstream-anchored fork versions and roll back", async () => {
+  const cookie = await ownerCookie();
+  for (const [appId, firstVersion, secondVersion] of [
+    ["t3code", "0.1.18-devspace.1", "0.1.18-devspace.2"],
+    ["openbot", "0.96.5-devspace.1", "0.96.5-devspace.2"],
+  ]) {
+    for (const version of [firstVersion, secondVersion]) {
+      const created = await api("/v1/admin/apps/" + appId + "/releases", {
+        method: "POST",
+        cookie,
+        body: { version, notes: "Fork release.", channel: "canary" },
+      });
+      assert.equal(created.status, 200, JSON.stringify(created.json));
+      assert.equal((created.json?.current as { version: string }).version, version);
+    }
+    for (const version of ["latest", "v0.1.18-devspace.1", "0.1.18-devspace.0", "0.1.18-devspace.01", "01.1.18-devspace.1", "0.1.18-other.1"]) {
+      const invalid = await api("/v1/admin/apps/" + appId + "/releases", {
+        method: "POST",
+        cookie,
+        body: { version, notes: "Invalid release.", channel: "canary" },
+      });
+      assert.equal(invalid.status, 400, version + ": " + JSON.stringify(invalid.json));
+    }
+    const rolled = await api("/v1/admin/apps/" + appId + "/rollback", { method: "POST", cookie, body: { channel: "canary" } });
+    assert.equal(rolled.status, 200, JSON.stringify(rolled.json));
+    assert.equal((rolled.json?.current as { version: string }).version, firstVersion);
+  }
+});
+
 test("region migration writes an audit row and hides other regions", async () => {
   const owner = await ownerCookie();
   await pool.query(`INSERT INTO regions (id, name) VALUES ('cairo', 'Cairo') ON CONFLICT DO NOTHING`);
