@@ -95,6 +95,26 @@
   shape-rendering: optimizeSpeed;
   transform: translateZ(0);
 }
+.ds-gaming-scene-stack {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ds-fan-rotor-plate {
+  position: absolute;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  contain: strict;
+  isolation: isolate;
+}
+.ds-fan-rotor-bitmap {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 50%;
+}
 .ds-fan-rotor {
   transform-box: view-box;
   transform-origin: 0 0;
@@ -104,18 +124,11 @@
 .ds-fan-rotor-rev { animation-name: ds-spin-rev; animation-duration: 10.5s; }
 @keyframes ds-spin { to { transform: rotate(360deg); } }
 @keyframes ds-spin-rev { to { transform: rotate(-360deg); } }
-.ds-pulse-track {
-  stroke: var(--ds-scene-line);
-  stroke-opacity: 0.28;
-  stroke-width: 1.2;
-}
-.ds-pulse-bead {
-  fill: var(--ds-scene-line);
-  offset-rotate: 0deg;
-  opacity: 0;
-  animation: ds-pulse-bead 5.2s linear infinite;
-  will-change: offset-distance, opacity;
-  filter: drop-shadow(0 0 5px rgba(var(--ds-accent-rgb, 255, 30, 60), 0.55));
+.ds-pulse {
+  stroke-dasharray: 7 93;
+  stroke-dashoffset: 100;
+  animation: ds-travel 5.2s linear infinite;
+  will-change: stroke-dashoffset;
 }
 .ds-pulse-b { animation-delay: -1.6s; animation-duration: 6s; }
 .ds-pulse-c { animation-delay: -3.1s; animation-duration: 5.6s; }
@@ -124,20 +137,11 @@
 .ds-pulse-f { animation-delay: -1.1s; animation-duration: 6.8s; }
 .ds-pulse-g { animation-delay: -3.6s; animation-duration: 5.4s; }
 .ds-pulse-h { animation-delay: -2.7s; animation-duration: 6.2s; }
-@keyframes ds-pulse-bead {
-  0% { offset-distance: 0%; opacity: 0; }
-  6% { opacity: 1; }
-  94% { opacity: 1; }
-  100% { offset-distance: 100%; opacity: 0; }
-}
+@keyframes ds-travel { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+.ds-pulse-halo { mix-blend-mode: screen; }
 .ds-backdrop[data-paused="true"] .ds-fan-rotor,
-.ds-backdrop[data-paused="true"] .ds-pulse-bead,
+.ds-backdrop[data-paused="true"] .ds-pulse,
 .ds-backdrop[data-paused="true"] :is(.ds-sketch-pinwheel, .ds-sketch-gear, .ds-sketch-compass, .ds-sketch-steam, .ds-sketch-drift, .ds-sketch-notes, .ds-studio-band) {
-  animation-play-state: paused;
-}
-.ds-boot-root:has(.ds-desktop[data-app-open="true"]) .ds-backdrop .ds-fan-rotor,
-.ds-boot-root:has(.ds-desktop[data-app-open="true"]) .ds-backdrop .ds-pulse-bead,
-.ds-boot-root:has(.ds-desktop[data-app-open="true"]) .ds-backdrop :is(.ds-sketch-pinwheel, .ds-sketch-gear, .ds-sketch-compass, .ds-sketch-steam, .ds-sketch-drift, .ds-sketch-notes, .ds-studio-band) {
   animation-play-state: paused;
 }
 @property --ds-boot-accent {
@@ -161,7 +165,7 @@
 .ds-backdrop[data-boot-phase="idle"] .ds-fan-rotor {
   animation-play-state: paused;
 }
-.ds-backdrop[data-boot-phase="idle"] .ds-pulse-bead {
+.ds-backdrop[data-boot-phase="idle"] .ds-pulse {
   opacity: 0;
   animation-play-state: paused;
 }
@@ -179,9 +183,9 @@
 .ds-backdrop[data-boot-live="true"] .ds-fan-right .ds-fan-rotor {
   animation-delay: 1.05s;
 }
-.ds-backdrop[data-boot-live="true"] .ds-pulse-bead {
+.ds-backdrop[data-boot-live="true"] .ds-pulse {
   opacity: 0;
-  animation-name: ds-boot-pulse-on, ds-pulse-bead;
+  animation-name: ds-boot-pulse-on, ds-travel;
   animation-duration: 1.1s, 6.4s;
   animation-timing-function: ease, linear;
   animation-iteration-count: 1, infinite;
@@ -212,7 +216,7 @@
   opacity: 1;
 }
 @media (prefers-reduced-motion: reduce) {
-  .ds-fan-rotor, .ds-pulse-bead { animation: none; }
+  .ds-fan-rotor, .ds-pulse { animation: none; }
 }
 
 /* ---------- Desktop frame ---------- */
@@ -1571,10 +1575,11 @@
 
 
 /* ---------- v2: frameless full-desktop app overlay ---------- */
-.ds-backdrop { transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+.ds-backdrop { transition: filter 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
 .ds-desktop[data-app-open="true"] .ds-backdrop,
 .ds-boot-root:has(.ds-desktop[data-app-open="true"]) .ds-backdrop {
-  transform: scale(1.015);
+  filter: blur(6px);
+  transform: scale(1.02);
 }
 .ds-scrim {
   position: absolute;
