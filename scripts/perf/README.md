@@ -20,16 +20,16 @@ Prerequisites: Node 22, pnpm, Playwright Chromium (`pnpm exec playwright install
    pnpm --filter @devspace/dev-box exec vite preview --host 127.0.0.1 --port 1421
 
    # Terminal B
-   pnpm perf:check -- --compare-main
+   pnpm perf:check
    ```
 
    Or use `pnpm open` / `pnpm dev` if port 1421 is already served.
 
-Results are written to `tmp/perf-report.json` (includes `baselineMain` when `--compare-main` is used).
+Results are written to `tmp/perf-report.json`.
 
 ## CI
 
-`lint-types-test` runs `node scripts/perf/check-desktop-perf.mjs --skip-build --compare-main` after starting API + dev-box preview on port 1421. The script builds `origin/main` in a git worktree, temporarily swaps `apps/dev-box/dist` with that build on the **same preview**, records baseline FPS, restores the PR dist, then requires the PR run to meet per-theme floors and stay within `runtime.fps.regressionVsMainTolerance` of main on the same runner.
+Pull requests run the `desktop-perf` job in `.github/workflows/ci.yml` (bundles always; runtime when API + preview are started in that job).
 
 ## Update budgets
 
@@ -40,8 +40,7 @@ Edit `scripts/perf/budgets.json`:
 | `devBox.chunks` / `adminDesktop.chunks` | `maxGzipBytes` per chunk (`match` is a filename prefix under `dist/assets/`). |
 | `*.totalJsGzipBytes` | Cap on sum of all `assets/*.js` gzip sizes. |
 | `devBox.forbiddenChunkPatterns` | Chunk name substrings that must not appear (e.g. `echarts` in dev-box). |
-| `runtime.fps.minMedianByTheme` | Minimum median idle FPS per theme (`gaming`, `sketchbook`, `studio`). |
-| `runtime.fps.regressionVsMainTolerance` | Allowed FPS drop vs `origin/main` measured in the same CI job. |
+| `runtime.fps.minMedian` | Minimum median idle FPS per theme (software rendering; use medians from `tmp/perf-report.json`). |
 | `runtime.timings.*` | Upper bounds for sign-in → desktop and opening Settings. |
 
 After intentional perf work, bump budgets only with measured values from `tmp/perf-report.json` on Linux + production build, not dev mode.

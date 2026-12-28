@@ -4,7 +4,7 @@ import { DEFAULT_SCENE_ID, SCENE_REGISTRY } from "./scenes.js";
 
 /**
  * Persistent live background. Renders the active inline-SVG scene and pauses
- * its CSS animations when the tab is hidden/minimized, when the user prefers
+ * its CSS animations when the document is hidden, when the user prefers
  * reduced motion, or when the user pauses the backdrop.
  */
 export type BackdropBootPhase = "idle" | "spinup" | "run";

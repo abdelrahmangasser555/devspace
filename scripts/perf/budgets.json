@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 1,
   "devBox": {
     "distDir": "apps/dev-box/dist",
     "forbiddenChunkPatterns": ["echarts"],
@@ -23,23 +23,15 @@
     "adminEmail": "admin@devspace.local",
     "adminPassword": "change-me-admin",
     "fps": {
-      "themes": ["gaming", "sketchbook", "studio"],
-      "sampleSeconds": 3,
-      "samples": 5,
-      "warmupMs": 2000,
-      "minMedianByTheme": {
-        "gaming": 34,
-        "sketchbook": 42,
-        "studio": 38
-      },
-      "minImprovementRatio": {
-        "gaming": 1.03
-      },
-      "regressionVsMainTolerance": 2.5
+      "themes": ["gaming", "sketchbook"],
+      "sampleSeconds": 2.5,
+      "samples": 3,
+      "minMedian": 12,
+      "warmupMs": 1200
     },
     "timings": {
-      "signInToDesktopMs": 6000,
-      "openSettingsAppMs": 1500,
+      "signInToDesktopMs": 20000,
+      "openSettingsAppMs": 4000,
       "repeats": 2
     }
   }

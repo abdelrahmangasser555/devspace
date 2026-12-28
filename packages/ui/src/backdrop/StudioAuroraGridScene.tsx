@@ -33,23 +33,20 @@ export function StudioAuroraGridScene({ uid }: BackdropSceneProps) {
           <stop offset="0%" stopColor="var(--ds-scene-vignette)" stopOpacity="0" />
           <stop offset="100%" stopColor="var(--ds-scene-vignette)" stopOpacity="0.8" />
         </radialGradient>
-        <filter id={`${uid}-soft`} x="-20%" y="-20%" width="140%" height="140%">
-          <feGaussianBlur stdDeviation="22" />
-        </filter>
       </defs>
       <rect width="1600" height="1000" fill="var(--ds-scene-base)" />
       <rect width="1600" height="1000" fill={`url(#${uid}-grid)`} />
       <rect width="1600" height="1000" fill={`url(#${uid}-major)`} />
 
-      <g className="ds-studio-bands" filter={`url(#${uid}-soft)`}>
+      <g className="ds-studio-bands">
         <g className="ds-studio-band">
-          <path d="M -200 200 L 1800 60 L 1800 260 L -200 420 Z" fill={`url(#${uid}-band)`} />
+          <path d="M -200 200 L 1800 60 L 1800 260 L -200 420 Z" fill={`url(#${uid}-band)`} opacity="0.85" />
         </g>
         <g className="ds-studio-band ds-studio-band-b">
-          <path d="M -200 620 L 1800 420 L 1800 560 L -200 800 Z" fill={`url(#${uid}-band2)`} />
+          <path d="M -200 620 L 1800 420 L 1800 560 L -200 800 Z" fill={`url(#${uid}-band2)`} opacity="0.85" />
         </g>
         <g className="ds-studio-band ds-studio-band-c">
-          <path d="M 300 -100 L 520 -100 L 900 1100 L 640 1100 Z" fill={`url(#${uid}-band)`} />
+          <path d="M 300 -100 L 520 -100 L 900 1100 L 640 1100 Z" fill={`url(#${uid}-band)`} opacity="0.75" />
         </g>
       </g>
 

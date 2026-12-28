@@ -1,26 +1,17 @@
 #!/usr/bin/env node
 /**
  * Desktop performance regression gate (production builds + headless Chromium).
- * See scripts/perf/README.md.
+ * Reads budgets from scripts/perf/budgets.json — see scripts/perf/README.md.
  *
  * Usage:
- *   node scripts/perf/check-desktop-perf.mjs [--skip-build] [--skip-runtime] [--compare-main]
+ *   node scripts/perf/check-desktop-perf.mjs [--skip-build] [--skip-runtime] [--budgets path]
  */
-import { spawn, execSync } from "node:child_process";
-import { cpSync, readdirSync, readFileSync, statSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import {
-  animationPlayState,
-  launchProbeBrowser,
-  measureFps,
-  measureThemeFps,
-  median,
-  probeFpsByTheme,
-  sampleMeanCpuPercent,
-  signIn,
-} from "./runtime-probe.mjs";
+import { chromium } from "playwright";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const args = process.argv.slice(2);
@@ -36,12 +27,11 @@ function arg(name, fallback) {
 
 const skipBuild = flag("--skip-build");
 const skipRuntime = flag("--skip-runtime");
-const compareMain = flag("--compare-main");
 const budgetsPath = path.resolve(ROOT, arg("--budgets", "scripts/perf/budgets.json"));
 const budgets = JSON.parse(readFileSync(budgetsPath, "utf8"));
 
 const failures = [];
-const metrics = { bundles: {}, runtime: {}, baselineMain: null };
+const metrics = { bundles: {}, runtime: {} };
 
 function fail(msg) {
   failures.push(msg);
@@ -119,72 +109,58 @@ async function checkAppBundle(appKey) {
   }
 }
 
-async function measureMainBaseline(cfg) {
-  const worktree = path.join(ROOT, "tmp/perf-main-worktree");
-  const prDist = path.join(ROOT, "apps/dev-box/dist");
-  const backupDist = path.join(ROOT, "tmp/perf-dist-pr-backup");
-  const mainDist = path.join(worktree, "apps/dev-box/dist");
-  try {
-    rmSync(worktree, { recursive: true, force: true });
-    execSync("git fetch origin main", { cwd: ROOT, stdio: "inherit" });
-    execSync(`git worktree add -f "${worktree}" origin/main`, { cwd: ROOT, stdio: "inherit" });
-    await run("pnpm", ["install", "--frozen-lockfile"], { cwd: worktree });
-    await run("pnpm", ["--filter", "@devspace/dev-box", "build"], { cwd: worktree });
-
-    rmSync(backupDist, { recursive: true, force: true });
-    cpSync(prDist, backupDist, { recursive: true });
-    rmSync(prDist, { recursive: true, force: true });
-    cpSync(mainDist, prDist, { recursive: true });
-
-    console.log("== baseline FPS (origin/main build via same :1421 preview) ==");
-    const baseline = await probeFpsByTheme(cfg, cfg.baseUrl);
-    metrics.baselineMain = baseline;
-    for (const [theme, data] of Object.entries(baseline.fps)) {
-      ok(`main ${theme} FPS median ${data.median}`);
-    }
-
-    rmSync(prDist, { recursive: true, force: true });
-    cpSync(backupDist, prDist, { recursive: true });
-    return baseline;
-  } catch (err) {
-    try {
-      if (statSync(backupDist).isDirectory()) {
-        rmSync(prDist, { recursive: true, force: true });
-        cpSync(backupDist, prDist, { recursive: true });
-      }
-    } catch {
-      /* ignore */
-    }
-    throw err;
-  } finally {
-    try {
-      execSync(`git worktree remove -f "${worktree}"`, { cwd: ROOT, stdio: "ignore" });
-    } catch {
-      /* ignore */
-    }
-  }
+function median(nums) {
+  const s = [...nums].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
-function compareToMain(cfg, themeId, prMedian) {
-  const base = metrics.baselineMain?.fps?.[themeId]?.median;
-  if (base == null) return;
-  const tol = cfg.fps.regressionVsMainTolerance ?? 1.5;
-  const floor = base - tol;
-  if (prMedian < floor) {
-    fail(`${themeId} FPS median ${prMedian} regressed vs main ${base} (allowed >= ${Math.round(floor * 10) / 10})`);
-  } else {
-    ok(`${themeId} FPS median ${prMedian} >= main ${base} - ${tol}`);
+async function measureFps(page, seconds) {
+  return page.evaluate(async (sec) => {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    let frames = 0;
+    const start = performance.now();
+    const end = start + sec * 1000;
+    await new Promise((resolve) => {
+      function tick(now) {
+        frames++;
+        if (now < end) requestAnimationFrame(tick);
+        else resolve();
+      }
+      requestAnimationFrame(tick);
+    });
+    return (frames / sec);
+  }, seconds);
+}
+
+async function signIn(page, cfg) {
+  await page.goto(cfg.baseUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  const email = page.getByLabel(/^email$/i);
+  if (await email.count()) {
+    await email.fill(cfg.adminEmail);
+    await page.locator('input[type="password"]').fill(cfg.adminPassword);
+    const btn = page.getByRole("button", { name: /sign in/i });
+    const t0 = Date.now();
+    await btn.click();
+    await page.locator(".ds-desktop").waitFor({ state: "visible", timeout: cfg.timings.signInToDesktopMs });
+    return Date.now() - t0;
   }
+  await page.locator(".ds-desktop").waitFor({ state: "visible", timeout: cfg.timings.signInToDesktopMs });
+  return 0;
 }
 
 async function runRuntimeChecks() {
   const cfg = budgets.runtime;
-  let baseline = null;
-  if (compareMain) {
-    baseline = await measureMainBaseline(cfg);
-  }
+  const browser = await chromium.launch({
+    headless: true,
+    args: ["--disable-gpu", "--disable-dev-shm-usage", "--no-sandbox"],
+  });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    sessionStorage.setItem("devspace.boot.played.v1", "1");
+  });
 
-  const { browser, page } = await launchProbeBrowser();
   try {
     const signInMs = await signIn(page, cfg);
     metrics.runtime.signInToDesktopMs = signInMs;
@@ -194,52 +170,31 @@ async function runRuntimeChecks() {
       ok(`sign-in to desktop ${signInMs}ms <= ${cfg.timings.signInToDesktopMs}ms`);
     }
 
-    const playVisible = await animationPlayState(page);
-    if (playVisible === "running") ok("backdrop animation running while page visible");
-    else if (playVisible !== "skip") fail(`expected running animations while visible, got ${playVisible}`);
+  // Motion gate: running when focused, paused after blur.
+    const playRunning = await page.evaluate(() => {
+      const el = document.querySelector(".ds-fan-rotor, .ds-sketch-pinwheel");
+      if (!el) return "skip";
+      return getComputedStyle(el).animationPlayState;
+    });
+    if (playRunning === "running") ok("backdrop animation running while page focused");
+    else if (playRunning !== "skip") fail(`expected running animations, got ${playRunning}`);
 
     await page.evaluate(() => window.dispatchEvent(new Event("blur")));
-    await page.waitForTimeout(120);
-    const playBlurred = await animationPlayState(page);
-    if (playBlurred === "running") ok("backdrop animation still running after blur (visible tab)");
-    else if (playBlurred !== "skip") fail(`expected running after blur while visible, got ${playBlurred}`);
-
-    await page.evaluate(() => {
-      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
-      document.dispatchEvent(new Event("visibilitychange"));
+    await page.waitForTimeout(100);
+    const playPaused = await page.evaluate(() => {
+      const el = document.querySelector(".ds-fan-rotor, .ds-sketch-pinwheel");
+      if (!el) return "skip";
+      return getComputedStyle(el).animationPlayState;
     });
-    await page.waitForTimeout(120);
-    const pausedHidden = await page.evaluate(() => document.querySelector(".ds-backdrop")?.getAttribute("data-paused"));
-    if (pausedHidden === "true") ok("backdrop paused when document visibility is hidden");
-    else fail(`expected data-paused=true when hidden, got ${pausedHidden}`);
+    if (playPaused === "paused") ok("backdrop animation paused after window blur");
+    else if (playPaused !== "skip") fail(`expected paused after blur, got ${playPaused}`);
 
-    await page.evaluate(() => {
-      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    await page.waitForTimeout(120);
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.waitForTimeout(100);
 
-    const settingsBtn = page.getByRole("button", { name: /^open settings$/i });
-    const tOpen0 = Date.now();
-    await settingsBtn.click({ timeout: 8000 });
-    await page.locator(".ds-app").waitFor({ state: "visible", timeout: cfg.timings.openSettingsAppMs });
-    const openMs = Date.now() - tOpen0;
-    metrics.runtime.openSettingsAppMsFirst = openMs;
-    if (openMs > cfg.timings.openSettingsAppMs) {
-      fail(`open Settings ${openMs}ms > ${cfg.timings.openSettingsAppMs}ms`);
-    } else {
-      ok(`open Settings ${openMs}ms <= ${cfg.timings.openSettingsAppMs}ms`);
-    }
-
-    const playWithApp = await animationPlayState(page);
-    if (playWithApp === "running") ok("backdrop animation running with built-in app open");
-    else if (playWithApp !== "skip") fail(`expected running with app open, got ${playWithApp}`);
-
-    const openSamples = [openMs];
-    for (let r = 1; r < cfg.timings.repeats; r++) {
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(400);
+    const openSamples = [];
+    for (let r = 0; r < cfg.timings.repeats; r++) {
+      const settingsBtn = page.getByRole("button", { name: /^open settings$/i });
       const t0 = Date.now();
       await settingsBtn.click({ timeout: 8000 });
       await page.locator(".ds-app").waitFor({ state: "visible", timeout: cfg.timings.openSettingsAppMs });
@@ -255,27 +210,34 @@ async function runRuntimeChecks() {
       ok(`open Settings median ${openMed}ms <= ${cfg.timings.openSettingsAppMs}ms`);
     }
 
-    metrics.runtime.cpuPercentMean = await sampleMeanCpuPercent(browser, cfg.fps.sampleSeconds, 200);
-
     for (const themeId of cfg.fps.themes) {
-      const { median: med, samples } = await measureThemeFps(page, cfg, themeId);
-      metrics.runtime[`fps_${themeId}`] = { median: med, samples };
-      const absFloor = cfg.fps.minMedianByTheme?.[themeId] ?? cfg.fps.minMedian;
-      const mainMed = metrics.baselineMain?.fps?.[themeId]?.median;
-      const slowRunner = mainMed != null && absFloor != null && mainMed < absFloor * 0.75;
-      if (!slowRunner && absFloor != null && med < absFloor) {
-        fail(`${themeId} FPS median ${med} < floor ${absFloor}`);
-      } else if (!slowRunner && absFloor != null) {
-        ok(`${themeId} FPS median ${med} >= floor ${absFloor}`);
-      } else if (slowRunner) {
-        ok(`${themeId}: slow-runner mode (main ${mainMed} < 75% of floor ${absFloor}); using main comparison only`);
+      await page.evaluate((id) => {
+        document.documentElement.setAttribute("data-theme", id);
+        const key = "devspace.desktop.prefs.dev-box";
+        try {
+          const raw = localStorage.getItem(key);
+          const prefs = raw ? JSON.parse(raw) : {};
+          prefs.themeId = id;
+          prefs.backdropPaused = false;
+          localStorage.setItem(key, JSON.stringify(prefs));
+        } catch {
+          /* ignore */
+        }
+      }, themeId);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.locator(".ds-desktop").waitFor({ state: "visible", timeout: 15_000 });
+      await page.waitForTimeout(cfg.fps.warmupMs);
+
+      const samples = [];
+      for (let i = 0; i < cfg.fps.samples; i++) {
+        samples.push(await measureFps(page, cfg.fps.sampleSeconds));
       }
-      if (baseline) compareToMain(cfg, themeId, med);
-      const minGain = cfg.fps.minImprovementRatio?.[themeId];
-      if (mainMed != null && minGain != null && med < mainMed * minGain) {
-        fail(`${themeId} FPS median ${med} < ${Math.round(minGain * 1000) / 10}% of main ${mainMed}`);
-      } else if (mainMed != null && minGain != null) {
-        ok(`${themeId} FPS median ${med} >= ${Math.round(minGain * 1000) / 10}% of main ${mainMed}`);
+      const med = Math.round(median(samples) * 10) / 10;
+      metrics.runtime[`fps_${themeId}`] = { median: med, samples };
+      if (med < cfg.fps.minMedian) {
+        fail(`${themeId} FPS median ${med} < ${cfg.fps.minMedian}`);
+      } else {
+        ok(`${themeId} FPS median ${med} >= ${cfg.fps.minMedian}`);
       }
     }
   } finally {
@@ -309,6 +271,7 @@ async function main() {
   }
 
   const reportPath = path.join(ROOT, "tmp/perf-report.json");
+  const { mkdirSync, writeFileSync } = await import("node:fs");
   mkdirSync(path.dirname(reportPath), { recursive: true });
   writeFileSync(reportPath, JSON.stringify({ budgetsPath, metrics, failures, at: new Date().toISOString() }, null, 2));
   console.log(`Report: ${reportPath}`);

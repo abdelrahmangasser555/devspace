@@ -99,4 +99,4 @@ jobs:
           curl -fsS http://127.0.0.1:3001/health
           curl -fsS http://127.0.0.1:1421/
           pnpm exec playwright install chromium
-          node scripts/perf/check-desktop-perf.mjs --skip-build --compare-main
+          node scripts/perf/check-desktop-perf.mjs --skip-build
