@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Performance
+- Desktop backdrop: removed SVG `feGaussianBlur` filters from Gaming, Studio, and Sketchbook scenes; circuit pulses now use composited `offset-path` beads instead of animating `stroke-dashoffset`.
+- Backdrop motion pauses only when the tab is hidden/minimized, the user pauses the backdrop, or reduced motion is preferred — not on window blur or built-in app overlays; dropped full-backdrop CSS blur when apps are open.
+- Split Apache ECharts into a separate bundle (admin-only); dev-box production builds no longer ship ECharts. Added Vite `manualChunks` for Recharts and Motion.
+- Chart widgets: disabled Recharts enter animations and SVG glow filters (CPU-heavy in software rendering).
+- Admin Logs polling slows to 30s while the document is hidden.
+- CI `desktop-perf` step: production bundle gzip budgets, forbidden ECharts chunk in dev-box, headless FPS/timing and blur-pause checks (`scripts/perf/`).
+
 Current development version: **0.1.0**. No DevSpace version has been tagged or published as a release yet. Everything below is intended for the first release, **v0.1.0**. The existing `checkpoint/gaming-shell-v*` tags are development checkpoints, not releases.
 
 ### Added

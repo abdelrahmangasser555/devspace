@@ -60,12 +60,11 @@ export {
   RadialMeterChart,
   RadarTelemetryChart,
   ActivityRhythmChart,
-  EChartsTelemetry,
   MicroSparkline,
   ChartLegend,
   ChartFrame,
 } from "./charts/index.js";
-export type { ChartSeries, ChartDatum, EChartsTelemetrySeries } from "./charts/index.js";
+export type { ChartSeries, ChartDatum } from "./charts/index.js";
 
 // Animate UI action icons
 export * from "./icons/animated/index.js";

@@ -6,7 +6,7 @@
  * and glassy tooltips — is re-implemented on Recharts (dev-box widgets) and
  * Apache ECharts (dense admin telemetry), colored from the theme tokens.
  */
-import { useEffect, useId, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
+import { useId, type CSSProperties, type ReactNode } from "react";
 import {
   Area,
   AreaChart,
@@ -25,21 +25,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import * as echarts from "echarts/core";
-import { BarChart as EBarChart, LineChart as ELineChart, RadarChart as ERadarChart } from "echarts/charts";
-import { GridComponent, LegendComponent, RadarComponent, TooltipComponent } from "echarts/components";
-import { CanvasRenderer } from "echarts/renderers";
-
-echarts.use([
-  EBarChart,
-  ELineChart,
-  ERadarChart,
-  GridComponent,
-  LegendComponent,
-  RadarComponent,
-  TooltipComponent,
-  CanvasRenderer,
-]);
+import { colorWithAlpha } from "./chart-utils.js";
 
 export type ChartSeries = {
   key: string;
@@ -60,25 +46,6 @@ const TOKEN_COLORS = [
 
 function seriesColor(series: ChartSeries, index: number): string {
   return series.color ?? TOKEN_COLORS[index % TOKEN_COLORS.length] ?? "var(--ds-accent)";
-}
-
-/** Alpha for ECharts gradients; works with #RGB, #RRGGBB, and rgb()/rgba(). */
-function colorWithAlpha(color: string, alpha: number): string {
-  const a = Math.max(0, Math.min(1, alpha));
-  const hex = color.trim();
-  if (hex.startsWith("rgba(") || hex.startsWith("rgb(")) {
-    const inner = hex.replace(/^rgba?\(/, "").replace(/\)$/, "");
-    const parts = inner.split(",").map((p) => p.trim());
-    if (parts.length >= 3) return `rgba(${parts[0]}, ${parts[1]}, ${parts[2]}, ${a})`;
-  }
-  if (hex.startsWith("#") && (hex.length === 7 || hex.length === 4)) {
-    const full = hex.length === 4 ? `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}` : hex;
-    const r = parseInt(full.slice(1, 3), 16);
-    const g = parseInt(full.slice(3, 5), 16);
-    const b = parseInt(full.slice(5, 7), 16);
-    if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) return `rgba(${r}, ${g}, ${b}, ${a})`;
-  }
-  return color;
 }
 
 function radialArcLength(value: number, circumference: number, strokeWidth: number): number {
@@ -156,35 +123,12 @@ type CartesianProps = {
   showYAxis?: boolean;
 };
 
-function GlowFilter(props: { id: string }) {
-  return (
-    <filter id={props.id} x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="3" result="blur" />
-      <feColorMatrix
-        in="blur"
-        type="matrix"
-        values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.9 0"
-        result="glow"
-      />
-      <feMerge>
-        <feMergeNode in="glow" />
-        <feMergeNode in="SourceGraphic" />
-      </feMerge>
-    </filter>
-  );
-}
-
 /** EvilCharts glowing line chart. */
 export function GlowingLineChart(props: CartesianProps & { glow?: boolean }) {
-  const uid = useUid();
-  const glow = props.glow ?? true;
   return (
     <ChartFrame height={props.height}>
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={props.data} margin={{ top: 10, right: 8, bottom: 0, left: props.showYAxis ? -14 : 0 }}>
-          <defs>
-            <GlowFilter id={`${uid}-glow`} />
-          </defs>
           <CartesianGrid vertical={false} stroke="var(--ds-line)" strokeDasharray="3 3" />
           <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tick={axisTick} dy={6} minTickGap={16} />
           {props.showYAxis ? (
@@ -200,12 +144,12 @@ export function GlowingLineChart(props: CartesianProps & { glow?: boolean }) {
               type="monotone"
               dataKey={series.key}
               stroke={seriesColor(series, index)}
-              strokeWidth={1.6}
+              strokeWidth={props.glow ? 2 : 1.6}
+              strokeOpacity={props.glow ? 1 : 0.92}
               dot={false}
               activeDot={{ r: 3.5, strokeWidth: 0, fill: seriesColor(series, index) }}
-              filter={glow ? `url(#${uid}-glow)` : undefined}
-              isAnimationActive
-              animationDuration={700}
+              isAnimationActive={false}
+              animationDuration={0}
             />
           ))}
         </LineChart>
@@ -261,7 +205,6 @@ export function GradientAreaChart(props: CartesianProps) {
                 <stop offset="100%" stopColor={seriesColor(series, index)} stopOpacity={0.02} />
               </linearGradient>
             ))}
-            <GlowFilter id={`${uid}-glow`} />
           </defs>
           <CartesianGrid vertical={false} stroke="var(--ds-line)" strokeDasharray="3 3" />
           <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tick={axisTick} dy={6} minTickGap={16} />
@@ -280,7 +223,8 @@ export function GradientAreaChart(props: CartesianProps) {
               fill={`url(#${uid}-area-${index})`}
               dot={false}
               activeDot={{ r: 3.5, strokeWidth: 0 }}
-              animationDuration={700}
+              isAnimationActive={false}
+              animationDuration={0}
             />
           ))}
         </AreaChart>
@@ -311,7 +255,6 @@ export function ClippedAreaChart(props: CartesianProps) {
                 <rect width="100%" height="100%" fill={`url(#${uid}-fade-${index})`} />
               </mask>
             ))}
-            <GlowFilter id={`${uid}-glow`} />
           </defs>
           <CartesianGrid vertical={false} stroke="var(--ds-line)" strokeDasharray="3 3" />
           <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tick={axisTick} dy={6} minTickGap={16} />
@@ -339,9 +282,9 @@ export function ClippedAreaChart(props: CartesianProps) {
               stroke={seriesColor(series, index)}
               strokeWidth={1.6}
               fill="none"
-              filter={`url(#${uid}-glow)`}
               dot={false}
-              animationDuration={700}
+              isAnimationActive={false}
+              animationDuration={0}
             />
           ))}
         </AreaChart>
@@ -368,7 +311,6 @@ export function GlowingBarChart(props: CartesianProps & { layout?: "vertical" | 
                 <stop offset="100%" stopColor={seriesColor(series, index)} stopOpacity={0.35} />
               </linearGradient>
             ))}
-            <GlowFilter id={`${uid}-glow`} />
           </defs>
           <CartesianGrid vertical={false} stroke="var(--ds-line)" strokeDasharray="3 3" />
           <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tick={axisTick} dy={6} minTickGap={8} />
@@ -380,8 +322,8 @@ export function GlowingBarChart(props: CartesianProps & { layout?: "vertical" | 
               dataKey={series.key}
               fill={`url(#${uid}-bar-${index})`}
               radius={[3, 3, 0, 0]}
-              filter={index === 0 ? `url(#${uid}-glow)` : undefined}
-              animationDuration={700}
+              isAnimationActive={false}
+              animationDuration={0}
               maxBarSize={26}
             />
           ))}
@@ -405,9 +347,6 @@ export function RadialMeterChart(props: {
   return (
     <div className="ec-radial" style={{ width: size, height: size }}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-        <defs>
-          <GlowFilter id={`${uid}-glow`} />
-        </defs>
         <g transform={`rotate(-90 ${size / 2} ${size / 2})`}>
           {props.items.map((item, index) => {
             const radius = size / 2 - stroke / 2 - 2 - index * (stroke + gap);
@@ -437,7 +376,6 @@ export function RadialMeterChart(props: {
                   strokeWidth={stroke}
                   strokeLinecap="round"
                   strokeDasharray={`${arc} ${circumference}`}
-                  filter={index === 0 ? `url(#${uid}-glow)` : undefined}
                 />
               </g>
             );
@@ -488,9 +426,6 @@ export function ActivityRhythmChart(props: {
       <ChartFrame height={props.height ?? 220}>
         <ResponsiveContainer width="100%" height="100%">
           <RadarChart data={hours} outerRadius="70%">
-            <defs>
-              <GlowFilter id={`${uid}-rhythm`} />
-            </defs>
             <PolarGrid stroke="var(--ds-line)" gridType="circle" />
             <PolarAngleAxis dataKey="hour" tick={axisTick} />
             <PolarRadiusAxis tick={false} axisLine={false} />
@@ -503,7 +438,6 @@ export function ActivityRhythmChart(props: {
                 strokeWidth={index === 0 ? 1.8 : 1.2}
                 fill={seriesColor(item, index)}
                 fillOpacity={0.08}
-                filter={index === 0 ? `url(#${uid}-rhythm)` : undefined}
                 dot={false}
               />
             ))}
@@ -526,9 +460,6 @@ export function RadarTelemetryChart(props: {
     <ChartFrame height={props.height ?? 220}>
       <ResponsiveContainer width="100%" height="100%">
         <RadarChart data={props.data} outerRadius="72%">
-          <defs>
-            <GlowFilter id={`${uid}-glow`} />
-          </defs>
           <PolarGrid stroke="var(--ds-line)" gridType="polygon" />
           <PolarAngleAxis dataKey={props.axisKey} tick={axisTick} />
           <PolarRadiusAxis tick={false} axisLine={false} domain={[0, 100]} />
@@ -541,7 +472,6 @@ export function RadarTelemetryChart(props: {
               strokeWidth={1.5}
               fill={seriesColor(series, index)}
               fillOpacity={index === 0 ? 0.22 : 0.1}
-              filter={index === 0 ? `url(#${uid}-glow)` : undefined}
               dot={{ r: 2, fill: seriesColor(series, index), strokeWidth: 0 }}
             />
           ))}
@@ -549,131 +479,6 @@ export function RadarTelemetryChart(props: {
       </ResponsiveContainer>
     </ChartFrame>
   );
-}
-
-function readToken(name: string, fallback: string): string {
-  if (typeof document === "undefined") return fallback;
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return value || fallback;
-}
-
-export type EChartsTelemetrySeries = {
-  name: string;
-  data: number[];
-  color?: string;
-  kind?: "line" | "bar";
-  area?: boolean;
-};
-
-/**
- * Apache ECharts live telemetry wrapper in the EvilCharts aesthetic.
- * Used for dense admin telemetry. Colors are resolved from theme tokens.
- */
-export function EChartsTelemetry(props: {
-  categories: string[];
-  series: EChartsTelemetrySeries[];
-  height?: number;
-  unit?: string;
-  yMax?: number;
-}) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const chartRef = useRef<echarts.ECharts | null>(null);
-  const option = useMemo(() => {
-    const text3 = readToken("--ds-text-3", "#7C8392");
-    const line = "rgba(255,255,255,0.08)";
-    const mono = readToken("--ds-font-mono", "monospace");
-    const surface = readToken("--ds-bg-raise", "#0B0D12");
-    const text = readToken("--ds-text", "#F2F4F8");
-    const defaults = [
-      readToken("--ds-chart-1", "var(--ds-accent, #FF1E3C)"),
-      readToken("--ds-chart-2", "#E6E9EF"),
-      readToken("--ds-chart-3", "#8A92A3"),
-      readToken("--ds-chart-4", "#FF7A59"),
-    ];
-    return {
-      animationDuration: 500,
-      animationDurationUpdate: 600,
-      grid: { left: 36, right: 12, top: 16, bottom: 24 },
-      tooltip: {
-        trigger: "axis",
-        backgroundColor: surface,
-        borderColor: "rgba(255,255,255,0.1)",
-        borderWidth: 1,
-        padding: [8, 10],
-        textStyle: { color: text, fontFamily: mono, fontSize: 11 },
-        axisPointer: { type: "line", lineStyle: { color: "rgba(255,255,255,0.18)", type: "dashed" } },
-        valueFormatter: (value: unknown) => `${String(value)}${props.unit ?? ""}`,
-      },
-      xAxis: {
-        type: "category",
-        data: props.categories,
-        boundaryGap: props.series.some((s) => s.kind === "bar"),
-        axisLine: { show: false },
-        axisTick: { show: false },
-        axisLabel: { color: text3, fontFamily: mono, fontSize: 10 },
-      },
-      yAxis: {
-        type: "value",
-        max: props.yMax,
-        splitLine: { lineStyle: { color: line, type: "dashed" } },
-        axisLabel: { color: text3, fontFamily: mono, fontSize: 10 },
-      },
-      series: props.series.map((series, index) => {
-        const color = series.color ?? defaults[index % defaults.length] ?? "var(--ds-accent, #FF1E3C)";
-        if (series.kind === "bar") {
-          return {
-            name: series.name,
-            type: "bar",
-            data: series.data,
-            barMaxWidth: 14,
-            itemStyle: {
-              borderRadius: [2, 2, 0, 0],
-              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                { offset: 0, color },
-                { offset: 1, color: colorWithAlpha(color, 0.32) },
-              ]),
-            },
-          };
-        }
-        return {
-          name: series.name,
-          type: "line",
-          data: series.data,
-          smooth: 0.35,
-          showSymbol: false,
-          lineStyle: { width: 1.6, color, shadowBlur: 10, shadowColor: color },
-          itemStyle: { color },
-          areaStyle: series.area
-            ? {
-                color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                  { offset: 0, color: colorWithAlpha(color, 0.4) },
-                  { offset: 1, color: colorWithAlpha(color, 0.04) },
-                ]),
-              }
-            : undefined,
-        };
-      }),
-    };
-  }, [props.categories, props.series, props.unit, props.yMax]);
-
-  useEffect(() => {
-    if (!ref.current) return;
-    const chart = echarts.init(ref.current, undefined, { renderer: "canvas" });
-    chartRef.current = chart;
-    const observer = new ResizeObserver(() => chart.resize());
-    observer.observe(ref.current);
-    return () => {
-      observer.disconnect();
-      chart.dispose();
-      chartRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    chartRef.current?.setOption(option, { notMerge: false, lazyUpdate: true });
-  }, [option]);
-
-  return <div ref={ref} className="ec-frame" style={{ height: props.height ?? 220, width: "100%" }} />;
 }
 
 /** Tiny inline sparkline for status popovers and table rows. */

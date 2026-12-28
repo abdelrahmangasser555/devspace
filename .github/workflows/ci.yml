@@ -86,3 +86,17 @@ jobs:
           bash scripts/e2e.sh
       - name: Build desktop apps on Linux
         run: pnpm --filter @devspace/admin-desktop build && pnpm --filter @devspace/dev-box build && cargo build -p devspace-admin -p devspace-dev-box
+      - name: Desktop performance regression
+        run: |
+          pnpm --filter @devspace/api start >/tmp/api-perf.log 2>&1 &
+          pnpm --filter @devspace/dev-box exec vite preview --host 127.0.0.1 --port 1421 >/tmp/preview.log 2>&1 &
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:3001/health >/dev/null && curl -fsS http://127.0.0.1:1421/ >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3001/health
+          curl -fsS http://127.0.0.1:1421/
+          pnpm exec playwright install chromium
+          node scripts/perf/check-desktop-perf.mjs --skip-build

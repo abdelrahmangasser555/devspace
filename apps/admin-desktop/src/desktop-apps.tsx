@@ -8,7 +8,6 @@ import {
   MicroSparkline,
   PowerBarMeter,
   ClusterLogo,
-  EChartsTelemetry,
   GlowingBarChart,
   IconButton,
   LogsLogo,
@@ -31,6 +30,7 @@ import {
   type DesktopAppRenderContext,
   type DesktopShellApp,
 } from "@devspace/ui";
+import { EChartsTelemetry } from "@devspace/ui/charts/echarts";
 
 export type AdminUser = {
   id: string;
@@ -1055,10 +1055,22 @@ function LogsApp({ data }: { data: AdminData }) {
         })
         .catch((err: unknown) => alive && setError(err instanceof Error ? err.message : "Could not load logs."));
     };
+    let timer = 0;
+    const schedule = () => {
+      window.clearInterval(timer);
+      timer = window.setInterval(load, document.hidden ? 30000 : 5000);
+    };
     load();
-    const timer = window.setInterval(load, 5000);
+    schedule();
+    const onVisibility = () => {
+      if (!alive) return;
+      load();
+      schedule();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       alive = false;
+      document.removeEventListener("visibilitychange", onVisibility);
       window.clearInterval(timer);
     };
   }, [data, node, level, query, paused]);

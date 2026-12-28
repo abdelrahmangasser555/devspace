@@ -170,10 +170,6 @@ export function SketchbookStudioScene({ uid }: BackdropSceneProps) {
           <stop offset="70%" stopColor="var(--ds-scene-base)" />
           <stop offset="100%" stopColor="var(--ds-scene-vignette)" />
         </radialGradient>
-        <filter id={`${uid}-rough`}>
-          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="4" result="n" />
-          <feDisplacementMap in="SourceGraphic" in2="n" scale="1.2" />
-        </filter>
       </defs>
 
       <rect width="1600" height="1000" fill={`url(#${uid}-paper)`} />

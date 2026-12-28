@@ -12,6 +12,17 @@ const BLADE_FACETS = ["M -12 -36 L -2 -40 L 8 -32", "M -17 -52 L -3 -56 L 10 -52
 const BLADE_EDGE = "M -26 -93 L -14 -96 L -4 -92 L 4 -84 L 8 -72";
 const BLADES = Array.from({ length: 11 }, (_, i) => i * (360 / 11));
 
+const PULSE_TRACKS: Array<{ d: string; mod?: string }> = [
+  { d: "M0 214 H214 L262 262 H520" },
+  { d: "M1600 812 H1436 L1392 768 H1250", mod: "ds-pulse-b" },
+  { d: "M1600 180 H1390 L1344 226 H1164", mod: "ds-pulse-c" },
+  { d: "M0 760 H150 L196 714 H330 L360 744", mod: "ds-pulse-d" },
+  { d: "M0 150 H150 L190 190 H330 L360 160 H470", mod: "ds-pulse-e" },
+  { d: "M1600 880 H1480 L1430 930 H1300 L1270 900", mod: "ds-pulse-f" },
+  { d: "M1240 0 V50 L1200 90 H1096", mod: "ds-pulse-g" },
+  { d: "M420 1000 V950 L460 910 H540 L570 880", mod: "ds-pulse-h" },
+];
+
 function polar(r: number, deg: number): [number, number] {
   const a = ((deg - 90) * Math.PI) / 180;
   return [Math.round(Math.cos(a) * r * 100) / 100, Math.round(Math.sin(a) * r * 100) / 100];
@@ -167,13 +178,6 @@ export function GamingTurboRigScene({ uid }: BackdropSceneProps) {
           <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.025" />
           <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
         </linearGradient>
-        <filter id={`${uid}-glow`} x="-20%" y="-20%" width="140%" height="140%">
-          <feGaussianBlur stdDeviation="3.2" result="b" />
-          <feMerge>
-            <feMergeNode in="b" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
       </defs>
 
       {/* base */}
@@ -285,16 +289,14 @@ export function GamingTurboRigScene({ uid }: BackdropSceneProps) {
         <circle cx="790" cy="940" r="2.2" />
       </g>
 
-      {/* traveling light pulses */}
-      <g className="ds-scene-pulses" fill="none" stroke="var(--ds-scene-line)" strokeWidth="1.6" strokeLinecap="round" filter={"url(#" + uid + "-glow)"}>
-        <path className="ds-pulse" d="M0 214 H214 L262 262 H520" pathLength={100} />
-        <path className="ds-pulse ds-pulse-b" d="M1600 812 H1436 L1392 768 H1250" pathLength={100} />
-        <path className="ds-pulse ds-pulse-c" d="M1600 180 H1390 L1344 226 H1164" pathLength={100} />
-        <path className="ds-pulse ds-pulse-d" d="M0 760 H150 L196 714 H330 L360 744" pathLength={100} />
-        <path className="ds-pulse ds-pulse-e" d="M0 150 H150 L190 190 H330 L360 160 H470" pathLength={100} />
-        <path className="ds-pulse ds-pulse-f" d="M1600 880 H1480 L1430 930 H1300 L1270 900" pathLength={100} />
-        <path className="ds-pulse ds-pulse-g" d="M1240 0 V50 L1200 90 H1096" pathLength={100} />
-        <path className="ds-pulse ds-pulse-h" d="M420 1000 V950 L460 910 H540 L570 880" pathLength={100} />
+      {/* traveling light pulses — offset-path beads (composited) instead of stroke-dashoffset */}
+      <g className="ds-scene-pulses" fill="none" strokeLinecap="round">
+        {PULSE_TRACKS.map((track) => (
+          <g key={track.d}>
+            <path className="ds-pulse-track" d={track.d} />
+            <circle r={3.2} className={`ds-pulse-bead ${track.mod ?? ""}`} style={{ offsetPath: `path('${track.d}')` }} />
+          </g>
+        ))}
       </g>
 
       {/* center glow */}
