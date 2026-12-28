@@ -170,33 +170,59 @@ async function runRuntimeChecks() {
       ok(`sign-in to desktop ${signInMs}ms <= ${cfg.timings.signInToDesktopMs}ms`);
     }
 
-  // Motion gate: running when focused, paused after blur.
-    const playRunning = await page.evaluate(() => {
+    const playVisible = await page.evaluate(() => {
       const el = document.querySelector(".ds-fan-rotor, .ds-sketch-pinwheel");
       if (!el) return "skip";
       return getComputedStyle(el).animationPlayState;
     });
-    if (playRunning === "running") ok("backdrop animation running while page focused");
-    else if (playRunning !== "skip") fail(`expected running animations, got ${playRunning}`);
+    if (playVisible === "running") ok("backdrop animation running while page visible");
+    else if (playVisible !== "skip") fail(`expected running animations while visible, got ${playVisible}`);
 
     await page.evaluate(() => window.dispatchEvent(new Event("blur")));
-    await page.waitForTimeout(100);
-    const playPaused = await page.evaluate(() => {
+    await page.waitForTimeout(120);
+    const playBlurred = await page.evaluate(() => {
       const el = document.querySelector(".ds-fan-rotor, .ds-sketch-pinwheel");
       if (!el) return "skip";
       return getComputedStyle(el).animationPlayState;
     });
-    if (playPaused === "paused") ok("backdrop animation paused after window blur");
-    else if (playPaused !== "skip") fail(`expected paused after blur, got ${playPaused}`);
+    if (playBlurred === "running") ok("backdrop animation still running after blur (visible tab)");
+    else if (playBlurred !== "skip") fail(`expected running after blur while visible, got ${playBlurred}`);
 
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await page.waitForTimeout(120);
+    const pausedHidden = await page.evaluate(() => document.querySelector(".ds-backdrop")?.getAttribute("data-paused"));
+    if (pausedHidden === "true") ok("backdrop paused when document visibility is hidden");
+    else fail(`expected data-paused=true when hidden, got ${pausedHidden}`);
+
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await page.waitForTimeout(120);
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await page.waitForTimeout(100);
+
+    const settingsBtn = page.getByRole("button", { name: /^open settings$/i });
+    await settingsBtn.click({ timeout: 8000 });
+    await page.locator(".ds-app").waitFor({ state: "visible", timeout: cfg.timings.openSettingsAppMs });
+    const playWithApp = await page.evaluate(() => {
+      const el = document.querySelector(".ds-fan-rotor, .ds-sketch-pinwheel");
+      if (!el) return "skip";
+      return getComputedStyle(el).animationPlayState;
+    });
+    if (playWithApp === "running") ok("backdrop animation running with built-in app open");
+    else if (playWithApp !== "skip") fail(`expected running with app open, got ${playWithApp}`);
+
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
 
     const openSamples = [];
     for (let r = 0; r < cfg.timings.repeats; r++) {
-      const settingsBtn = page.getByRole("button", { name: /^open settings$/i });
+      const settingsBtnLoop = page.getByRole("button", { name: /^open settings$/i });
       const t0 = Date.now();
-      await settingsBtn.click({ timeout: 8000 });
+      await settingsBtnLoop.click({ timeout: 8000 });
       await page.locator(".ds-app").waitFor({ state: "visible", timeout: cfg.timings.openSettingsAppMs });
       openSamples.push(Date.now() - t0);
       await page.keyboard.press("Escape");

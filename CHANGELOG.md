@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Performance
 - Desktop backdrop: removed SVG `feGaussianBlur` filters from Gaming, Studio, and Sketchbook scenes; circuit pulses now use composited `offset-path` beads instead of animating `stroke-dashoffset`.
-- Backdrop motion pauses when the tab is hidden, the window loses focus, a built-in app overlay is open, or reduced motion is preferred; dropped full-backdrop CSS blur when apps are open.
+- Backdrop motion pauses only when the tab is hidden/minimized, the user pauses the backdrop, or reduced motion is preferred — not on window blur or built-in app overlays; dropped full-backdrop CSS blur when apps are open.
 - Split Apache ECharts into a separate bundle (admin-only); dev-box production builds no longer ship ECharts. Added Vite `manualChunks` for Recharts and Motion.
 - Chart widgets: disabled Recharts enter animations and SVG glow filters (CPU-heavy in software rendering).
 - Admin Logs polling slows to 30s while the document is hidden.

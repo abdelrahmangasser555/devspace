@@ -135,11 +135,6 @@
 .ds-backdrop[data-paused="true"] :is(.ds-sketch-pinwheel, .ds-sketch-gear, .ds-sketch-compass, .ds-sketch-steam, .ds-sketch-drift, .ds-sketch-notes, .ds-studio-band) {
   animation-play-state: paused;
 }
-.ds-boot-root:has(.ds-desktop[data-app-open="true"]) .ds-backdrop .ds-fan-rotor,
-.ds-boot-root:has(.ds-desktop[data-app-open="true"]) .ds-backdrop .ds-pulse-bead,
-.ds-boot-root:has(.ds-desktop[data-app-open="true"]) .ds-backdrop :is(.ds-sketch-pinwheel, .ds-sketch-gear, .ds-sketch-compass, .ds-sketch-steam, .ds-sketch-drift, .ds-sketch-notes, .ds-studio-band) {
-  animation-play-state: paused;
-}
 @property --ds-boot-accent {
   syntax: "<color>";
   inherits: true;
