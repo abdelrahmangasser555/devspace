@@ -16,6 +16,7 @@ type StudioProjectsRes = {
   projects?: StudioItem[];
   decks?: StudioItem[];
   models?: StudioItem[];
+  items?: StudioItem[];
 };
 
 export function createDevBoxSearchProviders(opts: {
@@ -99,15 +100,17 @@ export function createDevBoxSearchProviders(opts: {
       label: "Studio",
       async search(query) {
         const q = query.toLowerCase();
-        const endpoints: Array<{ url: string; appId: "video" | "presentations" | "finance"; badge: string }> = [
+        const endpoints: Array<{ url: string; appId: "video" | "presentations" | "finance" | "documents" | "diagrams"; badge: string }> = [
           { url: "/v1/studio/video/projects", appId: "video", badge: "Video" },
           { url: "/v1/studio/presentations/decks", appId: "presentations", badge: "Slides" },
           { url: "/v1/studio/finance/models", appId: "finance", badge: "Finance" },
+          { url: "/v1/studio/documents", appId: "documents", badge: "Docs" },
+          { url: "/v1/studio/diagrams", appId: "diagrams", badge: "Diagrams" },
         ];
         const settled = await Promise.allSettled(
           endpoints.map(async (ep) => {
             const res = await apiRequest<StudioProjectsRes>(ep.url);
-            const list = res.projects ?? res.decks ?? res.models ?? [];
+            const list = res.projects ?? res.decks ?? res.models ?? res.items ?? [];
             return list
               .filter((item) => !q || (item.title ?? "").toLowerCase().includes(q) || item.id.toLowerCase().includes(q))
               .slice(0, 4)

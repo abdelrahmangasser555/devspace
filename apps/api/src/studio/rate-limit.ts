@@ -26,13 +26,16 @@ function hit(map: Map<string, Window>, userId: string, max: number, windowMs: nu
 export type StudioAdmit = "ok" | "user";
 
 export function admitStudio(userId: string, kind: "read" | "edit" | "heavy"): StudioAdmit {
+  const allowOverride = process.env.NODE_ENV !== "test";
   if (kind === "read") {
-    return hit(reads, userId, STUDIO_LIMITS.maxReadsPerMinute, MINUTE) ? "ok" : "user";
+    const maxReads = (allowOverride && Number(process.env.STUDIO_MAX_READS_PER_MIN)) || STUDIO_LIMITS.maxReadsPerMinute;
+    return hit(reads, userId, maxReads, MINUTE) ? "ok" : "user";
   }
   if (kind === "edit") {
     return hit(edits, userId, STUDIO_LIMITS.maxEditsPerMinute, MINUTE) ? "ok" : "user";
   }
-  if (!hit(heavyTen, userId, STUDIO_LIMITS.maxHeavyJobsPerTenMinutes, TEN_MIN)) return "user";
+  const maxTen = (allowOverride && Number(process.env.STUDIO_MAX_HEAVY_PER_10M)) || STUDIO_LIMITS.maxHeavyJobsPerTenMinutes;
+  if (!hit(heavyTen, userId, maxTen, TEN_MIN)) return "user";
   if (!hit(heavyDay, userId, STUDIO_LIMITS.maxHeavyJobsPerDay, DAY)) return "user";
   return "ok";
 }

@@ -317,3 +317,173 @@ export function StudioJobsTray(props: {
     </section>
   );
 }
+
+export function isFeatureDisabledError(err: unknown): boolean {
+  const msg = extractErrorMessage(err, "");
+  return /unsupported_conversion|is disabled|disabled\.|not enabled|d2.*unavailable|whisper|rembg|tesseract|ocr/i.test(msg);
+}
+
+export function StudioDisabledNotice(props: {
+  feature: string;
+  flagHint: string;
+  detail?: string | null;
+  onDismiss?: () => void;
+}) {
+  return (
+    <div className="ds-sp-disabled-banner" role="status" data-testid="studio-disabled-notice">
+      <div className="ds-sp-disabled-copy">
+        <span className="ds-sp-badge is-disabled">Disabled</span>
+        <strong>{props.feature} is not enabled on this workspace.</strong>
+        <span className="ds-sp-muted">
+          {props.detail ? `${props.detail} ` : ""}
+          Enable <code>{props.flagHint}</code> on the server to use this tool.
+        </span>
+      </div>
+      {props.onDismiss ? (
+        <button type="button" className="ds-sp-btn is-ghost is-sm" onClick={props.onDismiss}>
+          Dismiss
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+type FsEntry = { name: string; path: string; kind: "file" | "folder" | "project"; size?: number };
+
+export function StudioWorkspaceFilePicker(props: {
+  api: StudioApi;
+  value: string;
+  onChange: (nextPath: string) => void;
+  onOpen: (virtualPath: string) => void;
+  extensions: string[];
+  label: string;
+  placeholder: string;
+  inputId: string;
+  buttonLabel?: string;
+  busy?: boolean;
+}) {
+  const [browsing, setBrowsing] = useState(false);
+  const [cwd, setCwd] = useState("/");
+  const [entries, setEntries] = useState<FsEntry[]>([]);
+  const [browseErr, setBrowseErr] = useState<string | null>(null);
+
+  const loadDir = useCallback(
+    async (dirPath: string) => {
+      try {
+        const res = await props.api<{ entries: FsEntry[] }>(
+          `/v1/devbox/fs/list?path=${encodeURIComponent(dirPath)}`,
+        );
+        setEntries(res.entries ?? []);
+        setCwd(dirPath);
+        setBrowseErr(null);
+      } catch (err) {
+        setBrowseErr(extractErrorMessage(err, "Could not list workspace files."));
+      }
+    },
+    [props.api],
+  );
+
+  const matchesExt = (name: string) => {
+    const lower = name.toLowerCase();
+    return props.extensions.some((ext) => lower.endsWith(ext.toLowerCase()));
+  };
+
+  const toVirtual = (p: string) => {
+    const clean = p.trim().replace(/\\/g, "/");
+    if (!clean) return "";
+    if (clean.startsWith("/workspaces/")) return clean;
+    return "/workspaces" + (clean.startsWith("/") ? clean : "/" + clean);
+  };
+
+  const parentDir = (p: string) => {
+    const parts = p.split("/").filter(Boolean);
+    parts.pop();
+    return "/" + parts.join("/");
+  };
+
+  return (
+    <div className="ds-sp-file-picker">
+      <form
+        className="ds-sp-inline-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const v = toVirtual(props.value);
+          if (v) props.onOpen(v);
+        }}
+      >
+        <div className="ds-sp-field ds-sp-grow">
+          <label htmlFor={props.inputId} className="ds-sp-label">
+            {props.label}
+          </label>
+          <input
+            id={props.inputId}
+            type="text"
+            className="ds-sp-input"
+            value={props.value}
+            onChange={(e) => props.onChange(e.target.value)}
+            placeholder={props.placeholder}
+          />
+        </div>
+        <div className="ds-sp-picker-btns">
+          <button
+            type="button"
+            className="ds-sp-btn is-ghost"
+            onClick={() => {
+              const next = !browsing;
+              setBrowsing(next);
+              if (next) void loadDir(cwd);
+            }}
+          >
+            {browsing ? "Close browser" : "Browse"}
+          </button>
+          <button type="submit" className="ds-sp-btn is-primary" disabled={props.busy || !props.value.trim()}>
+            {props.buttonLabel ?? "Open"}
+          </button>
+        </div>
+      </form>
+
+      {browsing ? (
+        <div className="ds-sp-browser" role="region" aria-label="Workspace file browser">
+          <div className="ds-sp-browser-head">
+            <span className="ds-sp-mono">/workspaces{cwd === "/" ? "" : cwd}</span>
+            {cwd !== "/" ? (
+              <button type="button" className="ds-sp-btn is-ghost is-sm" onClick={() => void loadDir(parentDir(cwd))}>
+                Up
+              </button>
+            ) : null}
+          </div>
+          {browseErr ? <p className="ds-sp-err">{browseErr}</p> : null}
+          <ul className="ds-sp-browser-list">
+            {entries
+              .filter((e) => e.kind !== "file" || matchesExt(e.name))
+              .slice(0, 40)
+              .map((entry) => (
+                <li key={entry.path}>
+                  <button
+                    type="button"
+                    className="ds-sp-browser-item"
+                    onClick={() => {
+                      if (entry.kind !== "file") {
+                        void loadDir(entry.path);
+                      } else {
+                        const v = toVirtual(entry.path);
+                        props.onChange(v);
+                        props.onOpen(v);
+                        setBrowsing(false);
+                      }
+                    }}
+                  >
+                    <span className="ds-sp-browser-kind">{entry.kind === "file" ? "FILE" : "DIR"}</span>
+                    <span className="ds-sp-browser-name">{entry.name}</span>
+                  </button>
+                </li>
+              ))}
+            {entries.filter((e) => e.kind !== "file" || matchesExt(e.name)).length === 0 ? (
+              <li className="ds-sp-muted">No matching files in this folder.</li>
+            ) : null}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}

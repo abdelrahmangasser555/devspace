@@ -65,6 +65,21 @@ export function PresentationsLogo(props: AppLogoProps) {
 export function FinanceLogo(props: AppLogoProps) {
   return <ThemedLogo id="finance" logo={props} />;
 }
+export function DocumentsLogo(props: AppLogoProps) {
+  return <ThemedLogo id="documents" logo={props} />;
+}
+export function DiagramsLogo(props: AppLogoProps) {
+  return <ThemedLogo id="diagrams" logo={props} />;
+}
+export function DataLogo(props: AppLogoProps) {
+  return <ThemedLogo id="data" logo={props} />;
+}
+export function ImagesLogo(props: AppLogoProps) {
+  return <ThemedLogo id="images" logo={props} />;
+}
+export function AudioLogo(props: AppLogoProps) {
+  return <ThemedLogo id="audio" logo={props} />;
+}
 export function ConnectionsLogo(props: AppLogoProps) {
   return <ThemedLogo id="connections" logo={props} />;
 }
@@ -97,6 +112,11 @@ export const APP_LOGOS = {
   video: VideoLogo,
   presentations: PresentationsLogo,
   finance: FinanceLogo,
+  documents: DocumentsLogo,
+  diagrams: DiagramsLogo,
+  data: DataLogo,
+  images: ImagesLogo,
+  audio: AudioLogo,
   connections: ConnectionsLogo,
   usage: UsageLogo,
   settings: SettingsLogo,

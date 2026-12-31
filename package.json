@@ -48,7 +48,8 @@
     "release:manifest": "pnpm exec tsx scripts/release/generate-manifest.mjs",
     "release:verify": "pnpm exec tsx scripts/release/verify-manifest.mjs",
     "release:licenses": "node scripts/release/licenses.mjs",
-    "release:sbom": "node scripts/release/sbom.mjs"
+    "release:sbom": "node scripts/release/sbom.mjs",
+    "test:extra-harnesses-ui": "node scripts/extra-harnesses-ui-test.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

@@ -795,3 +795,209 @@
   color: #14171f;
   background: transparent;
 }
+
+
+/* ---------- Phase 09b: Extra Studio Harnesses UI (Round 2 Polished) ---------- */
+.ds-sp { gap: 12px; }
+.ds-sp-mt { margin-top: 8px; }
+.ds-sp-grow { flex: 1 1 200px; }
+.ds-sp-muted { font-size: 12px; color: var(--ds-text-2); }
+.ds-sp-err { font-size: 12px; color: var(--ds-danger); margin: 4px 0 0; }
+.ds-sp-mono { font-family: var(--ds-font-mono); font-size: 12px; }
+
+.ds-sp-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--ds-surface-soft);
+  border: 1px solid var(--ds-line);
+}
+.ds-sp-tab {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ds-text-2);
+  font-family: var(--ds-font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+.ds-sp-tab:hover { color: var(--ds-text); }
+.ds-sp-tab:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
+.ds-sp-tab.is-active {
+  background: var(--ds-text);
+  color: var(--ds-bg, #0b0d12);
+  border-color: var(--ds-text);
+}
+[data-theme="sketchbook"] .ds-sp-tab.is-active { background: #1C1B18; color: #FBF6EA; border-color: #1C1B18; }
+[data-theme="gaming"] .ds-sp-tab.is-active { background: #F3F6FB; color: #0B0D12; border-color: #F3F6FB; }
+[data-theme="studio"] .ds-sp-tab.is-active { background: #E8EDF5; color: #0C1118; border-color: #E8EDF5; }
+
+.ds-sp-split {
+  display: grid;
+  grid-template-columns: minmax(250px, 300px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .ds-sp-split { grid-template-columns: 1fr; }
+}
+.ds-sp-rail, .ds-sp-main, .ds-sp-band {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ds-sp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  border: 1px solid var(--ds-line);
+  background: rgba(13, 16, 23, 0.92);
+  min-width: 0;
+}
+[data-theme="sketchbook"] .ds-sp-card { background: #FBF7EE; border-color: rgba(28, 27, 24, 0.22); }
+[data-theme="studio"] .ds-sp-card { background: rgba(14, 19, 27, 0.94); }
+.ds-sp-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  flex-wrap: wrap;
+}
+.ds-sp-card-title { margin: 0; font-size: 14px; font-weight: 700; color: var(--ds-text); }
+
+.ds-sp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ds-sp-list-btn {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--ds-line);
+  background: rgba(22, 27, 38, 0.92);
+  color: var(--ds-text);
+  font-family: var(--ds-font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+[data-theme="sketchbook"] .ds-sp-list-btn { background: #F3ECDC; color: #1C1B18; }
+.ds-sp-list-btn:hover, .ds-sp-list-btn:focus-visible { border-color: var(--ds-accent); outline: none; }
+.ds-sp-list-btn.is-selected { border-color: var(--ds-accent); box-shadow: inset 3px 0 0 var(--ds-accent); }
+.ds-sp-list-title { font-size: 13px; font-weight: 600; color: var(--ds-text); }
+.ds-sp-list-sub { font-size: 11px; color: var(--ds-text-2); }
+
+.ds-sp-alert, .ds-sp-disabled-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  flex-wrap: wrap;
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--ds-line);
+  background: rgba(16, 20, 29, 0.92);
+  color: var(--ds-text);
+  font-size: 12px;
+}
+.ds-sp-disabled-banner { border-style: dashed; }
+.ds-sp-disabled-copy { display: flex; align-items: center; gap: var(--ds-space-2); flex-wrap: wrap; }
+.ds-sp-badge.is-disabled { background: var(--ds-surface-soft); border: 1px solid var(--ds-line); color: var(--ds-text-2); }
+.ds-sp-alert.is-error { border-color: var(--ds-danger); }
+[data-theme="sketchbook"] .ds-sp-alert,
+[data-theme="sketchbook"] .ds-sp-disabled-banner { background: #F5EFE2; border-color: rgba(28, 27, 24, 0.24); }
+
+.ds-sp-jobs { background: rgba(13, 16, 23, 0.92); padding: 9px 12px; }
+[data-theme="sketchbook"] .ds-sp-jobs { background: #F5EFE2; }
+
+.ds-sp-empty {
+  padding: 24px 18px;
+  border-radius: 12px;
+  border: 1px dashed var(--ds-line);
+  background: rgba(13, 16, 23, 0.85);
+  color: var(--ds-text-2);
+  font-size: 13px;
+  text-align: center;
+}
+[data-theme="sketchbook"] .ds-sp-empty { background: #F5EFE2; }
+
+.ds-sp-inline-form, .ds-sp-form-row { display: flex; align-items: flex-end; gap: var(--ds-space-3); flex-wrap: wrap; }
+.ds-sp-picker-btns { display: flex; align-items: center; gap: var(--ds-space-2); }
+.ds-sp-browser { margin-top: var(--ds-space-3); padding: var(--ds-space-3); border-radius: 8px; border: 1px solid var(--ds-line); background: var(--ds-surface-soft); }
+.ds-sp-browser-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-space-2); margin-bottom: var(--ds-space-2); }
+.ds-sp-browser-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px; max-height: 200px; overflow-y: auto; }
+.ds-sp-browser-item { width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--ds-line); background: transparent; color: var(--ds-text); font-size: 12px; text-align: left; cursor: pointer; }
+.ds-sp-browser-item:hover, .ds-sp-browser-item:focus-visible { border-color: var(--ds-accent); outline: none; }
+.ds-sp-browser-kind { font-family: var(--ds-font-mono); font-size: 11px; color: var(--ds-text-2); flex: 0 0 auto; }
+.ds-sp-browser-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ds-sp-two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+.ds-sp-preview-box { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.ds-sp-iframe { width: 100%; height: 340px; border: 1px solid var(--ds-line); border-radius: 8px; background: #ffffff; }
+.ds-sp-iframe.is-tall { height: 460px; }
+
+.ds-sp-thumb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.ds-sp-thumb-card { margin: 0; padding: 8px; border-radius: 8px; border: 1px solid var(--ds-line); background: var(--ds-surface-soft); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.ds-sp-thumb-card img { max-width: 100%; height: auto; border-radius: 4px; background: #ffffff; }
+.ds-sp-thumb-card figcaption { font-size: 11px; color: var(--ds-text-2); }
+
+.ds-sp-pre { margin: 0; padding: 12px; border-radius: 8px; border: 1px solid var(--ds-line); background: var(--ds-surface-soft); font-family: var(--ds-font-mono); font-size: 12px; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+.ds-sp-svg-stage { min-height: 260px; max-height: 440px; overflow: auto; padding: 12px; border-radius: 8px; border: 1px solid var(--ds-line); background: #ffffff; display: flex; align-items: center; justify-content: center; }
+
+.ds-sp-table-scroll { width: 100%; overflow-x: auto; max-height: 400px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.ds-sp-sort-btn { background: transparent; border: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; padding: 0; text-align: left; }
+.ds-sp-sort-btn:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
+.ds-sp-col-type { font-family: var(--ds-font-mono); font-size: 11px; font-weight: 500; color: var(--ds-text-2); }
+
+.ds-sp-vega-wrap, .ds-sp-vega-canvas { width: 100%; min-height: 260px; overflow-x: auto; }
+.ds-sp-metrics-strip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ds-sp-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ds-text); cursor: pointer; }
+
+.ds-sp-compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.ds-sp-compare-pane { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.ds-sp-img-frame { border-radius: 8px; border: 1px solid var(--ds-line); background: var(--ds-surface-soft); padding: 10px; display: flex; align-items: center; justify-content: center; min-height: 180px; overflow: hidden; }
+.ds-sp-img-frame img { max-width: 100%; max-height: 320px; height: auto; object-fit: contain; }
+
+.ds-sp-slider-stage { position: relative; width: 100%; max-width: 720px; min-height: 240px; margin: 0 auto; border-radius: 8px; border: 1px solid var(--ds-line); overflow: hidden; background: var(--ds-surface-soft); }
+.ds-sp-compare-img { display: block; width: 100%; height: auto; max-height: 380px; object-fit: contain; }
+.ds-sp-slider-overlay { position: absolute; inset: 0; }
+.ds-sp-slider-divider { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ds-accent); pointer-events: none; }
+
+.ds-sp-audio-el { width: 100%; margin-top: 6px; }
+.ds-sp-waveform-box { position: relative; margin-top: 10px; height: 92px; border-radius: 8px; border: 1px solid var(--ds-line); background: var(--ds-surface-soft); overflow: hidden; cursor: pointer; }
+.ds-sp-waveform-box:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
+.ds-sp-waveform-svg { width: 100%; height: 100%; display: block; }
+.ds-sp-wave-bar { fill: var(--ds-accent); opacity: 0.85; }
+.ds-sp-waveform-trim { position: absolute; top: 0; bottom: 0; background: rgba(56, 189, 248, 0.16); border-left: 2px solid var(--ds-accent); border-right: 2px solid var(--ds-accent); pointer-events: none; }
+.ds-sp-waveform-playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ds-text); pointer-events: none; }
+
+[data-contrast="high"] .ds-sp-card,
+[data-contrast="high"] .ds-sp-alert,
+[data-contrast="high"] .ds-sp-disabled-banner,
+[data-contrast="high"] .ds-sp-waveform-box {
+  background: #07090e;
+  border-color: #f3f6fb;
+  border-width: 2px;
+}
+[data-theme="sketchbook"][data-contrast="high"] .ds-sp-card,
+[data-theme="sketchbook"][data-contrast="high"] .ds-sp-alert,
+[data-theme="sketchbook"][data-contrast="high"] .ds-sp-disabled-banner {
+  background: #ffffff;
+  border-color: #111111;
+  border-width: 2px;
+}
+[data-reduced-motion="on"] .ds-sp-btn,
+[data-reduced-motion="on"] .ds-sp-tab {
+  transition: none;
+}
