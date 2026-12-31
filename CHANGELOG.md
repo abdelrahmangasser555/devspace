@@ -19,7 +19,7 @@ Current development version: **0.1.0**. No DevSpace version has been tagged or p
 
 ### Added
 
-- Studio harnesses (video, presentations, finance): FFmpeg timelines, Marpit/PDF/PPTX decks, cash-basis finance models, a shared on-demand render job runner, Range streaming, MCP tools on ports 3106–3108, and Kata Job manifests. No styled players. See `docs/intensive-work/phase4-harnesses.md`.
+- Studio harnesses (video, presentations, finance): FFmpeg timelines, Marp Core/CLI decks, cash-basis finance models, ExcelJS + IronCalc workbooks, a shared on-demand render job runner, Range streaming, MCP tools on ports 3106–3108, and Kata Job manifests. Players in OS Dev Box. See `docs/intensive-work/phase4-harnesses.md` and `docs/intensive-work/phase4c-oss-engines.md`.
 - Per-user personal brain: markdown knowledge base under `/workspaces/.devspace/brain`, rebuildable Postgres index, append-only daily logs, MCP tools (`harnesses/brain` on port 3105), and one cluster-level daily digest job.
 - Shared skills library and marketplace backend: canonical per-user `/workspaces/.devspace/skills` folder, format conversion in `@devspace/skills-kit`, catalogue/install/upload/admin-approval APIs, and a `skills` MCP harness on port 3104.
 - Explorer image and video previews, a projects-and-recents rail, and an opaque Explorer surface.
@@ -53,6 +53,7 @@ Current development version: **0.1.0**. No DevSpace version has been tagged or p
 
 ### Changed
 
+- Studio engines now use proven libraries on the worker/API side only: Marp Core and marp-cli for decks (`pdf-lib` fallback), ExcelJS for XLSX, IronCalc for formulas, and `financial` for NPV/IRR/PMT. The FFmpeg argv compiler stays. See `docs/intensive-work/phase4c-oss-engines.md`.
 - Redesigned sign-in as a Gaming-only full-screen backdrop with a Devsist `blobatar` (accent-colored, interval mad expression, pointer gaze) and chamfered HUD buttons; turbo fans in the background scene are spaced apart.
 - Added gitignored `.dev/local.json`, regenerated on `pnpm migrate`, `pnpm create-admin`, and `pnpm seed`, with local users, roles, permissions, and plaintext dev passwords.
 - Polished the shared desktop shell UI: unified scrollbars, consistent button and popover motion, smoother spatial expand switching, and more accurate radial and telemetry charts.

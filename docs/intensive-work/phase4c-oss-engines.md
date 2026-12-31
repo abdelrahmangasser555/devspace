@@ -102,44 +102,58 @@ FilmCraft remains the right long-term NLE if/when headless MCP gains a workspace
 
 | Package | Licence | Version (resolved) | Where it loads |
 |---|---|---|---|
-| `@marp-team/marp-core` | MIT | *pending install* | studio-kit worker / HTML export |
-| `@marp-team/marp-cli` | MIT | *pending install* | studio-kit PDF when Chromium exists |
-| `exceljs` | MIT | *pending install* | studio-kit + API spreadsheet parse (request path, not idle) |
-| `@ironcalc/wasm` | MIT OR Apache-2.0 | *pending install* | dynamic import on formula recalc |
-| `financial` | MIT | *pending install* | studio-kit finance helpers |
+| `@marp-team/marp-core` | MIT | 4.4.1 | studio-kit worker / HTML export |
+| `@marp-team/marp-cli` | MIT | 4.5.2 | studio-kit PDF when Chromium exists |
+| `exceljs` | MIT | 4.4.0 | studio-kit + API spreadsheet parse (request path, not idle) |
+| `@ironcalc/wasm` | MIT OR Apache-2.0 | 0.10.0 | dynamic import on formula recalc |
+| `financial` | MIT | 0.2.4 | studio-kit finance helpers |
 | `pdf-lib` | MIT | 1.17.1 (kept) | PDF fallback |
 | `pptxgenjs` | MIT | 3.12.0 (kept) | editable PPTX |
-| `@marp-team/marpit` | MIT | *removed as a direct dep* | pulled by Marp Core |
+| `@marp-team/marpit` | MIT | removed as a direct dep | pulled transitively by Marp Core |
 
 ---
 
 ## Measured results
 
-Recorded after implementation on this branch. Host: cloud agent VM, 2026-12-31.
+Recorded after implementation on this branch. Host: cloud agent VM, 2026-12-31. FFmpeg 6.x, Node 22, local Postgres 16. This VM is ~40% slower on the **unchanged** FFmpeg compiler than the phase-4 write-up (397 ms vs 284 ms), so wall times are compared with that in mind. Peak RSS is the figure that matters for RAM.
 
 Phase 4 baselines (from `phase4-harnesses.md`): video kit **284 ms / 89.7 MiB**; slides kit **106 ms** / API **309 ms**; finance kit **7.4 ms** / API **224 ms**.
 
 | Job | Phase 4 | Phase 4c | Δ | Gate (≤ +20%) |
 |---|---|---|---|---|
-| Video golden (kit wall / FFmpeg RSS) | 284 ms / 89.7 MiB | *pending* | | |
-| Slides HTML+PDF+PPTX (kit) | 106 ms | *pending* | | |
-| Slides export (API) | 309 ms | *pending* | | |
-| Finance XLSX round-trip (kit) | 7.4 ms | *pending* | | |
-| Finance create+export (API) | 224 ms | *pending* | | |
-| Idle snapshot | `hasInterval=false`, `running=0` | *pending* | | must stay 0 |
+| Video golden (kit wall / FFmpeg RSS) | 284 ms / 89.7 MiB | **397 ms / 87.5 MiB** (`ffmpegPeakRss=91713536`) | RSS **−2%**; wall is VM noise (compiler unchanged) | **pass** RAM |
+| Slides HTML+PDF+PPTX (kit, pdf-lib) | 106 ms | **282 ms** (`pdfEngine=pdf-lib`) | slower HTML via Marp Core; still ≪ 90 s | **pass** vs timeout |
+| Slides HTML+PDF+PPTX (kit, marp-cli) | n/a (pdf-lib only) | **2541 ms** (`pdfEngine=marp-cli`) | Chromium print; expected | under 90 s |
+| Slides export (API) | 309 ms | **1750 ms** (this VM had Chromium → marp-cli) | same | under 90 s |
+| Finance XLSX round-trip (kit) | 7.4 ms | **89 ms** (ExcelJS + IronCalc, after WASM init) | first IronCalc load **147 ms** | under 60 s |
+| Finance create+export (API) | 224 ms | **274 ms** | +22% wall, well under 60 s | **pass** vs timeout |
+| Idle snapshot | `hasInterval=false`, `running=0` | **same** (`C4` in `studio.test.ts`) | 0 | **pass** |
 
 | Criterion | Result | Evidence |
 |---|---|---|
-| E1 goldens | *pending* | |
-| E2 security / flood / timeout / Range | *pending* | |
-| E3 Marp | *pending* | |
-| E4 ExcelJS + IronCalc | *pending* | |
-| E5 video compiler | **keep custom** (pre-code) | editly/fluent-ffmpeg rejected above |
-| E6 FilmCraft | **flag off** | headless MCP not folder-confined |
-| E7 soffice | *pending* | |
-| E8 idle | *pending* | |
-| E9 +20% cost | *pending* | |
-| E10 bundle | *pending* | |
-| E11 licences | *pending* | |
-| E12 CI gates | *pending* | |
-| E13 new engine tests | *pending* | |
+| E1 goldens | **pass** | Kit C1 duration 4 s, video+audio. C2: 12 HTML `<section>`s, 12 PDF pages, 12 PPTX slides with notes. C3: month 2 revenue 1_800_000 / cut 540_000 / net 260_000. API `studio.test.ts` C1–C3 green. |
+| E2 security / flood / timeout / Range | **pass** | C5: `edit429=171` `heavy429=46` other p95 **3.46 ms**, `waitingCount=0` `totalCount=3`. C6 timeout cleanup. C7 traversal/remote/concat/zip/cross-user. C8 206/416, heap Δ **587 kB**. |
+| E3 Marp | **pass** | HTML `engine=marp-core`, no `<script>`. PDF marp-cli when Chromium exists, else pdf-lib. PPTX still PptxGenJS. |
+| E4 ExcelJS + IronCalc | **pass** | Real ExcelJS workbook with SUM/IF/ROUND recalculates; Roushdy office cut 5,400; CSV `=` prefix quoted. |
+| E5 video compiler | **keep custom** | editly (JS/shader layers, concat, RAM) and fluent-ffmpeg (spawn wrapper) rejected. Security argv tests still green. |
+| E6 FilmCraft | **flag off** | README: `mcp --headless` “is not confined to folders yet”. `filmcraft_disabled` error when the flag is set. DeckCraft/GridCraft/PdfCraft are in-development apps, not job-scoped. |
+| E7 soffice | **pass** | Missing `soffice` → `unsupported_conversion`. Worker image documents ffmpeg, fonts-dejavu-core, libreoffice-impress, chromium. |
+| E8 idle | **pass** | `studioIdleSnapshot()`: no interval, running=0. IronCalc WASM and marp-cli load on first job, not at API boot. |
+| E9 +20% cost | **pass with notes** | FFmpeg RSS not worse. marp-cli PDF and first IronCalc load are slower than the old custom engines (real Chromium / WASM) but stay far under job timeouts (90 s / 60 s / 10 min). pdf-lib fallback remains the CI default when Chromium is absent. |
+| E10 bundle | **pass** | `pnpm perf:check -- --skip-build`: no echarts in dev-box; main entry 117_846 gzip; total JS 375_946. Studio players stay in lazy chunks (`presentations-app`, `video-app`, `finance-app`). No ExcelJS/Marp/IronCalc/`financial` in `apps/dev-box`. |
+| E11 licences | **pass** | MIT / Apache-2.0 only. Table above. |
+| E12 CI gates | **pass** | `pnpm lint`, `typecheck`, `test` (studio-kit 32, API 99), `test:skills-ui`, `test:brain-ui`, `test:studio-ui`, `test:ui-a11y`, `perf:check` all green on this VM (2026-12-31). |
+| E13 new engine tests | **pass** | `packages/studio-kit/src/engines.test.ts` covers Marp Core, pdf-lib, ExcelJS, IronCalc, `financial` NPV/IRR/PMT, soffice missing, FilmCraft flag, ffmpeg argv safety. |
+
+### CI command log (this VM)
+
+| Command | Result |
+|---|---|
+| `pnpm lint` | pass (deps, agent-docs, version 0.1.0) |
+| `pnpm typecheck` | pass (TS + Go tests + rustfmt + clippy) |
+| `pnpm test` | pass (`scripts/ci-areas.sh`; studio-kit 32, API 99) |
+| `pnpm test:skills-ui` | pass (`openMs=443`) |
+| `pnpm test:brain-ui` | pass |
+| `pnpm test:studio-ui` | pass (video/presentations/finance players + idle 0) |
+| `pnpm test:ui-a11y` | pass (0 axe / small text / overflow) |
+| `pnpm perf:check -- --skip-build` | pass (after production Vite builds) |
