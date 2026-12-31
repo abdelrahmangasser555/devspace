@@ -100,7 +100,8 @@ async function jsonRequest<T>(path: string, method = "GET", body?: unknown): Pro
     let message = `Request failed (${response.status})`;
     try {
       const parsed = JSON.parse(text) as { error?: string };
-      if (parsed.error) message = parsed.error;
+      if (typeof parsed.error === "string") message = parsed.error;
+      else if (parsed.error && typeof parsed.error === "object" && typeof (parsed.error as { message?: unknown }).message === "string") message = (parsed.error as { message: string }).message;
     } catch {
       // keep status message
     }
