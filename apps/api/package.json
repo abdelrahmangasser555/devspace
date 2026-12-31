@@ -11,7 +11,7 @@
     "lint": "tsc -p tsconfig.json --noEmit",
     "create-admin": "tsx src/create-admin.ts",
     "seed": "tsx src/seed.ts",
-    "test": "tsx --test --test-timeout=180000 src/**/*.test.ts"
+    "test": "tsx --test --test-concurrency=1 --test-timeout=180000 src/**/*.test.ts"
   },
   "dependencies": {
     "@devspace/contracts": "workspace:*",
