@@ -111,7 +111,7 @@ export function ChartFrame(props: { height?: number; children: ReactNode; classN
   );
 }
 
-const axisTick = { fill: "var(--ds-text-3)", fontSize: 10, fontFamily: "var(--ds-font-mono)" } as const;
+const axisTick = { fill: "var(--ds-text-3)", fontSize: 11, fontFamily: "var(--ds-font-mono)" } as const;
 
 type CartesianProps = {
   data: ChartDatum[];

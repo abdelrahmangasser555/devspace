@@ -277,7 +277,7 @@
   border-color: rgba(43, 36, 29, 0.34);
 }
 [data-theme="sketchbook"] .ds-amod .ds-btn.primary {
-  background: var(--ds-accent, #d9532f);
+  background: var(--ds-btn-primary-bg, #b54120);
   color: #fffdf8;
   border-color: #2b241d;
 }

@@ -84,7 +84,7 @@
   background: var(--ds-surface-soft);
   color: var(--ds-text-3);
   font-family: var(--ds-font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   pointer-events: none;
 }
 
@@ -268,7 +268,7 @@
   background: var(--ds-surface-soft);
   color: var(--ds-text-2);
   font-family: var(--ds-font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   line-height: 1.4;
 }
 
@@ -313,7 +313,7 @@
   background: rgba(61, 220, 151, 0.08);
   color: var(--ds-text);
   font-family: var(--ds-font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
 }
 
 .ds-skill-agent-tag::before {
@@ -731,7 +731,7 @@
 }
 
 [data-theme="sketchbook"] .ds-skills .ds-btn.primary {
-  background: var(--ds-accent, #d9532f);
+  background: var(--ds-btn-primary-bg, #b54120);
   color: #fffdf8;
   border-color: #2b241d;
 }
