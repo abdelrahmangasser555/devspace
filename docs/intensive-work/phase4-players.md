@@ -27,4 +27,23 @@ Styled Dev Box player apps for the three Phase 4 harnesses (Video, Presentations
 
 ## Polish rounds & measured results
 
-*(Updated after each round.)*
+### Polish rounds
+- **Round 1** (`/workspace/devspace-intensive-media/phase4/round1/`): First full build of Video, Presentations, and Finance players with bespoke 48×48 unified app logos and Explorer double-click integration. Visual inspection + axe audit caught a CSS class collision with the Studio theme backdrop (`.ds-studio-band`), primary button contrast on bright accents, and keyboard focusability on scrollable regions.
+- **Round 2** (`/workspace/devspace-intensive-media/phase4/round2/`): Scoped all player classes to `.ds-sp-*` (eliminating backdrop collision and all horizontal overflows), switched primary buttons to high-contrast ink/paper tokens across Gaming, Sketchbook (Comfy), and Studio, and added `tabIndex={0}` to scrollable containers. 9/10 screens hit 0 axe violations; 1 badge contrast issue remained on light Studio slide stages inside the dark Studio OS theme.
+- **Round 3 (Final)** (`/workspace/devspace-intensive-media/phase4/round3/`): Scoped light/dark slide-stage badge and table tokens, widened chart Y-axis left padding (`padL = 78`) so `EGP 234.5k` never clips, formatted ffprobe container labels cleanly (`MP4 · 0 cc`), and tightened Finance's top form so KPIs + both SVG charts sit above the fold. **12/12 screens across Gaming, Sketchbook, and Studio at 1440×900 and 1024×768 passed with 0 axe violations, 0 text < 11 px, and 0 horizontal overflows.**
+- **E2E fixes caught by `test:studio-ui`**: wired Video overlays to `POST /v1/studio/video/:id/overlay` with history rotation, captured `Escape` in fullscreen Present mode so it exits fullscreen without closing the Presentations window, fixed invoice line `quantity` field, and fixed a Postgres `FOR UPDATE`-with-aggregate error in `nextInvoiceNumber` using `pg_advisory_xact_lock`.
+
+### Measured pass criteria
+
+| # | Criterion | Status | Measured |
+|---|---|---|---|
+| P1 | Video player & studio | **pass** | Opens in **387 ms**; Range stream ticket playback + seek, timeline overlay, revision restore, render job & probe verified in `test:studio-ui` |
+| P2 | Presentations viewer | **pass** | Opens in **897 ms**; thumbnails rail, keyboard nav (`ArrowLeft`/`ArrowRight`/`Home`/`End`/`f`), fullscreen Present mode (`Escape` safe), theme switch, HTML/PDF/PPTX export, PDF & deck HTML viewing |
+| P3 | Finance studio | **pass** | Opens in **1 186 ms**; assumptions edit + immediate recalculation, en-GB EGP P&L + Cash Flow SVG charts, scenario compare, Brain actuals, paged XLSX/CSV spreadsheet, `sandbox=""` HTML report, invoice draft & issue |
+| P4 | External files & Explorer | **pass** | Double-click & "Open in …" action in Explorer routes `.mp4`/`.webm`/`.mov`, `.pdf`/`.pptx`, `.xlsx`/`.csv`, and `.html` reports/decks; external CSV & HTML report verified with no render job; `unsupported_conversion` handled cleanly |
+| P5 | Zero idle request flood | **pass** | **0** `/v1/studio/*` requests during 4 s idle window in `test:studio-ui`; poller backs off and pauses when idle or `document.hidden` |
+| P6 | Open time & lazy bundle | **pass** | Open times **387 / 897 / 1 186 ms** (< 1 500 ms); main `index-` gzip **117 846 B** (≤ 185 000 B); total dev-box JS gzip **375 946 B** (≤ 450 000 B); lazy chunks: video **4.54 kB**, slides **4.58 kB**, finance **6.49 kB**, shared **2.37 kB** |
+| P7 | Desktop smoothness & turbine | **pass** | `perf:check` median **60.4 fps** on Gaming, Sketchbook, and Studio; turbine SVG/animation untouched; 0 `backdrop-filter` blurs |
+| P8 | Accessibility & themes | **pass** | `test:ui-a11y` + Round 3 studio audit: **0** axe WCAG 2 A/AA violations, **0** text < 11 px, **0** horizontal overflows across all 3 themes at 1440×900, 1280, and 1024×768 |
+| P9 | Polish rounds & media | **pass** | 3 rounds captured under `/workspace/devspace-intensive-media/phase4/round{1..3}/` with final MP4 videos for Gaming (971 kB), Sketchbook (813 kB), Studio (486 kB) |
+| P10 | Full CI gates | **pass** | `pnpm lint`, `pnpm typecheck`, `pnpm test`, `test:skills-ui` (448 ms), `test:brain-ui` (360 ms), `test:studio-ui`, `test:ui-a11y`, `perf:check` all green; `studio-ui-test.mjs` wired in `.github/workflows/ci.yml` |

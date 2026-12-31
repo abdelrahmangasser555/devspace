@@ -62,7 +62,7 @@ async function checkScreen(page, label, failures) {
       }
     }
     const overflows = [];
-    for (const el of document.querySelectorAll(".ds-window, .ds-window-body, .ds-usage, .ds-skills, .ds-skills-drawer, .ds-admin-skills, .ds-brain, .ds-brain-band, .ds-brain-list, .ds-topbar, .ds-dock")) {
+    for (const el of document.querySelectorAll(".ds-window, .ds-window-body, .ds-usage, .ds-skills, .ds-skills-drawer, .ds-admin-skills, .ds-brain, .ds-brain-band, .ds-brain-list, .ds-sp, .ds-sp-band, .ds-topbar, .ds-dock")) {
       if (!isVisible(el)) continue;
       const diff = Math.round(el.scrollWidth - el.clientWidth);
       if (diff > 2) overflows.push(`.${typeof el.className === "string" ? el.className : ""} (+${diff}px)`);

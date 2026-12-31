@@ -300,11 +300,13 @@ export function PresentationsApp({ data }: { data: { api: StudioApi; userName: s
         setPresentMode((v) => !v);
       } else if (e.key === "Escape" && presentMode) {
         e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
         setPresentMode(false);
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [tab, presentMode, slides.length]);
 
   async function onCreateDeck(e: FormEvent) {

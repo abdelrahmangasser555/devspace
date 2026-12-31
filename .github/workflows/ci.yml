@@ -106,4 +106,5 @@ jobs:
             sleep 1
           done
           DEVSPACE_WORKSPACE_ROOT=/tmp/ci-skills-ws node scripts/skills-ui-test.mjs
+          DEVSPACE_WORKSPACE_ROOT=/tmp/ci-skills-ws node scripts/studio-ui-test.mjs
           node scripts/ui-a11y-test.mjs

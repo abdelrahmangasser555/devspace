@@ -473,7 +473,7 @@ export function FinanceApp({ data }: { data: { api: StudioApi; userName: string 
       const res = await api<{ invoice: StudioInvoice }>("/v1/studio/finance/invoices", "POST", {
         customer: invCustomer.trim(),
         currency: "EGP",
-        lines: [{ description: invDesc.trim() || "Service", qty: 1, unitMinor: amountMinor }],
+        lines: [{ description: invDesc.trim() || "Service", quantity: 1, unitMinor: amountMinor }],
       });
       setInvoices((prev) => [res.invoice, ...prev]);
       setInvCustomer("");

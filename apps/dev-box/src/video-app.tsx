@@ -231,23 +231,18 @@ export function VideoApp({ data }: { data: { api: StudioApi; userName: string } 
     setError(null);
     try {
       const res = await api<{ project: StudioVideoProject }>(
-        `/v1/studio/video/${encodeURIComponent(active.id)}`,
-        "PATCH",
+        `/v1/studio/video/${encodeURIComponent(active.id)}/overlay`,
+        "POST",
         {
           expectedRevision: active.revision,
-          operations: [
-            {
-              op: "add_overlay",
-              overlay: {
-                id: `ov_${Date.now().toString(36)}`,
-                type: "title",
-                text: overlayText.trim(),
-                startMs: 0,
-                endMs: 2500,
-                position: overlayPos,
-              },
-            },
-          ],
+          overlay: {
+            id: `ov_${Date.now().toString(36)}`,
+            type: "title",
+            text: overlayText.trim(),
+            startMs: 0,
+            endMs: 2500,
+            position: overlayPos,
+          },
         },
       );
       setActive(res.project);

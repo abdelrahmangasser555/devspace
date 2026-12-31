@@ -461,6 +461,9 @@ export function registerStudioRoutes({ app, pool, auth }: AppContext) {
       const next = parseTimeline(timeline);
       const updated = await updateArtifact(pool, user.id, id, Number(body.expectedRevision ?? row.revision), next);
       if (updated === "conflict") return reply.code(409).send({ error: "Revision conflict.", code: "conflict" });
+      const { dir } = await artifactDir(user.id, "video", updated.slug, updated.project);
+      await rotateHistory(dir, "timeline.json", row.revision);
+      await writeJsonFile(path.join(dir, "timeline.json"), next);
       return videoPublic(updated, next);
     } catch (err) {
       return studioError(reply, err);
