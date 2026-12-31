@@ -3,6 +3,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { listMigrationFiles, migrateFrom, migrationConnectionString } from "./migrate.js";
 
@@ -43,6 +44,12 @@ test("migrations prefer DATABASE_URL_DIRECT and fall back to DATABASE_URL", () =
     }),
     "postgres://app@127.0.0.1:5432/devspace",
   );
+});
+
+test("platform release migration 090 is in the packaging range", async () => {
+  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../migrations");
+  const files = await listMigrationFiles(dir);
+  assert.ok(files.includes("090_platform_releases.sql"));
 });
 
 test("migration files sort by number and ignore gaps", async () => {

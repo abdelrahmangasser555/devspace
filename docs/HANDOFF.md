@@ -186,8 +186,8 @@ Skills marketplace UI, brain UI, and studio players live on `intensive-work`. St
    - Build real Google Drive and GitHub MCP harnesses with OAuth token storage via `/v1/connections`.
    - Complete the `apps/cloud` user files and default cloud MCP tools.
 4. **Native Tauri Packaging, Profiling & Cross-Platform Discovery:**
-   - Run full native Tauri builds on Linux/macOS/Windows and profile real CPU/RAM usage (especially live SVG backdrops and ECharts).
-   - Add macOS and Windows process discovery in Devsist's local launcher.
+   - Platform manifests, Windows/Linux bundles, updater, `devspace://`, and container images are on `intensive-work-06-packaging`. See `docs/intensive-work/phase6-packaging.md`.
+   - Remaining: profile packaged idle RSS on a machine with a display; macOS notarisation; replace development signing public keys with production CI secrets; add macOS and Windows process discovery in Devsist's local launcher.
 5. **Hardware Cluster Rollout & Stress Testing:**
    - Deploy and stress-test full stack (K3s + Kata + Longhorn RWX + API + `ai-proxy` + user pods) on owner's spare Ubuntu laptop (16 GB RAM, 500 GB SSD).
    - Scale to 2-PC cluster (verify Longhorn replication & failover), then 5-PC Roushdy cluster for the initial 10 testers.

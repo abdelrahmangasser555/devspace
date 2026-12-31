@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { ApiTransport } from "@devspace/api-client";
 import { runningInTauri } from "./runtime.js";
 import * as web from "./web-session.js";
@@ -110,4 +111,22 @@ export async function apiRequest<T>(path: string, method = "GET", body?: unknown
     throw new Error(message);
   }
   return JSON.parse(result.body) as T;
+}
+
+export async function verifyReleaseSignature(body: string, signatureB64: string, publicB64: string): Promise<void> {
+  if (!runningInTauri()) return;
+  await invoke("verify_release_signature", { body, signatureB64, publicB64 });
+}
+
+export function onDeepLink(handler: (url: string) => void): () => void {
+  if (!runningInTauri()) return () => {};
+  let unlisten: UnlistenFn | null = null;
+  void listen<string>("devspace-deep-link", (event) => {
+    if (typeof event.payload === "string") handler(event.payload);
+  }).then((fn) => {
+    unlisten = fn;
+  });
+  return () => {
+    unlisten?.();
+  };
 }

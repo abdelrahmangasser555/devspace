@@ -62,7 +62,7 @@ for (const item of packages) {
       if (deps[banned]) errors.push(`${item.json.name} must not depend on ${banned}`);
     }
   }
-  if (["contracts", "api-client", "ui", "dashboard-core", "admin-core"].includes(item.name)) {
+  if (["contracts", "api-client", "ui", "dashboard-core", "admin-core", "release"].includes(item.name)) {
     for (const banned of ["@devspace/db", "pg"]) {
       if (deps[banned]) errors.push(`${item.json.name} must not depend on ${banned}`);
     }

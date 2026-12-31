@@ -46,6 +46,8 @@ import {
   subscribeLauncherStore,
 } from "./launcher-bridge.js";
 import type { LauncherAppId } from "@devspace/contracts";
+import { runningInTauri } from "./runtime.js";
+import { onDeepLink } from "./transport.js";
 
 const LazyRunningAppsPanel = lazy(() => import("./running-apps-panel.js").then((m) => ({ default: m.RunningAppsPanel })));
 
@@ -171,6 +173,27 @@ export function App() {
         retry: intent.retry,
         restart: intent.restart,
       });
+    });
+  }, []);
+
+  useEffect(() => {
+    return onDeepLink((raw) => {
+      try {
+        const url = new URL(raw);
+        const combined = `${url.hostname}${url.pathname}`.replace(/^\/+/, "");
+        const parts = combined.split("/").filter(Boolean);
+        const appPart = parts[0] === "open" ? parts[1] : parts[0];
+        if (appPart !== "g3-code" && appPart !== "openbot" && appPart !== "focus") return;
+        if (appPart === "focus") return;
+        const appId = appPart;
+        const folder = url.searchParams.get("path");
+        const chatId = url.searchParams.get("chatId");
+        if (folder) requestOpenLauncherApp({ appId, open: { kind: "folder", path: folder } });
+        else if (chatId) requestOpenLauncherApp({ appId, open: { kind: "chat", chatId } });
+        else requestOpenLauncherApp({ appId });
+      } catch {
+        // ignore malformed deep links
+      }
     });
   }, []);
 

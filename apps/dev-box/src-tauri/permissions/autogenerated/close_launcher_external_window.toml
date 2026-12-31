@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-close-launcher-external-window"
+description = "Enables the close_launcher_external_window command without any pre-configured scope."
+commands.allow = ["close_launcher_external_window"]
+
+[[permission]]
+identifier = "deny-close-launcher-external-window"
+description = "Denies the close_launcher_external_window command without any pre-configured scope."
+commands.deny = ["close_launcher_external_window"]

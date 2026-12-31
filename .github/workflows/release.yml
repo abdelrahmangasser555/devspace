@@ -1,0 +1,128 @@
+name: Release packages
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  PNPM_VERSION: 10.15.0
+  NODE_VERSION: "22"
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            bundle: linux
+          - os: windows-latest
+            bundle: windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            apps/dev-box/src-tauri -> target
+            apps/admin-desktop/src-tauri -> target
+      - name: Linux desktop libraries
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Bundle Dev Box and Admin
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: pnpm --filter @devspace/admin-desktop tauri:build && pnpm --filter @devspace/dev-box tauri:build
+      - name: Upload artefacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.bundle }}
+          path: |
+            apps/dev-box/src-tauri/target/release/bundle/**
+            apps/admin-desktop/src-tauri/target/release/bundle/**
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build images
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          docker build -f deploy/docker/api.Dockerfile -t ghcr.io/abdelrahmangasser555/devspace-api:$VERSION .
+          docker build -f deploy/docker/mcp-gateway.Dockerfile -t ghcr.io/abdelrahmangasser555/devspace-mcp-gateway:$VERSION .
+          docker build -f deploy/docker/cloud.Dockerfile -t ghcr.io/abdelrahmangasser555/devspace-cloud:$VERSION .
+          docker build -f deploy/docker/ai-proxy.Dockerfile -t ghcr.io/abdelrahmangasser555/devspace-ai-proxy:$VERSION .
+          docker build -f deploy/docker/harness.Dockerfile --build-arg HARNESS=test-echo --build-arg PORT=3100 -t ghcr.io/abdelrahmangasser555/devspace-harness-test-echo:$VERSION .
+          docker build -f deploy/cluster/jobs/studio-worker.Dockerfile -t ghcr.io/abdelrahmangasser555/devspace-studio-worker:$VERSION .
+          docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' | tee docs/releases/image-sizes.txt || docker image ls
+
+  sbom-licenses:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: CycloneDX SBOM
+        run: node scripts/release/sbom.mjs
+      - name: Licence report
+        run: node scripts/release/licenses.mjs --strict
+      - name: Sign platform manifest
+        env:
+          DEVSPACE_RELEASE_PRIVATE_KEY: ${{ secrets.DEVSPACE_RELEASE_PRIVATE_KEY }}
+        run: pnpm exec tsx scripts/release/generate-manifest.mjs --channel stable
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-metadata
+          path: |
+            docs/releases/sbom.cdx.json
+            docs/releases/licenses-report.json
+            docs/releases/manifest-*.json
+            docs/releases/current.json
+
+  macos-unsigned:
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: pnpm install --frozen-lockfile
+      - name: Unsigned macOS bundle (optional)
+        run: pnpm --filter @devspace/dev-box tauri:build && pnpm --filter @devspace/admin-desktop tauri:build
+        continue-on-error: true

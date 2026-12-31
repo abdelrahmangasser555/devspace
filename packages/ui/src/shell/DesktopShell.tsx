@@ -69,6 +69,8 @@ export type DesktopShellProps = {
   userName?: string;
   onSignOut?: () => void;
   onLaunchExternal?: (app: ResolvedDesktopApp) => void;
+  /** Native Tauri: G3 Code and Devsist open as separate OS windows, not overlays. */
+  externalOpensOutside?: boolean;
   info?: ReactNode;
   /** Storage key for user preferences. */
   preferencesKey?: string;
@@ -282,7 +284,7 @@ function DesktopShellInner(
 
   function onSelect(app: ResolvedDesktopApp) {
     const fullApp = props.apps.find((a) => a.id === app.id);
-    if (app.kind === "external" && !fullApp?.render) {
+    if (app.kind === "external" && (props.externalOpensOutside || !fullApp?.render)) {
       playHaptic("click");
       setLaunched((current) => (current.includes(app.id) ? current : [...current, app.id]));
       props.onLaunchExternal?.(app);
@@ -297,7 +299,7 @@ function DesktopShellInner(
     if (app.kind === "external" && fullApp?.render) {
       playHaptic("windowOpen");
       props.onLaunchExternal?.(app);
-      // Single-instance focus: rapid clicks keep the window open rather than toggling closed.
+      // Browser preview: overlay. Packaged Tauri uses externalOpensOutside instead.
       setOpenAppId(app.id);
       return;
     }
