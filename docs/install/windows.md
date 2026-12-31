@@ -31,3 +31,7 @@ pnpm --filter @devspace/admin-desktop tauri:build
 ```
 
 Set `TAURI_SIGNING_PRIVATE_KEY` so updater artefacts are signed. Outputs: `target/release/bundle/{nsis,msi}` from the workspace root.
+
+## Updater (HTTPS only)
+
+Set `DEVSPACE_UPDATER_ENDPOINT` to an **https://** URL (GitHub Releases, or the laptop API behind a local-CA certificate). An `http://` value disables the updater with a log line; the app does not crash.

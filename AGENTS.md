@@ -176,6 +176,7 @@ API 3001, AI proxy 8080, mock CLIProxyAPI 8317, test-echo 3100, admin-control 31
 - `CONNECTIONS_ENCRYPTION_KEY` encrypts stored connection secrets. `GATEWAY_INTERNAL_SECRET` lets only the gateway load them. In development they fall back to local defaults; when `NODE_ENV=production` the API and the gateway refuse to start without them.
 - `ALLOW_PRIVATE_MCP_URLS=true` lets connection URLs point at loopback or private addresses. It exists only for local unit tests. Never set it in production.
 - Harnesses need `API_URL` (default `http://127.0.0.1:3001`) and never `DATABASE_URL`.
+- `DEVSPACE_UPDATER_ENDPOINT` is the Tauri updater URL. It **must be HTTPS** (GitHub Releases, or a self-signed cert from the local CA on a Roushdy LAN). An `http://` value disables the updater with a log line; the app does not crash.
 
 ## Where new code goes
 

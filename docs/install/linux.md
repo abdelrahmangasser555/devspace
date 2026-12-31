@@ -49,3 +49,7 @@ pnpm --filter @devspace/admin-desktop tauri:build
 Set `TAURI_SIGNING_PRIVATE_KEY` (and optional `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) so updater artefacts can be signed. Without it, `tauri build` still produces the `.deb` / AppImage, then exits with an error about the missing private key.
 
 Bundles land in `target/release/bundle/{appimage,deb}` from the workspace root.
+
+## Updater (HTTPS only)
+
+The in-app updater talks to `DEVSPACE_UPDATER_ENDPOINT` when set, otherwise GitHub Releases (`…/latest.json`). The URL **must be HTTPS**. On a laptop or Roushdy LAN, serve the Tauri updater JSON from the API over HTTPS with a certificate from your local CA (self-signed is fine once that CA is trusted). Plain `http://127.0.0.1:3001/…` is not used: the app logs `updater disabled: endpoint must be HTTPS…` and starts without the plugin, instead of panicking.
