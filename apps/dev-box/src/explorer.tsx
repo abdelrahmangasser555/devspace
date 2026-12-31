@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import { BrainLogo, G3CodeLogo, IconButton, RefreshIcon } from "@devspace/ui";
 import { brainFolderLabel } from "./brain-label.js";
+import { requestOpenInStudio, studioAppForPath, studioAppLabel } from "./studio-bridge.js";
 import { playHaptic } from "@devspace/ui";
 
 type Api = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
@@ -96,7 +97,7 @@ function EntryGlyph({ entry }: { entry: FsEntry }) {
   return <FolderGlyph project={entry.kind === "project"} />;
 }
 
-export function ExplorerApp({ data }: { data: { api: Api; userName: string; onDataChanged?: () => void } }) {
+export function ExplorerApp({ data, openApp }: { data: { api: Api; userName: string; onDataChanged?: () => void }; openApp?: (id: string) => void }) {
   const api = data.api;
   const [cwd, setCwd] = useState("/");
   const [listing, setListing] = useState<ListResponse | null>(null);
@@ -468,6 +469,21 @@ export function ExplorerApp({ data }: { data: { api: Api; userName: string; onDa
                 </div>
                 <button type="button" className="ds-fs-navbtn" aria-label="Close preview" onClick={() => { setFile(null); }}>×</button>
               </div>
+              {(() => {
+                const targetStudio = studioAppForPath(file.path);
+                return targetStudio && openApp ? (
+                  <div style={{ padding: "8px 12px", borderBottom: "1px solid var(--ds-line)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                    <span style={{ fontSize: 12, color: "var(--ds-text-2)" }}>Studio player available</span>
+                    <button
+                      type="button"
+                      className="ds-btn"
+                      onClick={() => requestOpenInStudio(targetStudio, file.path, openApp)}
+                    >
+                      Open in {studioAppLabel(targetStudio)}
+                    </button>
+                  </div>
+                ) : null;
+              })()}
               {file.previewKind === "image" && file.contentBase64 ? (
                 <div className="ds-fs-media">
                   <img alt={file.name} src={`data:${file.mime ?? "image/png"};base64,${file.contentBase64}`} />

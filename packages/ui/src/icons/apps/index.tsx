@@ -56,6 +56,15 @@ export function SkillsLogo(props: AppLogoProps) {
 export function BrainLogo(props: AppLogoProps) {
   return <ThemedLogo id="brain" logo={props} />;
 }
+export function VideoLogo(props: AppLogoProps) {
+  return <ThemedLogo id="video" logo={props} />;
+}
+export function PresentationsLogo(props: AppLogoProps) {
+  return <ThemedLogo id="presentations" logo={props} />;
+}
+export function FinanceLogo(props: AppLogoProps) {
+  return <ThemedLogo id="finance" logo={props} />;
+}
 export function ConnectionsLogo(props: AppLogoProps) {
   return <ThemedLogo id="connections" logo={props} />;
 }
@@ -85,6 +94,9 @@ export const APP_LOGOS = {
   explorer: ExplorerLogo,
   skills: SkillsLogo,
   brain: BrainLogo,
+  video: VideoLogo,
+  presentations: PresentationsLogo,
+  finance: FinanceLogo,
   connections: ConnectionsLogo,
   usage: UsageLogo,
   settings: SettingsLogo,

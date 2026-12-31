@@ -21,6 +21,9 @@ export type LogoId =
   | "connections"
   | "skills"
   | "brain"
+  | "video"
+  | "presentations"
+  | "finance"
   | "usage"
   | "settings"
   | "users"
@@ -127,6 +130,32 @@ function Glyph({ id, p }: { id: LogoId; p: Pen }) {
           <circle cx="24" cy="22.5" r="2.2" stroke={p.accent} strokeWidth={p.w - 0.3} fill={sketch ? p.fillC : p.accent} fillOpacity={sketch ? 0.65 : 0.35} />
           <circle cx="18.5" cy="27.5" r="2" stroke={p.ink} strokeWidth={p.w - 0.3} {...fill(p.fillB, 0.6)} />
           <circle cx="29.5" cy="27.5" r="2" stroke={p.ink} strokeWidth={p.w - 0.3} {...fill(p.fillC, 0.6)} />
+        </g>
+      );
+    case "video":
+      return (
+        <g {...S}>
+          <rect x="12" y="15.5" width="24" height="17" rx={sketch ? 1.4 : 2.4} stroke={p.ink} strokeWidth={p.w} {...fill(p.fillA, 0.34)} />
+          <path d="M 16 15.5 V 32.5 M 32 15.5 V 32.5" stroke={p.soft} strokeWidth={p.w - 0.5} />
+          <path d="M 21.5 20.5 L 28.5 24 L 21.5 27.5 Z" stroke={p.accent} strokeWidth={p.w - 0.2} fill={sketch ? p.fillC : p.accent} fillOpacity={sketch ? 0.62 : 0.28} />
+        </g>
+      );
+    case "presentations":
+      return (
+        <g {...S}>
+          <rect x="12" y="14.5" width="24" height="15.5" rx={sketch ? 1.2 : 2.2} stroke={p.ink} strokeWidth={p.w} {...fill(p.fillB, 0.34)} />
+          <path d="M 24 30 V 35.5 M 18.5 35.5 L 24 32.5 L 29.5 35.5" stroke={p.soft} strokeWidth={p.w - 0.2} />
+          <path d="M 16.5 20 H 25.5 M 16.5 24.5 H 22" stroke={p.accent} strokeWidth={p.w} />
+          <circle cx="30" cy="22.5" r="2.6" stroke={p.accent} strokeWidth={p.w - 0.3} fill={sketch ? p.fillC : p.accent} fillOpacity={sketch ? 0.55 : 0.24} />
+        </g>
+      );
+    case "finance":
+      return (
+        <g {...S}>
+          <path d="M 13 33.5 H 35" stroke={p.soft} strokeWidth={p.w - 0.3} />
+          <path d="M 15.5 33.5 V 26.5 M 21.5 33.5 V 22.5 M 27.5 33.5 V 25 M 33 33.5 V 17" stroke={p.ink} strokeWidth={p.w + 0.8} strokeLinecap={sketch ? "round" : "butt"} />
+          <path d="M 14.5 22.5 L 21 17.5 L 27 20 L 34 13.5" stroke={p.accent} strokeWidth={p.w} />
+          <path d="M 30.2 13.5 H 34 V 17.3" stroke={p.accent} strokeWidth={p.w - 0.2} />
         </g>
       );
     case "connections":

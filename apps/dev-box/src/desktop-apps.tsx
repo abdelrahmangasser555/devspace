@@ -3,6 +3,9 @@ import { brainFolderLabel } from "./brain-label.js";
 export type { ConnectionsResponse, UsageHistory, UsageProvider, UsageSummary, Workspace } from "./builtin-apps.js";
 import {
   BrainLogo,
+  VideoLogo,
+  PresentationsLogo,
+  FinanceLogo,
   ConnectionsLogo,
   ExplorerLogo,
   G3CodeLogo,
@@ -53,6 +56,9 @@ const LazyUsageApp = lazy(() => import("./builtin-apps.js").then((m) => ({ defau
 const LazyConnectionsApp = lazy(() => import("./builtin-apps.js").then((m) => ({ default: m.ConnectionsApp })));
 const LazySkillsApp = lazy(() => import("./skills-app.js").then((m) => ({ default: m.SkillsApp })));
 const LazyBrainApp = lazy(() => import("./brain-app.js").then((m) => ({ default: m.BrainApp })));
+const LazyVideoApp = lazy(() => import("./video-app.js").then((m) => ({ default: m.VideoApp })));
+const LazyPresentationsApp = lazy(() => import("./presentations-app.js").then((m) => ({ default: m.PresentationsApp })));
+const LazyFinanceApp = lazy(() => import("./finance-app.js").then((m) => ({ default: m.FinanceApp })));
 const LazySettingsApp = lazy(() => import("./builtin-apps.js").then((m) => ({ default: m.SettingsApp })));
 
 function AppFallback() {
@@ -82,7 +88,7 @@ export function devBoxApps(data: DevBoxData): DesktopShellApp[] {
       icon: <ExplorerLogo size={46} />,
       adminControllable: true,
       userPinnable: true,
-      render: () => <Suspense fallback={<AppFallback />}><LazyExplorerApp data={data} /></Suspense>,
+      render: (ctx) => <Suspense fallback={<AppFallback />}><LazyExplorerApp data={data} openApp={ctx.openApp} /></Suspense>,
     },
     {
       id: "usage",
@@ -119,6 +125,42 @@ export function devBoxApps(data: DevBoxData): DesktopShellApp[] {
       userPinnable: true,
       render: () => <Suspense fallback={<AppFallback />}><LazyBrainApp data={data} /></Suspense>,
       info: "Your personal markdown folder (.devspace/brain) with projects, daily logs, money, and briefings. Shared with G3 Code, Devsist, and Cursor.",
+    },
+    {
+      id: "video",
+      name: "Video",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "Video player & studio",
+      icon: <VideoLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazyVideoApp data={data} /></Suspense>,
+      info: "Play any workspace video with Range seeking, inspect timelines, and render MP4/WebM/GIF.",
+    },
+    {
+      id: "presentations",
+      name: "Slides",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "Presentations & PDFs",
+      icon: <PresentationsLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazyPresentationsApp data={data} /></Suspense>,
+      info: "Present slide decks with keyboard navigation and fullscreen mode, export HTML/PDF/PPTX, or open any PDF.",
+    },
+    {
+      id: "finance",
+      name: "Finance",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "Models, sheets & reports",
+      icon: <FinanceLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazyFinanceApp data={data} /></Suspense>,
+      info: "Run cash-basis EGP projections, compare scenarios, read Brain actuals, and open XLSX/CSV sheets or HTML reports.",
     },
     {
       id: "connections",

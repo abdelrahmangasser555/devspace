@@ -341,11 +341,12 @@ export async function getTicket(db: Db, tokenHash: string) {
 }
 
 export async function nextInvoiceNumber(db: PoolClient, userId: string): Promise<number> {
+  await db.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`studio_inv:${userId}`]);
   const result = await db.query<{ n: number }>(
-    `SELECT coalesce(max(number), 0) + 1 AS n FROM studio_invoices WHERE user_id = $1 FOR UPDATE`,
+    `SELECT coalesce(max(number), 0) + 1 AS n FROM studio_invoices WHERE user_id = $1`,
     [userId],
   );
-  return result.rows[0]?.n ?? 1;
+  return Number(result.rows[0]?.n ?? 1);
 }
 
 export async function moneyActuals(db: Db, userId: string, from?: string, to?: string, project?: string) {
