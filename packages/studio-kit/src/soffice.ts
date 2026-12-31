@@ -3,6 +3,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { StudioError } from "./errors.js";
 import { spawnArgv } from "./spawn.js";
+import { inspectOfficeZip } from "./zip-guard.js";
+import { STUDIO_LIMITS } from "./limits.js";
 
 const BINS = ["soffice", "libreoffice"];
 
@@ -41,6 +43,19 @@ export async function convertWithSoffice(options: {
     throw new StudioError("unsupported_conversion", "LibreOffice is not installed.", 400);
   }
   const format = options.format ?? "pdf";
+  const ext = path.extname(options.inputPath).toLowerCase();
+  if (![".pptx", ".docx", ".xlsx"].includes(ext)) {
+    throw new StudioError("unsupported_conversion", "This document type cannot be converted.", 400);
+  }
+  try {
+    const info = await fs.stat(options.inputPath);
+    if (!info.isFile()) throw new StudioError("unsupported_conversion", "The document is not a file.", 400);
+    if (info.size > STUDIO_LIMITS.maxZipBytes) throw new StudioError("too_large", "The document is too large.", 413);
+    inspectOfficeZip(await fs.readFile(options.inputPath), { kind: ext === ".xlsx" ? "xlsx" : "pptx" });
+  } catch (error) {
+    if (error instanceof StudioError) throw new StudioError("unsupported_conversion", error.message, error.status);
+    throw new StudioError("unsupported_conversion", "LibreOffice input file could not be read.", 400);
+  }
   await fs.mkdir(options.outputDir, { recursive: true });
   const profileDir = path.join(options.workDir, "lo-profile");
   await fs.mkdir(profileDir, { recursive: true });
