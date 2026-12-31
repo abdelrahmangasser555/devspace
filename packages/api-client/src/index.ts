@@ -4,6 +4,7 @@ import { createIdentityClient } from "./identity.js";
 import { createServersClient } from "./servers.js";
 import { createBrainClient } from "./brain.js";
 import { createSkillsClient } from "./skills.js";
+import { createStudioClient } from "./studio.js";
 import type { ApiTransport } from "./http.js";
 
 export type { ApiTransport } from "./http.js";
@@ -14,6 +15,7 @@ export { createServersClient } from "./servers.js";
 export { createConnectionsClient } from "./connections.js";
 export { createSkillsClient } from "./skills.js";
 export { createBrainClient } from "./brain.js";
+export { createStudioClient } from "./studio.js";
 
 export function createApiClient(transport: ApiTransport) {
   return {
@@ -23,6 +25,7 @@ export function createApiClient(transport: ApiTransport) {
     ...createConnectionsClient(transport),
     ...createSkillsClient(transport),
     ...createBrainClient(transport),
+    ...createStudioClient(transport),
   };
 }
 
