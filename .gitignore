@@ -23,3 +23,8 @@ apps/admin-desktop/src-tauri/gen/
 apps/admin-desktop/src-tauri/target/
 apps/dev-box/src-tauri/gen/
 apps/dev-box/src-tauri/target/
+docs/releases/current.json
+docs/releases/sbom.cdx.json
+docs/releases/licenses-report.json
+docs/releases/image-sizes.txt
+docs/releases/manifest-*.json

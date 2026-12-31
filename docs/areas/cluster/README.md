@@ -4,4 +4,6 @@ Owns `deploy/cluster` and on-demand pods. The first version has no image build s
 
 K3s runs Kata Containers. Longhorn V1 provides a 2-replica ReadWriteOnce home disk per user and a ReadWriteMany `/workspaces` volume shared by G3 Code and Devsist. OpenBot and T3 Code each have their own pod, created only when that app is open (API launcher), and both pods for one user are pinned to the same PC. Pods receive a revocable DevSpace token, never a pooled AI credential.
 
+Container images for the laptop and later the cluster: `deploy/docker/` (api, mcp-gateway, cloud, ai-proxy, harness) plus `deploy/cluster/jobs/studio-worker.Dockerfile`. Tags are `ghcr.io/abdelrahmangasser555/devspace-<name>:<platformVersion>` in the signed platform manifest. Single-laptop compose: `deploy/compose.yml`.
+
 Studio renders are **Jobs**, not always-on pods: `deploy/cluster/jobs/studio-render.yaml` plus deny-egress NetworkPolicy, a dispatch CronJob, and a reaper CronJob. Local/dev uses `STUDIO_EXECUTOR=local` (same worker CLI, no cluster). Tests use `STUDIO_EXECUTOR=inline`.

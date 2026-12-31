@@ -62,7 +62,11 @@ This replaces the earlier notes that production hosting, the OpenCode fork, the 
 - **Database:** keep Neon for development. Start production with self-hosted Postgres on the owner's cluster to evaluate self-hosting and compare latency. The app should have caching. After the first few users, production may migrate to Neon and continue scaling there. Keep the code on standard Postgres, switched through `DATABASE_URL`. Redis caching is a proposal from earlier architecture plans, not a locked choice.
 - **Licence:** decide later. Do not add a `LICENSE` file.
 
-The next implementation step is the native dock launcher and release manifests. See `docs/HANDOFF.md`.
+The next implementation step after packaging is cluster rollout. See `docs/HANDOFF.md`.
+
+## Update 2026-12-31 — platform release manifests and packaging
+
+A signed Ed25519 platform manifest lists Dev Box, Admin, container images, and G3 Code/Devsist pins (checksums, channels, min versions). Clients read `GET /v1/releases/latest`. Tauri updater JSON is `GET /v1/releases/tauri/:target/:arch/:current_version`. Private keys are CI secrets, never committed. Packaged Dev Box opens G3 Code and Devsist as **separate native OS windows** (`devspace://` deep links, single-instance). Browser preview still uses the overlay for Playwright. Dockerfiles live in `deploy/docker/`; laptop compose is `deploy/compose.yml`. The updater endpoint is `DEVSPACE_UPDATER_ENDPOINT` and must be HTTPS; HTTP disables the plugin instead of crashing. `exceljs` no longer pulls `buffers@0.1.1` (`unzipper` is overridden to 0.12.5). Criteria: `docs/intensive-work/phase6-packaging.md`.
 
 ## Update 2026-12-31 — studio harnesses (video, presentations, finance)
 

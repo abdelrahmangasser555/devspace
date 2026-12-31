@@ -100,6 +100,10 @@ Public sign-up is disabled.
 | GET | `/v1/admin/apps/:appId/releases` | `releases.view` |
 | POST | `/v1/admin/apps/:appId/releases` | `releases.manage`, all regions |
 | POST | `/v1/admin/apps/:appId/rollback` | `releases.manage`, all regions |
+| GET | `/v1/releases/latest?channel=` | none (signed body; clients verify Ed25519) |
+| GET | `/v1/releases/tauri/:target/:arch/:currentVersion` | none (Tauri updater JSON) |
+| GET | `/v1/admin/platform-releases` | `releases.view` |
+| POST | `/v1/admin/platform-releases` | `releases.manage`, all regions |
 | GET | `/v1/admin/devbox-defaults` | `defaults.view` |
 | PUT | `/v1/admin/devbox-defaults` | `defaults.manage` |
 | GET | `/v1/admin/users/:id/region-migrations` | `devbox.view` |

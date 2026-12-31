@@ -196,6 +196,26 @@ test("launcher methods call start, status, stop, and handoff routes", async () =
   assert.equal(calls[9]?.path, "/v1/launcher/apps/g3-code/stop");
 });
 
+test("platform release methods call latest, tauri updater, and admin publish", async () => {
+  const calls: Array<{ path: string; init?: RequestInit }> = [];
+  const transport: ApiTransport = {
+    async request(path, init) {
+      calls.push({ path, init });
+      return jsonResponse(200, { manifest: {}, signature: "sig", algorithm: "ed25519", releases: [], version: "0.1.0", notes: "", pub_date: "", platforms: {} });
+    },
+  };
+  const client = createApiClient(transport);
+  await client.getLatestPlatformRelease("stable");
+  await client.getTauriUpdater("linux", "x86_64", "0.1.0", "beta");
+  await client.listPlatformReleases("stable");
+  await client.publishPlatformRelease({ channel: "stable", manifest: {}, signature: "sig" });
+  assert.equal(calls[0]?.path, "/v1/releases/latest?channel=stable");
+  assert.match(calls[1]?.path ?? "", /\/v1\/releases\/tauri\/linux\/x86_64\/0\.1\.0/);
+  assert.equal(calls[2]?.path, "/v1/admin/platform-releases?channel=stable");
+  assert.equal(calls[3]?.path, "/v1/admin/platform-releases");
+  assert.equal(calls[3]?.init?.method, "POST");
+});
+
 test("failed responses become ApiError", async () => {
   const transport: ApiTransport = {
     async request() {
