@@ -58,11 +58,17 @@ Optional media capture: pass `DEVSPACE_REAL_MEDIA_DIR=/workspace/devspace-intens
 
 | App | Mode | Cold open | Warm reopen | Idle RSS | Cookie | Title | Deep link | Idle stop |
 |---|---|---:|---:|---:|---|---|---|---|
-| **G3 Code** | `repo-built` (`apps/server/dist/bin.mjs devspace start`) | **3,803 ms** | **358 ms** | **354–404 MB** | `t3_session_*` `HttpOnly; SameSite=Lax` | `G3 Code — DevSpace` | Explorer `/workspaces` | Verified |
-| **Devsist** | `repo-dev` (`bun run scripts/devspace/serve.ts`) | **786 ms** | **258 ms** | **41 MB** | `DevsistSession` `HttpOnly; SameSite=Lax` | `Devsist — DevSpace` | Brain `brain-today` | Verified (`LAUNCHER_IDLE_MS=10000`) |
+| **G3 Code** | `repo-built` (`apps/server/dist/bin.mjs devspace start`) | **3,386 ms** | **392 ms** | **405 MB** (process tree) | `t3_session_*` `HttpOnly; SameSite=Lax` | `G3 Code — DevSpace` | Explorer `/workspaces` | Verified |
+| **Devsist** | `repo-dev` (`bun run scripts/devspace/serve.ts`) | **788 ms** | **245 ms** | **40 MB** (process tree) | `DevsistSession` `HttpOnly; SameSite=Lax` | `Devsist — DevSpace` | Brain `brain-today` | Verified (`LAUNCHER_IDLE_MS=10000`) |
 
 ## Media Artefacts
 
 Stored in `/workspace/devspace-intensive-media/real-apps/`:
 - `g3-code-real.mp4`, `g3-code-real.png`, `g3-code-workspaces.png`
 - `devsist-real.mp4`, `devsist-real.png`, `devsist-briefing.png`, `devsist-brain-chat.png`
+
+## Gate notes
+
+- Launcher unit tests C1, C4 and C8 failed only when the shell still had `DEVSPACE_LAUNCHER_FIXTURE=0` plus `DEVSPACE_G3_CODE_DIR` / `DEVSPACE_DEVSIST_DIR` from a real-app run, so the tests launched the real apps instead of the fixture. In a clean environment all 16 launcher tests pass.
+- Two MCP tests fail only when the sandbox `GATEWAY_INTERNAL_SECRET` is inherited, because the tests set their own secret with `??=`. Unsetting it makes them pass.
+- `test:launcher-ui` crash recovery waited only 10 × 350 ms. With restart backoff (200 ms doubling, max 5 restarts) the fixture was not yet marked crashed. The loop now allows 40 attempts.

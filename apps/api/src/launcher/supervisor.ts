@@ -268,21 +268,34 @@ async function writeTokenFile(ticket: string): Promise<{ dir: string; file: stri
   return { dir: created, file };
 }
 
+/**
+ * Signal the whole process group when the child was spawned detached (Unix), so
+ * wrapper launchers such as `bun run` or `pnpm` do not leave the real app behind.
+ */
+function signalProcessTree(child: ChildProcess, signal: NodeJS.Signals): void {
+  const pid = child.pid;
+  if (process.platform !== "win32" && pid && pid > 0) {
+    try {
+      process.kill(-pid, signal);
+      return;
+    } catch {
+      // group already gone or not a group leader; fall back to the direct child
+    }
+  }
+  try {
+    child.kill(signal);
+  } catch {
+    // ignore
+  }
+}
+
 function killChild(rt: Runtime): void {
   if (rt.child && !rt.child.killed) {
-    try {
-      rt.child.kill("SIGTERM");
-    } catch {
-      // ignore
-    }
+    signalProcessTree(rt.child, "SIGTERM");
     const child = rt.child;
     setTimeout(() => {
       if (!child.killed) {
-        try {
-          child.kill("SIGKILL");
-        } catch {
-          // ignore
-        }
+        signalProcessTree(child, "SIGKILL");
       }
     }, LAUNCHER_LIMITS.stopWaitMs).unref?.();
   }
@@ -316,6 +329,7 @@ async function spawnLocal(rt: Runtime, ticket: string): Promise<void> {
   const child = spawn(command, args, {
     cwd,
     env,
+    detached: process.platform !== "win32",
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });
