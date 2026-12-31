@@ -269,7 +269,7 @@ export function spawnEnv(input: {
   const workspace = workspaceRootFor(input.userId);
   const apiUrl = process.env.DEVSPACE_API_URL?.trim() || (isFixtureEnabled() ? "" : `http://127.0.0.1:${apiEnv.port}`);
   const layout = layoutEnv({ mcpGatewayUrl: mcpGatewayUrl(), aiProxyUrl: aiProxyUrl() });
-  return {
+  const env: NodeJS.ProcessEnv = {
     ...process.env,
     PORT: String(input.port),
     HOST: "127.0.0.1",
@@ -297,4 +297,7 @@ export function spawnEnv(input: {
     OPENBOT_DEVSPACE: input.appId === "openbot" ? "1" : (process.env.OPENBOT_DEVSPACE ?? ""),
     DEVSPACE_LAUNCHER: "1",
   };
+  // The sandbox/CI may disable Node's module compile cache; launched apps start faster with it on.
+  delete env.NODE_DISABLE_COMPILE_CACHE;
+  return env;
 }
