@@ -10,6 +10,7 @@ export const SKILL_LIMITS = {
   maxSkillsPerUser: 50,
   maxUploadsPerHour: 20,
   maxInstallsPerHour: 60,
+  maxPageSize: 50,
   catalogueCacheTtlMs: 30_000,
 } as const;
 
