@@ -42,8 +42,12 @@ export {
   type SlideOp,
 } from "./deck.js";
 export { renderDeckHtml } from "./html.js";
-export { renderDeckPdf, pdfPageCount } from "./pdf.js";
+export { renderDeckPdf, renderDeckPdfLib, pdfPageCount } from "./pdf.js";
 export { renderDeckPptx, countPptxSlides, pptxHasNotes } from "./pptx.js";
+export { findChromium, pdfEnginePreference } from "./chrome.js";
+export { findSoffice, convertWithSoffice } from "./soffice.js";
+export { compileWithVideoEngine, videoEngine } from "./video-engine.js";
+export { npv, irr, pmt, FINANCIAL_LIB } from "./financial-lib.js";
 export {
   parseAssumptions,
   runProjection,
@@ -54,7 +58,7 @@ export {
   type FinanceResults,
   type MonthlyRow,
 } from "./finance-model.js";
-export { evaluateSheet, cellKey, colName, neutraliseFormulaInjection, type Sheet, type CellValue } from "./formula.js";
+export { evaluateSheet, cellKey, colName, formulaEngine, neutraliseFormulaInjection, type Sheet, type CellValue } from "./formula.js";
 export { parseXlsx, writeXlsx, resultsToWorkbook, recalcWorkbook, parseCsv, type SheetGrid } from "./xlsx.js";
 export { parseSrt, toWebVtt } from "./captions.js";
 export { runWorkerJob, type WorkerJob } from "./worker.js";

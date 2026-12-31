@@ -1,6 +1,11 @@
-import { promises as fs } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import type { Deck } from "./deck.js";
+import { deckToMarkdown } from "./deck.js";
+import { findChromium, pdfEnginePreference } from "./chrome.js";
+import { marpThemeCss } from "./themes.js";
 
 const FONT_CANDIDATES = [
   process.env.DEVSPACE_STUDIO_FONT,
@@ -11,7 +16,7 @@ const FONT_CANDIDATES = [
 async function embedFont(pdf: PDFDocument): Promise<PDFFont> {
   for (const file of FONT_CANDIDATES) {
     try {
-      const bytes = await fs.readFile(file);
+      const bytes = await readFile(file);
       return await pdf.embedFont(bytes, { subset: true });
     } catch {
       // try next
@@ -33,7 +38,64 @@ function safeText(font: PDFFont, text: string): string {
   return out;
 }
 
-export async function renderDeckPdf(deck: Deck): Promise<{ bytes: Uint8Array; pageCount: number }> {
+export type PdfEngine = "marp-cli" | "pdf-lib";
+
+export async function renderDeckPdf(deck: Deck): Promise<{ bytes: Uint8Array; pageCount: number; engine: PdfEngine }> {
+  const pref = pdfEnginePreference();
+  if (pref !== "pdflib") {
+    const chrome = await findChromium();
+    if (chrome) {
+      try {
+        return await renderDeckPdfMarpCli(deck, chrome);
+      } catch {
+        if (pref === "marp-cli") throw new Error("marp-cli PDF failed and pdf-lib fallback is disabled.");
+      }
+    } else if (pref === "marp-cli") {
+      throw new Error("Chromium is not installed; set DEVSPACE_STUDIO_PDF_ENGINE=pdflib to use the fallback.");
+    }
+  }
+  const fallback = await renderDeckPdfLib(deck);
+  return { ...fallback, engine: "pdf-lib" };
+}
+
+async function renderDeckPdfMarpCli(deck: Deck, chrome: string): Promise<{ bytes: Uint8Array; pageCount: number; engine: "marp-cli" }> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "studio-marp-"));
+  try {
+    const mdPath = path.join(dir, "deck.md");
+    const pdfPath = path.join(dir, "deck.pdf");
+    const cssPath = path.join(dir, `${deck.theme}.css`);
+    await writeFile(cssPath, marpThemeCss(deck.theme), "utf8");
+    const markdown = `---
+marp: true
+theme: ${deck.theme}
+html: false
+---
+
+${deckToMarkdown(deck)}
+`;
+    await writeFile(mdPath, markdown, "utf8");
+    const { marpCli } = await import("@marp-team/marp-cli");
+    const code = await marpCli([
+      mdPath,
+      "--pdf",
+      "--no-stdin",
+      "--theme-set",
+      cssPath,
+      "--browser-path",
+      chrome,
+      "-o",
+      pdfPath,
+    ]);
+    if (code !== 0) throw new Error(`marp-cli exited ${code}`);
+    const bytes = await readFile(pdfPath);
+    return { bytes, pageCount: await pdfPageCount(bytes), engine: "marp-cli" };
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+/** pdf-lib fallback: one page per slide from deck.json. Used when Chromium is missing. */
+export async function renderDeckPdfLib(deck: Deck): Promise<{ bytes: Uint8Array; pageCount: number }> {
   const landscape = deck.aspect !== "4:3";
   const width = landscape ? 842 : 595;
   const height = landscape ? 595 : 842;

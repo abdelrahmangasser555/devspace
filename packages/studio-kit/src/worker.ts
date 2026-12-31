@@ -8,12 +8,14 @@ import { parseDeck } from "./deck.js";
 import { renderDeckHtml } from "./html.js";
 import { renderDeckPdf } from "./pdf.js";
 import { renderDeckPptx } from "./pptx.js";
-import { compileTimeline, generateSyntheticClip, runFfmpeg, runFfprobe, summariseProbe } from "./ffmpeg.js";
+import { compileWithVideoEngine } from "./video-engine.js";
+import { generateSyntheticClip, runFfmpeg, runFfprobe, summariseProbe } from "./ffmpeg.js";
 import { parseAssumptions, runProjection } from "./finance-model.js";
 import { resultsToWorkbook, parseXlsx, parseCsv } from "./xlsx.js";
 import { parseTimeline } from "./timeline.js";
 import { writeAtomic } from "./paths.js";
 import { StudioError } from "./errors.js";
+import { convertWithSoffice } from "./soffice.js";
 
 export type WorkerJob = {
   kind: string;
@@ -37,7 +39,7 @@ export async function runWorkerJob(job: WorkerJob): Promise<{ outputPath: string
     const inputs = (job.payload.inputs as Array<{ id: string; absPath: string }>) ?? [];
     const format = (job.payload.format as "mp4" | "webm" | "gif") ?? "mp4";
     const outputPath = path.join(job.outputDir, `render.${format === "gif" ? "gif" : format}`);
-    const plan = await compileTimeline({
+    const plan = await compileWithVideoEngine({
       timeline,
       workDir: job.workDir,
       outputPath,
@@ -59,12 +61,14 @@ export async function runWorkerJob(job: WorkerJob): Promise<{ outputPath: string
       last = path.join(job.outputDir, "deck.html");
       await writeAtomic(last, html.html);
       summary.htmlSlides = html.slideCount;
+      summary.htmlEngine = html.engine;
     }
     if (formats.includes("pdf")) {
       const pdf = await renderDeckPdf(deck);
       last = path.join(job.outputDir, "deck.pdf");
       await writeAtomic(last, Buffer.from(pdf.bytes));
       summary.pdfPages = pdf.pageCount;
+      summary.pdfEngine = pdf.engine;
     }
     if (formats.includes("pptx")) {
       const pptx = await renderDeckPptx(deck);
@@ -81,7 +85,10 @@ export async function runWorkerJob(job: WorkerJob): Promise<{ outputPath: string
     let last = job.outputDir;
     if (formats.includes("xlsx")) {
       last = path.join(job.outputDir, "report.xlsx");
-      await writeAtomic(last, resultsToWorkbook({ title: "Finance", assumptionsJson: JSON.stringify(assumptions), results }));
+      await writeAtomic(
+        last,
+        await resultsToWorkbook({ title: "Finance", assumptionsJson: JSON.stringify(assumptions), results }),
+      );
     }
     if (formats.includes("md")) {
       last = path.join(job.outputDir, "report.md");
@@ -106,10 +113,20 @@ export async function runWorkerJob(job: WorkerJob): Promise<{ outputPath: string
       await writeAtomic(out, JSON.stringify(parsed));
       return { outputPath: out, summary: { rows: parsed.rows.length } };
     }
-    const sheets = parseXlsx(buf);
+    const sheets = await parseXlsx(buf);
     const out = path.join(job.outputDir, "parsed.json");
     await writeAtomic(out, JSON.stringify({ sheets: sheets.map((s) => ({ name: s.name, rows: s.rows.length })) }));
     return { outputPath: out, summary: { sheets: sheets.length } };
+  }
+  if (job.kind === "document_pdf" || job.kind === "slides_import_pptx") {
+    const file = String(job.payload.file);
+    const converted = await convertWithSoffice({
+      inputPath: file,
+      outputDir: job.outputDir,
+      workDir: job.workDir,
+      format: "pdf",
+    });
+    return { outputPath: converted.outputPath, summary: { engine: "soffice", format: "pdf" } };
   }
   if (job.kind === "synthetic_clip") {
     const file = path.join(job.outputDir, String(job.payload.name ?? "clip.mp4"));

@@ -9,10 +9,28 @@ export type SpawnResult = {
 };
 
 export function commandAvailable(bin: string): Promise<boolean> {
+  return tryVersion(bin, "-version").then((ok) => (ok ? true : tryVersion(bin, "--version")));
+}
+
+function tryVersion(bin: string, flag: string): Promise<boolean> {
   return new Promise((resolve) => {
-    const child = spawn(bin, ["-version"], { stdio: "ignore", shell: false });
-    child.once("error", () => resolve(false));
-    child.once("exit", (code) => resolve(code === 0 || code === 1));
+    const child = spawn(bin, [flag], { stdio: "ignore", shell: false });
+    const timer = setTimeout(() => {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        // gone
+      }
+      resolve(false);
+    }, 5_000);
+    child.once("error", () => {
+      clearTimeout(timer);
+      resolve(false);
+    });
+    child.once("exit", (code) => {
+      clearTimeout(timer);
+      resolve(code === 0 || code === 1);
+    });
   });
 }
 
