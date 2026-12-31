@@ -4,6 +4,8 @@ import { StudioError } from "./errors.js";
 import { STUDIO_LIMITS } from "./limits.js";
 import { commandAvailable, spawnArgv } from "./spawn.js";
 import { writeAtomic } from "./paths.js";
+import { findChromium } from "./chrome.js";
+import { createRequire } from "node:module";
 
 const MAX_SOURCE = 64 * 1024;
 
@@ -45,6 +47,48 @@ export async function validateMermaid(source: string): Promise<{ ok: true } | { 
   } catch (err) {
     const message = err instanceof Error ? err.message.slice(0, 400) : "Invalid Mermaid.";
     return { ok: false, error: message };
+  }
+}
+
+
+/**
+ * Render Mermaid with the official mermaid browser bundle inside headless Chromium.
+ * jsdom lacks SVG layout (getBBox), so this is the path that produces real diagrams.
+ * All network requests are blocked; only the local mermaid bundle is loaded.
+ */
+async function mermaidSvgViaChrome(source: string): Promise<string | null> {
+  const chrome = await findChromium();
+  if (!chrome) return null;
+  let mermaidJs: string;
+  try {
+    mermaidJs = createRequire(import.meta.url).resolve("mermaid/dist/mermaid.min.js");
+  } catch {
+    return null;
+  }
+  let browser: { close(): Promise<void> } | null = null;
+  try {
+    const playwright = await import("playwright");
+    const launched = await playwright.chromium.launch({ headless: true, executablePath: chrome, args: ["--no-sandbox", "--disable-gpu"] });
+    browser = launched;
+    const page = await launched.newPage();
+    await page.route("**/*", (route) => {
+      const url = route.request().url();
+      if (url === "about:blank" || url.startsWith("data:")) return route.continue();
+      return route.abort();
+    });
+    await page.setContent("<!doctype html><html><body><div id='c'></div></body></html>");
+    await page.addScriptTag({ path: mermaidJs });
+    const svg = await page.evaluate(async (src: string) => {
+      const m = (window as unknown as { mermaid: { initialize(c: unknown): void; render(id: string, s: string): Promise<{ svg: string }> } }).mermaid;
+      m.initialize({ startOnLoad: false, securityLevel: "strict" });
+      const out = await m.render("dsdiagram", src);
+      return out.svg;
+    }, source);
+    return typeof svg === "string" && svg.includes("<svg") ? svg : null;
+  } catch {
+    return null;
+  } finally {
+    await browser?.close().catch(() => {});
   }
 }
 
@@ -109,7 +153,7 @@ export async function renderMermaid(options: {
   const parsed = await validateMermaid(source);
   if (!parsed.ok) throw new StudioError("invalid_diagram", parsed.error);
   await fs.mkdir(options.workDir, { recursive: true });
-  let svg = (await mermaidSvgViaCli(source, options.workDir)) ?? (await mermaidSvgViaDom(source)) ?? fallbackSvg(source);
+  let svg = (await mermaidSvgViaCli(source, options.workDir)) ?? (await mermaidSvgViaChrome(source)) ?? (await mermaidSvgViaDom(source)) ?? fallbackSvg(source);
   if (!svg.includes("<svg")) svg = fallbackSvg(source);
   const engine = svg.includes("validated mermaid") ? "mermaid-fallback" : "mermaid";
   const result: { svg?: string; png?: Buffer; engine: string } = { engine };
