@@ -179,6 +179,18 @@ test("C2 presentations golden HTML PDF PPTX", { timeout: 60_000 }, async () => {
   const output = (done.json?.job as { outputPath: string }).outputPath;
   const root = userWorkspaceRoot(user.userId);
   const absDir = path.join(root, output.replace(/^\/workspaces\//, ""));
+  const presentationJobs = await api("/v1/studio/jobs?kind=presentations", { cookie: user.cookie });
+  assert.equal(presentationJobs.status, 200);
+  assert.deepEqual((presentationJobs.json?.jobs as { id: string }[]).map((j) => j.id), [job.id]);
+  assert.equal(presentationJobs.json?.total, 1);
+  for (const kind of ["video", "finance"]) {
+    const otherJobs = await api("/v1/studio/jobs?kind=" + kind, { cookie: user.cookie });
+    assert.equal(otherJobs.status, 200);
+    assert.deepEqual(otherJobs.json?.jobs, []);
+    assert.equal(otherJobs.json?.total, 0);
+  }
+  const allJobs = await api("/v1/studio/jobs", { cookie: user.cookie });
+  assert.equal(allJobs.json?.total, 1);
   const html = await readFile(path.join(absDir, "deck.html"), "utf8");
   assert.equal((html.match(/<section\b/gi) ?? []).length, 12);
   const pdf = await readFile(path.join(absDir, "deck.pdf"));

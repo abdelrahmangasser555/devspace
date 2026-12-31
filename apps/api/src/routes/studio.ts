@@ -122,7 +122,7 @@ export function registerStudioRoutes({ app, pool, auth }: AppContext) {
     if (!user) return;
     if (admitStudio(user.id, "read") !== "ok") return rate(reply);
     const q = queryOf(request);
-    const listed = await listJobs(pool, user.id, q.cursor, q.limit, q.state);
+    const listed = await listJobs(pool, user.id, q.cursor, q.limit, q.state, typeof q.kind === "string" ? q.kind : undefined);
     return { jobs: listed.jobs.map(publicJob), nextCursor: listed.nextCursor, total: listed.total };
   });
 
