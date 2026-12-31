@@ -356,7 +356,7 @@ export function DocumentsApp({ data }: { data: DevBoxData }) {
         />
       ) : null}
 
-      <StudioJobsTray
+      <StudioJobsTray compact
         jobs={jobs}
         busyCancelId={busyCancelId}
         onCancel={cancelJob}

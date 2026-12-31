@@ -206,7 +206,7 @@ export function AudioApp({ data }: { data: DevBoxData }) {
         />
       ) : null}
 
-      <StudioJobsTray
+      <StudioJobsTray compact
         jobs={jobs}
         busyCancelId={busyCancelId}
         onCancel={cancelJob}

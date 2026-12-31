@@ -81,7 +81,7 @@ function VegaLiteChart({ spec }: { spec: StudioVegaLiteSpec }) {
   }
 
   const W = 680;
-  const H = 300;
+  const H = 250;
   const padL = 56;
   const padR = 20;
   const padT = 20;
@@ -120,21 +120,21 @@ function VegaLiteChart({ spec }: { spec: StudioVegaLiteSpec }) {
           viewBox={`0 0 ${W} ${H}`}
           role="img"
           aria-label={`Vega-Lite ${parsed.mark} chart of ${parsed.yLabel} by ${parsed.xLabel}`}
-          style={{ width: "100%", height: "auto", maxHeight: 320, display: "block" }}
+          style={{ width: "100%", height: "auto", maxHeight: 250, display: "block" }}
         >
           {ticks.map((val, idx) => {
             const y = yToPx(val);
             return (
               <g key={idx}>
-                <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="var(--ds-border)" strokeDasharray="3 3" />
-                <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="12" fill="var(--ds-ink-muted)">
+                <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="var(--ds-line)" strokeDasharray="3 3" />
+                <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="12" fill="var(--ds-text)">
                   {Math.abs(val) >= 1000 ? `${(val / 1000).toFixed(1)}k` : Math.round(val * 100) / 100}
                 </text>
               </g>
             );
           })}
-          <line x1={padL} y1={padT + plotH} x2={W - padR} y2={padT + plotH} stroke="var(--ds-ink-muted)" />
-          <line x1={padL} y1={padT} x2={padL} y2={padT + plotH} stroke="var(--ds-ink-muted)" />
+          <line x1={padL} y1={padT + plotH} x2={W - padR} y2={padT + plotH} stroke="var(--ds-text)" />
+          <line x1={padL} y1={padT} x2={padL} y2={padT + plotH} stroke="var(--ds-text)" />
 
           {parsed.mark === "area" ? (
             <path d={areaPath} fill="var(--ds-accent)" fillOpacity="0.22" />
@@ -176,7 +176,7 @@ function VegaLiteChart({ spec }: { spec: StudioVegaLiteSpec }) {
                   cy={p.cy}
                   r={hoverIdx === i ? 6 : 4.5}
                   fill="var(--ds-accent)"
-                  stroke="var(--ds-surface)"
+                  stroke="var(--ds-surface-soft)"
                   strokeWidth="1.5"
                   role="img"
                   tabIndex={0}
@@ -193,7 +193,7 @@ function VegaLiteChart({ spec }: { spec: StudioVegaLiteSpec }) {
             if (i % stride !== 0 && i !== points.length - 1) return null;
             const label = p.x.length > 12 ? p.x.slice(0, 11) + "…" : p.x;
             return (
-              <text key={i} x={p.cx} y={padT + plotH + 18} textAnchor="middle" fontSize="12" fill="var(--ds-ink-muted)">
+              <text key={i} x={p.cx} y={padT + plotH + 18} textAnchor="middle" fontSize="12" fill="var(--ds-text)">
                 {label}
               </text>
             );
@@ -412,7 +412,7 @@ export function DataApp({ data }: { data: DevBoxData }) {
         </div>
       ) : null}
 
-      <StudioJobsTray jobs={jobs} busyCancelId={busyCancelId} onCancel={cancelJob} />
+      <StudioJobsTray compact jobs={jobs} busyCancelId={busyCancelId} onCancel={cancelJob} />
 
       <section className="ds-sp-card">
         <StudioWorkspaceFilePicker

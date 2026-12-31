@@ -243,11 +243,19 @@ export function StudioJobsTray(props: {
   busyCancelId: string | null;
   onCancel: (jobId: string) => Promise<void>;
   onOpenOutput?: (outputPath: string, job: StudioJob) => void;
+  /** Keep finished jobs collapsed to a single header row so the artefact stays above the dock. */
+  compact?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   if (props.jobs.length === 0) return null;
   const active = props.jobs.filter(isActiveJob);
-  const visibleJobs = expanded ? props.jobs.slice(0, 6) : active.length > 0 ? active : props.jobs.slice(0, 1);
+  const visibleJobs = expanded
+    ? props.jobs.slice(0, 6)
+    : active.length > 0
+      ? active
+      : props.compact
+        ? []
+        : props.jobs.slice(0, 1);
 
   return (
     <section className="ds-sp-jobs" aria-label="Render and export jobs" data-testid="studio-jobs-tray">
@@ -260,7 +268,7 @@ export function StudioJobsTray(props: {
               : `Recent jobs (${props.jobs.length})`}
           </span>
         </div>
-        {props.jobs.length > 1 ? (
+        {props.jobs.length > 1 || (props.compact && props.jobs.length > 0 && active.length === 0) ? (
           <button
             type="button"
             className="ds-sp-btn is-ghost is-sm"
