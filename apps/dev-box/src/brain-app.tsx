@@ -38,6 +38,7 @@ import {
   playHaptic,
 } from "@devspace/ui";
 import { brainFolderLabel } from "./brain-label.js";
+import { requestOpenLauncherApp } from "./launcher-bridge.js";
 import type { DevBoxData } from "./desktop-apps.js";
 import "./brain-app.css";
 
@@ -757,9 +758,19 @@ export function BrainApp({ data }: { data: DevBoxData }) {
                     <SparklesIcon size={16} />
                     Morning briefing
                   </h3>
-                  <span className="ds-brain-band-meta">
-                    {latestDigest ? `digests/${latestDigest.day}.md` : "Runs daily at 02:00 UTC+2"}
-                  </span>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <span className="ds-brain-band-meta">
+                      {latestDigest ? `digests/${latestDigest.day}.md` : "Runs daily at 02:00 UTC+2"}
+                    </span>
+                    <button
+                      type="button"
+                      className="ds-btn"
+                      data-testid="brain-open-devsist"
+                      onClick={() => requestOpenLauncherApp({ appId: "openbot", open: { kind: "chat", chatId: "brain-today" } })}
+                    >
+                      Open Devsist chat
+                    </button>
+                  </div>
                 </div>
                 {latestDigest ? (
                   <>

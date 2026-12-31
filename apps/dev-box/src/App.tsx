@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   DesktopBootGate,
   DesktopShell,
@@ -11,7 +11,11 @@ import {
   DEFAULT_SCENE_ID,
   browserPreferencesStorage,
   loadUserPreferences,
+  LayersIcon,
   type AdminDesktopPolicy,
+  type DockAppBadgeState,
+  type DockContextMenuItem,
+  type ResolvedDesktopApp,
   type WidgetData,
 } from "@devspace/ui";
 import {
@@ -31,6 +35,20 @@ import {
 import type { BrainDigestListResponse, BrainOverviewResponse } from "@devspace/contracts";
 import { brainFolderLabel } from "./brain-label.js";
 import { devBoxApps, devBoxPolicy, type ConnectionsResponse, type UsageHistory, type UsageSummary, type Workspace } from "./desktop-apps.js";
+import {
+  getLauncherSnapshot,
+  openInLauncherApp,
+  refreshLauncherList,
+  requestOpenLauncherApp,
+  restartLauncherAppAction,
+  startLauncherAppAction,
+  stopLauncherAppAction,
+  subscribeLauncherOpenIntent,
+  subscribeLauncherStore,
+} from "./launcher-bridge.js";
+import type { LauncherAppId } from "@devspace/contracts";
+
+const LazyRunningAppsPanel = lazy(() => import("./running-apps-panel.js").then((m) => ({ default: m.RunningAppsPanel })));
 
 const emptySnapshot: CoreSnapshot = {
   status: "loading",
@@ -55,6 +73,9 @@ export function App() {
   const [policy, setPolicy] = useState<AdminDesktopPolicy | null>(null);
   const [widgets, setWidgets] = useState<WidgetData>({});
   const [gatewayMs, setGatewayMs] = useState<number | null>(null);
+  const [openAppRequest, setOpenAppRequest] = useState<{ id: string | null; nonce: number } | null>(null);
+  const [launcherLogsFor, setLauncherLogsFor] = useState<LauncherAppId | null>(null);
+  const launcherSnapshot = useSyncExternalStore(subscribeLauncherStore, getLauncherSnapshot, getLauncherSnapshot);
 
   async function run(action: () => Promise<CoreSnapshot>) {
     setBusy(true);
@@ -84,6 +105,7 @@ export function App() {
   const loadDesktopData = useCallback(async () => {
     if (!signedIn) return;
     const started = performance.now();
+    void refreshLauncherList();
     const [prefs, connections, workspaces, summary, history, brainRes, digestsRes] = await Promise.allSettled([
       apiRequest<PolicyResponse>("/v1/devbox/preferences"),
       apiRequest<ConnectionsResponse>("/v1/devbox/connections"),
@@ -138,6 +160,81 @@ export function App() {
     void loadDesktopData();
   }, [loadDesktopData]);
 
+  useEffect(() => {
+    return subscribeLauncherOpenIntent((intent) => {
+      setLauncherLogsFor(intent.viewLogs ? intent.appId : null);
+      setOpenAppRequest((cur) => ({ id: intent.appId, nonce: (cur?.nonce ?? 0) + 1 }));
+      if (intent.restart) {
+        void restartLauncherAppAction(intent.appId);
+      } else if (intent.open) {
+        void openInLauncherApp(intent.appId, intent.open);
+      } else if (intent.retry) {
+        void startLauncherAppAction(intent.appId, { retry: true });
+      } else if (!intent.viewLogs) {
+        void startLauncherAppAction(intent.appId);
+      }
+    });
+  }, []);
+
+  const dockAppStates = useMemo<Record<string, DockAppBadgeState>>(() => ({
+    "g3-code": launcherSnapshot["g3-code"].status?.state ?? "stopped",
+    openbot: launcherSnapshot.openbot.status?.state ?? "stopped",
+  }), [launcherSnapshot]);
+
+  const runningLauncherCount = useMemo(() => {
+    let count = 0;
+    for (const id of ["g3-code", "openbot"] as const) {
+      const st = launcherSnapshot[id].status?.state;
+      if (st === "ready" || st === "starting" || st === "unhealthy") count += 1;
+    }
+    return count;
+  }, [launcherSnapshot]);
+
+  const anyLauncherCrashed = useMemo(
+    () => launcherSnapshot["g3-code"].status?.state === "crashed" || launcherSnapshot.openbot.status?.state === "crashed",
+    [launcherSnapshot],
+  );
+
+  const dockContextMenu = useCallback((app: ResolvedDesktopApp): DockContextMenuItem[] | null => {
+    if (app.id !== "g3-code" && app.id !== "openbot") return null;
+    const id = app.id as LauncherAppId;
+    const st = launcherSnapshot[id].status?.state ?? "stopped";
+    const isRunning = st === "ready" || st === "starting" || st === "unhealthy";
+    const items: DockContextMenuItem[] = [
+      {
+        id: "open",
+        label: isRunning ? "Focus window" : `Open ${app.name}`,
+        onSelect: () => requestOpenLauncherApp({ appId: id }),
+      },
+      {
+        id: "restart",
+        label: "Restart",
+        disabled: st === "stopped" || st === "stopping",
+        onSelect: () => requestOpenLauncherApp({ appId: id, restart: true }),
+      },
+      {
+        id: "stop",
+        label: "Stop process",
+        danger: true,
+        disabled: st === "stopped" || st === "stopping",
+        onSelect: () => void stopLauncherAppAction(id),
+      },
+      {
+        id: "logs",
+        label: "View logs",
+        onSelect: () => requestOpenLauncherApp({ appId: id, viewLogs: true }),
+      },
+    ];
+    if (id === "g3-code") {
+      items.push({
+        id: "open-folder",
+        label: "Open folder in G3 Code",
+        onSelect: () => requestOpenLauncherApp({ appId: "g3-code", open: { kind: "folder", path: "/workspaces" } }),
+      });
+    }
+    return items;
+  }, [launcherSnapshot]);
+
   const subs = widgets.subscriptions ?? state.subscriptions;
   const remaining = subs.length ? Math.round(subs.reduce((sum, s) => sum + s.remainingPercent, 0) / subs.length) : 0;
 
@@ -159,6 +256,7 @@ export function App() {
         twoFactorEnabled: state.user.twoFactorEnabled,
         onSignOut: () => void run(signOut),
         onDataChanged: () => void loadDesktopData(),
+        launcherLogsFor,
         onRefresh: () => {
           void run(refreshDashboard);
           void loadDesktopData();
@@ -171,11 +269,29 @@ export function App() {
         },
       })}
       policy={policy ?? devBoxPolicy(state.user.regionId)}
+      dockAppStates={dockAppStates}
+      dockContextMenu={dockContextMenu}
+      openAppRequest={openAppRequest}
+      onOpenAppChange={(id) => {
+        if (id !== "g3-code" && id !== "openbot") setLauncherLogsFor(null);
+      }}
       userName={state.user.name}
       widgetData={widgets}
       onSignOut={() => void run(signOut)}
       info="DevSpace dev-box desktop. Built-in apps open over the live background. G3 Code and Devsist launch as native apps."
       indicators={[
+        {
+          id: "launcher-apps",
+          label: "Running apps",
+          value: String(runningLauncherCount),
+          tone: anyLauncherCrashed ? "danger" : runningLauncherCount > 0 ? "ok" : "neutral",
+          glyph: <LayersIcon size={15} />,
+          popover: (
+            <Suspense fallback={<div style={{ padding: 12, fontSize: 12 }}>Loading running apps…</div>}>
+              <LazyRunningAppsPanel compact />
+            </Suspense>
+          ),
+        },
         {
           id: "health",
           label: "System",

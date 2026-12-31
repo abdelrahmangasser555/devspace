@@ -1,0 +1,427 @@
+/* DevSpace Phase 5b: Native G3 Code & Devsist Launcher Window + Running Apps Panel.
+   WCAG AA contrast across Gaming, Sketchbook (Comfy), and Studio themes,
+   min 11px font size, 0 horizontal overflow, no backdrop-filter. */
+
+.ds-ln {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 500px;
+  color: var(--ds-text);
+  max-width: 100%;
+}
+
+.ds-ln-chrome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: var(--ds-surface-soft);
+  border: 1px solid var(--ds-line);
+}
+
+.ds-ln-chrome-left,
+.ds-ln-chrome-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.ds-ln-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid var(--ds-line);
+  background: var(--ds-surface);
+  color: var(--ds-text-2);
+}
+
+.ds-ln-state-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ds-ln-state.is-ready {
+  background: rgba(22, 163, 74, 0.16);
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #4ade80;
+}
+
+.ds-ln-state.is-starting,
+.ds-ln-state.is-stopping {
+  background: rgba(217, 119, 6, 0.18);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fbbf24;
+}
+
+.ds-ln-state.is-crashed,
+.ds-ln-state.is-unhealthy {
+  background: rgba(220, 38, 38, 0.18);
+  border-color: rgba(239, 68, 68, 0.5);
+  color: #f87171;
+}
+
+.ds-ln-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-line);
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  color: var(--ds-text-2);
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-ln-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 7px;
+  border: 1px solid var(--ds-line);
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font-family: var(--ds-font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.ds-ln-btn:hover:not(:disabled) {
+  border-color: var(--ds-accent);
+}
+
+.ds-ln-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.ds-ln-btn.is-primary {
+  background: var(--ds-accent);
+  border-color: var(--ds-accent);
+  color: #ffffff;
+}
+
+.ds-ln-btn.is-danger {
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.4);
+}
+
+.ds-ln-btn.is-active {
+  border-color: var(--ds-accent);
+  background: var(--ds-surface-soft);
+}
+
+.ds-ln-workspace {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 440px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  border: 1px solid var(--ds-line);
+  background: var(--ds-surface);
+  overflow: hidden;
+}
+
+.ds-ln-iframe {
+  width: 100%;
+  height: 100%;
+  min-height: 440px;
+  flex: 1 1 auto;
+  border: 0;
+  display: block;
+  background: #ffffff;
+}
+
+.ds-ln-splash,
+.ds-ln-card {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 32px 24px;
+  text-align: center;
+}
+
+.ds-ln-splash-logo {
+  width: 68px;
+  height: 68px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ds-surface-soft);
+  border: 1px solid var(--ds-line);
+}
+
+.ds-ln-splash-title {
+  margin: 0;
+  font-family: var(--ds-font-display, var(--ds-font-sans));
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ds-text);
+}
+
+.ds-ln-splash-sub {
+  margin: 0;
+  max-width: 440px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ds-text-2);
+}
+
+.ds-ln-progress {
+  width: 100%;
+  max-width: 320px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ds-surface-soft);
+  border: 1px solid var(--ds-line);
+  overflow: hidden;
+}
+
+.ds-ln-progress-bar {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ds-accent);
+  transition: width 260ms ease;
+}
+
+.ds-ln-steps {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  width: 100%;
+  max-width: 320px;
+}
+
+.ds-ln-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ds-text-2);
+}
+
+.ds-ln-step.is-done {
+  color: var(--ds-text);
+  font-weight: 600;
+}
+
+.ds-ln-step-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ds-line);
+  flex: 0 0 auto;
+}
+
+.ds-ln-step.is-done .ds-ln-step-dot {
+  background: #22c55e;
+}
+
+.ds-ln-step.is-current .ds-ln-step-dot {
+  background: var(--ds-accent);
+}
+
+.ds-ln-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.ds-ln-error-detail {
+  max-width: 480px;
+  padding: 8px 12px;
+  border-radius: 7px;
+  background: var(--ds-surface-soft);
+  border: 1px solid var(--ds-line);
+  font-family: var(--ds-font-mono);
+  font-size: 12px;
+  color: var(--ds-text-2);
+  word-break: break-word;
+}
+
+/* Logs drawer */
+.ds-ln-logs {
+  border-top: 1px solid var(--ds-line);
+  background: var(--ds-surface-soft);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ds-ln-logs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ds-ln-logs-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ds-text);
+}
+
+.ds-ln-logs-pre {
+  margin: 0;
+  max-height: 180px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-line);
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ds-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Running Apps panel (TopStatusBar popover + Settings section) */
+.ds-ra {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--ds-text);
+}
+
+.ds-ra-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ds-ra-sub {
+  font-size: 12px;
+  color: var(--ds-text-2);
+}
+
+.ds-ra-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ds-ra-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--ds-surface-soft);
+  border: 1px solid var(--ds-line);
+}
+
+.ds-ra-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ds-ra-id {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ds-ra-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ds-text);
+}
+
+.ds-ra-metrics {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  color: var(--ds-text-2);
+}
+
+.ds-ra-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ds-ra-actions .ds-ln-btn {
+  padding: 5px 9px;
+  font-size: 11.5px;
+}
+
+/* Light theme (Sketchbook / Comfy) high-contrast overrides */
+[data-theme="sketchbook"] .ds-ln-state.is-ready {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #166534;
+}
+
+[data-theme="sketchbook"] .ds-ln-state.is-starting,
+[data-theme="sketchbook"] .ds-ln-state.is-stopping {
+  background: #fef3c7;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+[data-theme="sketchbook"] .ds-ln-state.is-crashed,
+[data-theme="sketchbook"] .ds-ln-state.is-unhealthy {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+[data-theme="sketchbook"] .ds-ln-btn.is-danger {
+  color: #b91c1c;
+  border-color: #fca5a5;
+}
+
+[data-theme="sketchbook"] .ds-ln-chrome,
+[data-theme="sketchbook"] .ds-ln-workspace,
+[data-theme="sketchbook"] .ds-ra-row {
+  border-color: rgba(43, 36, 29, 0.28);
+}

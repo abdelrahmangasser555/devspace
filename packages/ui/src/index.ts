@@ -45,6 +45,7 @@ export type { DesktopShellProps, DesktopShellApp, DesktopAppRenderContext } from
 export { TopStatusBar, DevSpaceMark } from "./shell/TopStatusBar.js";
 export type { StatusIndicator, StatusTone } from "./shell/TopStatusBar.js";
 export { DesktopDock } from "./shell/DesktopDock.js";
+export type { DockAppBadgeState, DockContextMenuItem } from "./shell/DesktopDock.js";
 export { DesktopWindow, SpatialStage, useEscape } from "./shell/SpatialStage.js";
 export { SpatialExpandList } from "./shell/SpatialExpandList.js";
 export type { SpatialExpandItem } from "./shell/SpatialExpandList.js";
