@@ -150,7 +150,7 @@ async function signIn(page, cfg) {
 }
 
 async function runRuntimeChecks() {
-  const cfg = budgets.runtime;
+  const cfg = { ...budgets.runtime, baseUrl: process.env.DEVBOX_URL || budgets.runtime.baseUrl };
   const browser = await chromium.launch({
     headless: true,
     args: ["--disable-gpu", "--disable-dev-shm-usage", "--no-sandbox"],
@@ -286,11 +286,13 @@ async function main() {
 
   if (!skipRuntime) {
     console.log("== runtime (Playwright) ==");
-    const health = await fetch("http://127.0.0.1:3001/health").then((r) => r.ok).catch(() => false);
-    const preview = await fetch(budgets.runtime.baseUrl).then((r) => r.ok).catch(() => false);
+    const apiUrl = (process.env.DEVSPACE_API_URL || "http://127.0.0.1:3001").replace(/\/$/, "");
+    const devBoxUrl = process.env.DEVBOX_URL || budgets.runtime.baseUrl;
+    const health = await fetch(`${apiUrl}/health`).then((r) => r.ok).catch(() => false);
+    const preview = await fetch(devBoxUrl).then((r) => r.ok).catch(() => false);
     if (!health || !preview) {
       fail(
-        `runtime checks need API on :3001 and dev-box preview at ${budgets.runtime.baseUrl} (health=${health}, preview=${preview}). Start stack or pass --skip-runtime.`,
+        `runtime checks need API at ${apiUrl} and dev-box at ${devBoxUrl} (health=${health}, preview=${preview}). Start stack or pass --skip-runtime.`,
       );
     } else {
       await runRuntimeChecks();

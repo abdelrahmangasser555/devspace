@@ -41,7 +41,9 @@ export function DesktopWindow(props: DesktopWindowProps) {
     const onKey = (event: KeyboardEvent) => {
       if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === "m") {
         event.preventDefault();
-        handleLayout();
+        // Run the layout change after this keydown task finishes, so the handler itself
+        // does not hold the main thread while React renders and the browser restyles.
+        requestAnimationFrame(() => handleLayout());
       }
     };
     window.addEventListener("keydown", onKey);

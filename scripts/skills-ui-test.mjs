@@ -174,6 +174,23 @@ try {
   console.log("[PASS] U3: Keyboard '/', Enter-to-open-drawer, and Escape-to-close-drawer verified");
 
   // 3. Install skill and verify canonical folder + symlinks on disk (U1)
+  // Reset this test's own state first: a previous run (or a failed run) may have left the skill installed,
+  // in which case the row shows "Installed" instead of an Install button.
+  await page.evaluate(
+    async ({ apiUrl, slug }) => {
+      await fetch(`${apiUrl}/v1/skills/installed/${encodeURIComponent(slug)}`, { method: "DELETE", credentials: "include" });
+    },
+    { apiUrl: API_URL, slug: targetSlug },
+  );
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator('[data-testid="skills-app"]').waitFor({ state: "visible", timeout: 10_000 }).catch(async () => {
+    await page.getByRole("button", { name: /^Open Skills$/i }).first().click();
+    await page.locator('[data-testid="skills-app"]').waitFor({ state: "visible", timeout: 10_000 });
+  });
+  await page.getByLabel("Search skills marketplace").fill("debug");
+  await page.waitForTimeout(350);
+  await firstRow.waitFor({ state: "visible", timeout: 5_000 });
+  assert.equal(await firstRow.getAttribute("data-skill-slug"), targetSlug, "Expected the same skill after reset");
   await firstRow.getByRole("button", { name: /Install/i }).click();
   await firstRow.getByText("Installed").waitFor({ state: "visible", timeout: 10_000 });
 

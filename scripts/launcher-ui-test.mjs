@@ -208,7 +208,12 @@ async function runRealMode(browser) {
   // Verify idle stop when LAUNCHER_IDLE_MS is short (optional check if DEVSPACE_VERIFY_IDLE_STOP=1)
   if (process.env.DEVSPACE_VERIFY_IDLE_STOP === "1") {
     await devPage2.close();
-    const waitMs = Number(process.env.LAUNCHER_IDLE_MS ?? 8000) + 4000;
+    // Use the idle timeout the API actually runs with (reported by the status), not the test's own env:
+    // the API defaults to 5 minutes unless it was started with LAUNCHER_IDLE_MS.
+    const beforeIdle = await readStatus(devBox, "openbot");
+    const apiIdleMs = Number(beforeIdle.idleTimeoutMs) || Number(process.env.LAUNCHER_IDLE_MS ?? 8000);
+    const waitMs = apiIdleMs + 5000;
+    console.log(`[INFO] REAL idle stop: API idle timeout ${apiIdleMs} ms, waiting ${waitMs} ms`);
     await devBox.waitForTimeout(waitMs);
     const afterIdle = await readStatus(devBox, "openbot");
     assert.equal(afterIdle.state, "stopped", `Expected Devsist to idle-stop, got state=${afterIdle.state}`);

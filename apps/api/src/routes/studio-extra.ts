@@ -13,9 +13,9 @@ import {
   flagEnabled,
 } from "@devspace/studio-kit";
 import type { AppContext } from "../context.js";
-import { requireUser } from "../session.js";
+import { requirePermission, requireUser } from "../session.js";
 import { scheduleStudioDrain } from "../studio/jobs.js";
-import { admitStudio } from "../studio/rate-limit.js";
+import { admitStudio, resetStudioRateLimits } from "../studio/rate-limit.js";
 import {
   getArtifact,
   insertArtifact,
@@ -544,12 +544,13 @@ export function registerStudioExtraRoutes({ app, pool, auth }: AppContext) {
   app.post("/v1/studio/images/remove-bg", async (request, reply) => {
     const user = await requireUser(auth, pool, request, reply, USER_OPTS);
     if (!user) return;
+    // A disabled feature answers "disabled" without spending the user's heavy-job quota.
+    if (!flagEnabled("DEVSPACE_STUDIO_BG_REMOVE")) {
+      return reply.code(400).send({ error: "Background removal is disabled.", code: "unsupported_conversion" });
+    }
     if (admitStudio(user.id, "heavy") !== "ok") return rate(reply);
     const body = (request.body ?? {}) as { path?: string; idempotencyKey?: string };
     try {
-      if (!flagEnabled("DEVSPACE_STUDIO_BG_REMOVE")) {
-        return reply.code(400).send({ error: "Background removal is disabled.", code: "unsupported_conversion" });
-      }
       const file = await resolveUserFile(user.id, String(body.path ?? ""));
       const staged = await stage(user.id, "images", "Cutout");
       const job = await enqueue(
@@ -630,16 +631,26 @@ export function registerStudioExtraRoutes({ app, pool, auth }: AppContext) {
   app.post("/v1/studio/audio/transcribe", async (request, reply) => {
     const user = await requireUser(auth, pool, request, reply, USER_OPTS);
     if (!user) return;
+    // A disabled feature answers "disabled" without spending the user's heavy-job quota.
+    if (!flagEnabled("DEVSPACE_STUDIO_WHISPER")) {
+      return reply.code(400).send({ error: "Transcription is disabled.", code: "unsupported_conversion" });
+    }
     if (admitStudio(user.id, "heavy") !== "ok") return rate(reply);
     try {
-      if (!flagEnabled("DEVSPACE_STUDIO_WHISPER")) {
-        return reply.code(400).send({ error: "Transcription is disabled.", code: "unsupported_conversion" });
-      }
       const job = await audioOp(user.id, "transcribe", (request.body ?? {}) as Record<string, unknown>, "audio_transcribe");
       return { job: publicJob(job) };
     } catch (err) {
       return studioError(reply, err);
     }
+  });
+
+  // Lets an admin (for example the UI gate scripts) clear the in-memory studio rate-limit windows
+  // so repeated gate runs on one server do not inherit the previous run's heavy-job quota.
+  app.post("/v1/admin/studio/rate-limits/reset", async (request, reply) => {
+    const admin = await requirePermission(auth, pool, request, reply, "devbox.manage");
+    if (!admin) return;
+    resetStudioRateLimits();
+    return { ok: true };
   });
 
   void fs;
