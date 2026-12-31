@@ -47,7 +47,7 @@ Criteria X1–X15 must all be green before this phase is considered done. Measur
 | PDF text / thumbs | pdfjs-dist, mupdf (AGPL), poppler (GPL) | **pdfjs-dist** + **@napi-rs/canvas** (MIT) then **sharp** PNG | Apache-2.0 / MIT | No AGPL linked. Canvas is only for pdf.js page.render |
 | OCR | tesseract CLI, tesseract.js | **tesseract** CLI behind `DEVSPACE_STUDIO_OCR=1` | Apache-2.0 binary | Models are large; flag keeps CI small. Missing binary → `unsupported_conversion` |
 | Diagrams | mermaid-cli / mermaid core; D2; Graphviz | **mermaid** parse + render (jsdom for SVG in Node); **@mermaid-js/mermaid-cli** when Chromium exists; PNG via **sharp**; **D2** optional | MIT / MPL-2.0 (D2 binary) | Graphviz is EPL-1.0 — not allowed. Source always stored next to output |
-| Data | DuckDB (`duckdb` / `@duckdb/node-api` / duckdb-wasm) | **`duckdb`** Node bindings, in-memory, `enable_external_access=false` | MIT | Official engine. Files registered as views from resolved workspace paths; user SQL cannot name host paths. XLSX staged through ExcelJS → CSV |
+| Data | DuckDB (`duckdb` / `@duckdb/node-api` / duckdb-wasm) | **`@duckdb/duckdb-wasm`** (official, in-memory). Native `duckdb` 1.1.x has no Node 24 prebuild | Apache-2.0 | Same engine, Wasm build. CSV/JSON/XLSX staged in Node then INSERT; Parquet via `registerFileBuffer` (no host paths). `enable_external_access=false` after load. User SQL cannot name host paths |
 | Images | sharp; ImageMagick (mix); jimp (slow) | **sharp** | Apache-2.0 | Pixel cap **32 MP**, max edge **8192**. Background removal: `rembg` CLI (MIT Python) behind `DEVSPACE_STUDIO_BG_REMOVE=1` — not imgly (AGPL) |
 | Audio | FFmpeg (already); whisper.cpp | **FFmpeg** argv (`-af loudnorm`, trim, concat demuxer from validated names only, waveform PCM peaks); **whisper.cpp** CLI behind `DEVSPACE_STUDIO_WHISPER=1` with the small model | FFmpeg spawn; whisper.cpp MIT | Image generation is out of scope. Captions reuse `parseSrt` / `toWebVtt` so the video harness can burn them in |
 
@@ -215,22 +215,60 @@ Permission `devbox.view`. No `DATABASE_URL`. Gateway prefixes `harness:documents
 
 ## Measured results
 
-Recorded after implementation on this branch. Host: cloud agent VM. Fill this table in a later commit.
+Recorded 2026-12-31 on this branch (`intensive-work-09-extra-harnesses`). Host: cloud agent VM, Node 24, rustc 1.101.0. Peak RSS in kit goldens is the Node process RSS after that test (shared process; later tests accumulate). Per-job `wallMs` / `peakRss` are also on the worker `summary`.
 
 | Criterion | Result | Evidence |
 |---|---|---|
-| X1 documents golden | pending | |
-| X2 diagrams golden | pending | |
-| X3 data golden | pending | |
-| X4 images golden | pending | |
-| X5 audio golden | pending | |
-| X6 idle | pending | |
-| X7 flood / pool | pending | |
-| X8 timeout / cleanup | pending | |
-| X9 security | pending | |
-| X10 Range | pending | |
-| X11 harness:check | pending | |
-| X12 CI gates | pending | |
-| X13 metrics | pending | |
-| X14 worker image | pending | |
-| X15 brain events | pending | |
+| X1 documents golden | **pass** | Kit: HTML matches `Hello golden`; merge PDF **pages=2**; DOCX starts `PK` and contains `word/document.xml`; extracted text matches heading/phrase; thumbnail PNG magic + width ≤ 256. `wallMs=1047` `peakRss=453529600` (~433 MiB). API export job succeeded `wallMs=326`. |
+| X2 diagrams golden | **pass** | Valid mermaid → SVG (`<svg`) + PNG magic; incomplete `flowchart LR a-` **ok=false** / API 200 `{ok:false}`; `source.mmd` stored beside render; `engine=mermaid-fallback` (jsdom, no Chromium mermaid-cli). D2 missing → `StudioError` `unsupported_conversion`. `wallMs=1753` `peakRss=514097152`. |
+| X3 data golden | **pass** | 4-row CSV → **rows=4**; Vega-Lite `mark` set; CSV export round-trips; `COPY`/`ATTACH`/`LOAD httpfs`/`read_csv('/etc/passwd')` throw `StudioError` (API 400). `wallMs=3734` `peakRss=749346816`. |
+| X4 images golden | **pass** | 64×64 PNG → **32×32** JPEG; watermark file larger; EXIF strip. `wallMs=25` `peakRss=751181824` `out=32x32`. API transform succeeded. |
+| X5 audio golden | **pass** | Two 1 s tones concat **duration=2**; waveform `peaks=16`; SRT parses; whisper flag off → API **400** `unsupported_conversion`. `wallMs=796` `peakRss=751706112`. |
+| X6 idle | **pass** | `studioIdleSnapshot()`: `hasInterval=false`, `running=0`. `worker.ts` dynamically imports `./extra-worker.js`. DuckDB wasm, sharp, mermaid, pdfjs-dist are `await import(...)` only (no static `from`). |
+| X7 flood / pool | **pass** | 20 extra document-export jobs: `heavy429=14` `heavy200=6`. Other-user list p95 **24 ms** (budget &lt; 50). `waitingCount=0` `totalCount=4` (budget ≤ 10). |
+| X8 timeout / cleanup | **pass** | Hang job `__testTimeoutMs=400` → `state=failed` `error=timeout`; cancel of a hanging images job; `running=0`; no leftover `studio-<id>*` temp dirs. |
+| X9 security | **pass** | Remote/`concat:`/`file://` src rejected; zip-bomb DOCX (80 MiB declared) rejected; malformed PDF/audio rejected; DuckDB `COPY`/`ATTACH`/`httpfs`/`read_csv` host paths rejected; image edge &gt; 8192 → 413; API `/etc/passwd`, `/workspaces/../etc/passwd`, `https://evil.example` → 400/404. Existing `resolveInside` rejects symlink escape. |
+| X10 Range | **pass** | Stream ticket on harness-written PNG: **206** `Content-Range: bytes 0-7/…`, 8-byte PNG signature `89504e470d0a1a0a`. |
+| X11 harness:check | **pass** | `HARNESS_CHECK_SKIP_LIVE=1 pnpm harness:check` → **13 harnesses**. Ports **3109–3113**. Prefixes `docs_`, `diagrams_`, `data_`, `images_`, `audio_`. Each tool has a harness unit-test string and `TOOL_EXAMPLES`. |
+| X12 CI gates | **pass** | `pnpm lint` green. `pnpm typecheck` green (TS, Go, rustfmt, clippy on rustc 1.101.0). Kit 50 pass / 1 skip (LibreOffice). API extra tests **11/11**. Cargo workspace tests green. `test:skills-ui` open **410 ms**. `test:brain-ui` **377 ms**. `test:studio-ui` video **357 ms** / presentations **390 ms** / finance **493 ms** / idle 0. `test:launcher-ui` G3 Code **548 ms**. `test:ui-a11y` 0 axe / 0 small text / 0 overflow. `test:ux` pass. `perf:check --skip-build` sign-in **438 ms**, Settings **65.5 ms**, FPS **60.4** on all three themes. No `apps/dev-box/src` UI edits. |
+| X13 metrics | **pass** | Goldens log `wallMs=` and `peakRss=`. Extra worker `summary` includes both (`extra worker records wallMs and peakRss`). |
+| X14 worker image | **pass** | `deploy/cluster/jobs/studio-worker.Dockerfile`: ffmpeg, fonts-dejavu-core, libreoffice-impress, chromium, **pandoc**, **libvips42**, **tesseract-ocr** + eng. Optional (not required to boot): qpdf, d2, whisper.cpp, rembg. |
+| X15 brain events | **pass** | Document export job posts harness log; `GET /v1/brain/logs` contains a harness entry / “Exported document”. |
+
+### Chosen libraries (linked or spawned)
+
+| Library | Version | Licence | How used |
+|---|---|---|---|
+| markdown-it | 14.1.0 | MIT | MD → HTML fallback |
+| docx | 9.5.1 | MIT | DOCX writer fallback |
+| pdf-lib | ^1.17.1 | MIT | PDF write / merge / split (already) |
+| pdfjs-dist | 4.10.38 | Apache-2.0 | PDF text + page raster |
+| @napi-rs/canvas | 0.1.65 | MIT | pdf.js `page.render` target |
+| mermaid | 11.4.1 | MIT | parse + SVG (jsdom) |
+| jsdom | 25.0.1 | MIT | mermaid DOM |
+| @duckdb/duckdb-wasm | 1.32.0 | Apache-2.0 | in-memory SQL (Node blocking API) |
+| sharp | 0.33.5 | Apache-2.0 | images; 32 MP / 8192 edge |
+| Pandoc | CLI | GPL-2.0 **spawn only** | MD→PDF/DOCX/HTML when on PATH |
+| FFmpeg | CLI | spawn (already) | audio trim/concat/loudnorm/convert/waveform |
+| tesseract-ocr | CLI | Apache-2.0 | OCR behind `DEVSPACE_STUDIO_OCR=1` |
+| whisper.cpp | CLI | MIT | transcribe behind `DEVSPACE_STUDIO_WHISPER=1` |
+| rembg | CLI | MIT | bg remove behind `DEVSPACE_STUDIO_BG_REMOVE=1` |
+| D2 | CLI | MPL-2.0 | optional diagram engine when on PATH |
+
+Graphviz not used (EPL-1.0). Native `duckdb` Node addon not used (no Node 24 prebuild). Image generation out of scope.
+
+### Gate commands (this VM)
+
+| Command | Result |
+|---|---|
+| `pnpm lint` | pass |
+| `pnpm typecheck` | pass (TS + Go + rustfmt + clippy) |
+| `pnpm test` (`scripts/ci-areas.sh`) | kit 50/1 skip; API extra 11/11; cargo workspace pass |
+| `HARNESS_CHECK_SKIP_LIVE=1 pnpm harness:check` | 13 harnesses |
+| `pnpm test:skills-ui` | pass (`openMs=410`) |
+| `pnpm test:brain-ui` | pass (`377 ms`) |
+| `pnpm test:studio-ui` | pass (video/presentations/finance + idle 0) |
+| `pnpm test:launcher-ui` | pass (G3 Code `548 ms`) |
+| `pnpm test:ui-a11y` | pass (0 axe / 0 small text / 0 overflow) |
+| `pnpm test:ux` | pass |
+| `pnpm perf:check --skip-build` | pass (sign-in `438 ms`, Settings `65.5 ms`, FPS `60.4`) |

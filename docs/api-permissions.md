@@ -260,6 +260,39 @@ Studio (session cookie or DevSpace bearer token, `devboxEnabled` required). Stre
 | POST | `/v1/studio/finance/commit` |
 | POST | `/v1/studio/finance/invoices` |
 | POST | `/v1/studio/finance/invoices/:id/transition` |
+| GET | `/v1/studio/documents` |
+| POST | `/v1/studio/documents` |
+| GET | `/v1/studio/documents/:id` |
+| POST | `/v1/studio/documents/:id/export` |
+| POST | `/v1/studio/documents/merge` |
+| POST | `/v1/studio/documents/split` |
+| POST | `/v1/studio/documents/extract-text` |
+| POST | `/v1/studio/documents/extract-pages` |
+| POST | `/v1/studio/documents/thumbnails` |
+| POST | `/v1/studio/documents/ocr` |
+| GET | `/v1/studio/diagrams` |
+| POST | `/v1/studio/diagrams` |
+| GET | `/v1/studio/diagrams/:id` |
+| POST | `/v1/studio/diagrams/validate` |
+| POST | `/v1/studio/diagrams/:id/render` |
+| POST | `/v1/studio/diagrams/from-data` |
+| POST | `/v1/studio/data/inspect` |
+| POST | `/v1/studio/data/query` |
+| POST | `/v1/studio/data/summarise` |
+| POST | `/v1/studio/data/chart-spec` |
+| POST | `/v1/studio/data/export` |
+| GET | `/v1/studio/images/info` |
+| POST | `/v1/studio/images/transform` |
+| POST | `/v1/studio/images/strip-meta` |
+| POST | `/v1/studio/images/remove-bg` |
+| GET | `/v1/studio/audio/probe` |
+| POST | `/v1/studio/audio/trim` |
+| POST | `/v1/studio/audio/concat` |
+| POST | `/v1/studio/audio/normalise` |
+| POST | `/v1/studio/audio/convert` |
+| POST | `/v1/studio/audio/waveform` |
+| POST | `/v1/studio/audio/transcribe` |
+| POST | `/v1/studio/audio/captions` |
 
 Internal studio (gateway secret):
 

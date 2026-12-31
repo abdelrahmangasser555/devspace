@@ -151,6 +151,15 @@ Decisions #1 and #2 and the desktop UI rules stay locked as they were. The owner
 - TypeScript cash-basis finance model (integer minor units). ExcelJS for XLSX. IronCalc WASM for spreadsheet formulas, enabled by default (dynamic import). `financial` for NPV/IRR/PMT. HyperFormula is not used.
 - Players open artefacts the harness did not make. Streaming is a separate Range endpoint, not Explorer's 8 MiB preview.
 
+## Extra studio harnesses (2026-12-31)
+
+- Reuse `studio_jobs`, stream tickets, `/workspaces` confinement, and brain logs. No per-user daemons.
+- Documents: Pandoc CLI when present (GPL spawn, not linked); markdown-it + pdf-lib + docx fallbacks. pdf-lib merge/split; pdfjs-dist text/thumbs. Tesseract OCR behind a flag.
+- Diagrams: official mermaid. D2 optional (MPL binary). Graphviz skipped (EPL-1.0).
+- Data: official `@duckdb/duckdb-wasm` (Apache-2.0) in-memory — native `duckdb` Node bindings lack a Node 24 prebuild. `enable_external_access=false` after load, SELECT-only SQL, files staged in Node then INSERT / `registerFileBuffer`.
+- Images: sharp only. Background removal is rembg CLI behind a flag (not imgly/AGPL). No image generation.
+- Audio: FFmpeg argv; whisper.cpp behind a flag. Captions SRT/VTT for the video harness.
+
 ## Personal brain (2026-12-31)
 
 - Canonical folder is `/workspaces/.devspace/brain/`, not `/workspaces/<username>/`, so Explorer top-level folders stay projects and the path matches phase 2's `.devspace/` layout. The volume is already per-user.
