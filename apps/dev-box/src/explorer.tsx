@@ -70,7 +70,7 @@ function fmtSize(n: number) {
 
 function fmtDate(iso: string) {
   const d = new Date(iso);
-  return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
 }
 
 /* Small bespoke file-system glyphs (folder / file / project), drawn to match the theme ink. */
@@ -453,7 +453,7 @@ export function ExplorerApp({ data, openApp }: { data: { api: Api; userName: str
                 {view === "list" ? (
                   <>
                     <span className="ds-fs-col">{entry.kind === "file" ? (entry.language ?? "file") : entry.kind}</span>
-                    <span className="ds-fs-col ds-mono">{entry.kind === "file" ? fmtSize(entry.size) : (entry.childCount ?? 0) + " items"}</span>
+                    <span className="ds-fs-col ds-mono">{entry.kind === "file" ? fmtSize(entry.size) : ((entry.childCount ?? 0) === 1 ? "1 item" : `${entry.childCount ?? 0} items`)}</span>
                     <span className="ds-fs-col ds-mono">{fmtDate(entry.updatedAt)}</span>
                   </>
                 ) : null}

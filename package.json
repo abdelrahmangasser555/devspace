@@ -30,6 +30,7 @@
     "test:brain-ui": "node scripts/brain-ui-test.mjs",
     "test:studio-ui": "node scripts/studio-ui-test.mjs",
     "test:ui-a11y": "node scripts/ui-a11y-test.mjs",
+    "test:ux": "node scripts/ux-test.mjs",
     "perf:check": "node scripts/perf/check-desktop-perf.mjs",
     "build": "pnpm -r --if-present build && (cd apps/ai-proxy && go build -o bin/ai-proxy ./cmd/ai-proxy)",
     "harness:create": "node scripts/create-harness.mjs",

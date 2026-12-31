@@ -169,6 +169,7 @@ function BrainMarkdown({ content }: { content: string }) {
 }
 
 function MoneyCashflowChart({ records, currency }: { records: BrainMoneyRecord[]; currency: string }) {
+  const [activeIdx, setActiveIdx] = useState<number | null>(null);
   const series = useMemo(() => {
     const map = new Map<string, { day: string; inMinor: number; outMinor: number }>();
     for (const r of records) {
@@ -187,7 +188,7 @@ function MoneyCashflowChart({ records, currency }: { records: BrainMoneyRecord[]
 
   const maxMinor = Math.max(100, ...series.flatMap((d) => [d.inMinor, d.outMinor]));
   const width = 460;
-  const height = 190;
+  const height = 192;
   const padL = 68;
   const padR = 14;
   const padT = 18;
@@ -197,74 +198,111 @@ function MoneyCashflowChart({ records, currency }: { records: BrainMoneyRecord[]
   const step = plotW / Math.max(1, series.length);
   const barW = Math.max(8, Math.min(20, (step - 10) / 2));
   const ticks = [0, 0.5, 1];
+  const active = activeIdx !== null ? series[activeIdx] ?? null : null;
 
   return (
-    <svg
-      className="ds-brain-chart-svg"
-      viewBox={`0 0 ${width} ${height}`}
-      role="img"
-      aria-label={`Daily cashflow chart in ${currency}`}
-    >
-      {ticks.map((t) => {
-        const y = padT + plotH * (1 - t);
-        const val = Math.round(maxMinor * t);
-        return (
-          <g key={t}>
-            <line x1={padL} y1={y} x2={width - padR} y2={y} stroke="var(--ds-line)" strokeDasharray={t === 0 ? undefined : "3 3"} />
-            <text
-              x={padL - 8}
-              y={y + 4}
-              textAnchor="end"
-              fill="var(--ds-text-3)"
-              fontSize="11"
-              fontFamily="var(--ds-font-mono)"
+    <div>
+      <div className="ds-chart-readout" aria-live="polite">
+        {active ? (
+          <>
+            <strong>{active.day}</strong>
+            <span className="is-ok">In {fmtMoney(active.inMinor, currency)}</span>
+            <span className="is-danger">Out {fmtMoney(active.outMinor, currency)}</span>
+            <span>Net {fmtMoney(active.inMinor - active.outMinor, currency)}</span>
+          </>
+        ) : (
+          <span className="ds-chart-readout-hint">Hover or focus a day for exact {currency} totals</span>
+        )}
+      </div>
+      <svg
+        className="ds-brain-chart-svg"
+        viewBox={`0 0 ${width} ${height}`}
+        role="group"
+        aria-label={`Daily cashflow chart in ${currency}`}
+        onMouseLeave={() => setActiveIdx(null)}
+      >
+        {ticks.map((t) => {
+          const y = padT + plotH * (1 - t);
+          const val = Math.round(maxMinor * t);
+          return (
+            <g key={t}>
+              <line x1={padL} y1={y} x2={width - padR} y2={y} stroke="var(--ds-line)" strokeDasharray={t === 0 ? undefined : "3 3"} />
+              <text
+                x={padL - 8}
+                y={y + 4}
+                textAnchor="end"
+                fill="var(--ds-text-3)"
+                fontSize="11"
+                fontFamily="var(--ds-font-mono)"
+              >
+                {fmtMoney(val, currency, true)}
+              </text>
+            </g>
+          );
+        })}
+        {series.map((d, i) => {
+          const cx = padL + step * i + step / 2;
+          const inH = Math.max(d.inMinor > 0 ? 3 : 0, (d.inMinor / maxMinor) * plotH);
+          const outH = Math.max(d.outMinor > 0 ? 3 : 0, (d.outMinor / maxMinor) * plotH);
+          const label = d.day.slice(5);
+          const isHot = activeIdx === i;
+          return (
+            <g
+              key={d.day}
+              tabIndex={0}
+              role="button"
+              aria-label={`${d.day}: In ${fmtMoney(d.inMinor, currency)}, Out ${fmtMoney(d.outMinor, currency)}`}
+              onMouseEnter={() => setActiveIdx(i)}
+              onFocus={() => setActiveIdx(i)}
+              onBlur={() => setActiveIdx((cur) => (cur === i ? null : cur))}
+              style={{ cursor: "pointer", outline: "none" }}
             >
-              {fmtMoney(val, currency, true)}
-            </text>
-          </g>
-        );
-      })}
-      {series.map((d, i) => {
-        const cx = padL + step * i + step / 2;
-        const inH = Math.max(d.inMinor > 0 ? 3 : 0, (d.inMinor / maxMinor) * plotH);
-        const outH = Math.max(d.outMinor > 0 ? 3 : 0, (d.outMinor / maxMinor) * plotH);
-        const label = d.day.slice(5);
-        return (
-          <g key={d.day}>
-            <rect
-              x={cx - barW - 2}
-              y={padT + plotH - inH}
-              width={barW}
-              height={inH}
-              rx={3}
-              fill="var(--ds-ok)"
-            >
-              <title>{`${d.day} · In: ${fmtMoney(d.inMinor, currency)}`}</title>
-            </rect>
-            <rect
-              x={cx + 2}
-              y={padT + plotH - outH}
-              width={barW}
-              height={outH}
-              rx={3}
-              fill="var(--ds-danger)"
-            >
-              <title>{`${d.day} · Out: ${fmtMoney(d.outMinor, currency)}`}</title>
-            </rect>
-            <text
-              x={cx}
-              y={height - 10}
-              textAnchor="middle"
-              fill="var(--ds-text-3)"
-              fontSize="11"
-              fontFamily="var(--ds-font-mono)"
-            >
-              {label}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+              <rect
+                x={padL + step * i + 2}
+                y={padT}
+                width={Math.max(4, step - 4)}
+                height={plotH}
+                rx={4}
+                fill={isHot ? "var(--ds-surface-hover)" : "transparent"}
+              />
+              <rect
+                x={cx - barW - 2}
+                y={padT + plotH - inH}
+                width={barW}
+                height={inH}
+                rx={3}
+                fill="var(--ds-ok)"
+                opacity={activeIdx === null || isHot ? 1 : 0.6}
+              >
+                <title>{`${d.day} · In: ${fmtMoney(d.inMinor, currency)}`}</title>
+              </rect>
+              <rect
+                x={cx + 2}
+                y={padT + plotH - outH}
+                width={barW}
+                height={outH}
+                rx={3}
+                fill="var(--ds-danger)"
+                opacity={activeIdx === null || isHot ? 1 : 0.6}
+              >
+                <title>{`${d.day} · Out: ${fmtMoney(d.outMinor, currency)}`}</title>
+              </rect>
+              <text
+                x={cx}
+                y={height - 10}
+                textAnchor="middle"
+                fill={isHot ? "var(--ds-text)" : "var(--ds-text-3)"}
+                fontWeight={isHot ? 600 : 400}
+                fontSize="11"
+                fontFamily="var(--ds-font-mono)"
+              >
+                {label}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
   );
 }
 

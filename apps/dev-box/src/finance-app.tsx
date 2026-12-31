@@ -91,9 +91,10 @@ const DEFAULT_ASSUMPTIONS: FinanceAssumptions = {
 };
 
 function PnlChart({ rows, currency }: { rows: MonthlyRow[]; currency: string }) {
+  const [activeIdx, setActiveIdx] = useState<number | null>(null);
   if (rows.length === 0) return null;
   const w = 520;
-  const h = 190;
+  const h = 196;
   const padL = 78;
   const padR = 16;
   const padT = 16;
@@ -103,6 +104,7 @@ function PnlChart({ rows, currency }: { rows: MonthlyRow[]; currency: string }) 
   const maxVal = Math.max(100, ...rows.map((r) => Math.max(r.revenueMinor, Math.abs(r.netMinor), r.cashOutMinor)));
   const step = innerW / rows.length;
   const barW = Math.max(6, Math.min(18, step * 0.36));
+  const active = activeIdx !== null ? rows[activeIdx] ?? null : null;
 
   return (
     <div className="ds-sp-band" style={{ padding: "var(--ds-space-3)" }}>
@@ -117,13 +119,25 @@ function PnlChart({ rows, currency }: { rows: MonthlyRow[]; currency: string }) 
           </span>
         </div>
       </div>
+      <div className="ds-chart-readout" aria-live="polite">
+        {active ? (
+          <>
+            <strong>M{active.month}</strong>
+            <span>Revenue {fmtMoney(active.revenueMinor, currency)}</span>
+            <span>Outflow {fmtMoney(active.cashOutMinor, currency)}</span>
+            <span className={active.netMinor >= 0 ? "is-ok" : "is-danger"}>Net {fmtMoney(active.netMinor, currency)}</span>
+          </>
+        ) : (
+          <span className="ds-chart-readout-hint">Hover or focus any month to inspect exact {currency} figures</span>
+        )}
+      </div>
       <div className="ds-sp-scroll" tabIndex={0}>
-        <svg className="ds-sp-chart-svg" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`Monthly P&L chart in ${currency}`} data-testid="finance-pnl-chart">
+        <svg className="ds-sp-chart-svg" viewBox={`0 0 ${w} ${h}`} role="group" aria-label={`Monthly P&L chart in ${currency}`} data-testid="finance-pnl-chart" onMouseLeave={() => setActiveIdx(null)}>
           {[0, 0.5, 1].map((frac) => {
             const y = padT + innerH * (1 - frac);
             return (
               <g key={frac}>
-                <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="var(--ds-line)" strokeWidth="1" />
+                <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="var(--ds-line)" strokeWidth="1" strokeDasharray={frac === 0 ? undefined : "3 3"} />
                 <text x={padL - 6} y={y + 4} textAnchor="end" fontSize="11" fill="var(--ds-text-2)">
                   {fmtCompactMoney(Math.round(maxVal * frac), currency)}
                 </text>
@@ -135,12 +149,34 @@ function PnlChart({ rows, currency }: { rows: MonthlyRow[]; currency: string }) 
             const revH = Math.max(2, (r.revenueMinor / maxVal) * innerH);
             const netH = Math.max(2, (Math.max(0, r.netMinor) / maxVal) * innerH);
             const showLabel = rows.length <= 12 || i % Math.ceil(rows.length / 12) === 0;
+            const isHot = activeIdx === i;
             return (
-              <g key={r.month}>
-                <rect x={cx - barW - 1} y={padT + innerH - revH} width={barW} height={revH} rx={2} fill="var(--ds-accent)" />
-                <rect x={cx + 1} y={padT + innerH - netH} width={barW} height={netH} rx={2} fill={r.netMinor >= 0 ? "var(--ds-ok)" : "var(--ds-danger)"} />
+              <g
+                key={r.month}
+                tabIndex={0}
+                role="button"
+                aria-label={`Month ${r.month}: Revenue ${fmtMoney(r.revenueMinor, currency)}, Net ${fmtMoney(r.netMinor, currency)}`}
+                onMouseEnter={() => setActiveIdx(i)}
+                onFocus={() => setActiveIdx(i)}
+                onBlur={() => setActiveIdx((cur) => (cur === i ? null : cur))}
+                style={{ cursor: "pointer", outline: "none" }}
+              >
+                <rect
+                  x={padL + i * step + 1}
+                  y={padT}
+                  width={Math.max(4, step - 2)}
+                  height={innerH}
+                  rx={4}
+                  fill={isHot ? "var(--ds-surface-hover)" : "transparent"}
+                />
+                <rect x={cx - barW - 1} y={padT + innerH - revH} width={barW} height={revH} rx={2} fill="var(--ds-accent)" opacity={activeIdx === null || isHot ? 1 : 0.6}>
+                  <title>{`M${r.month} Revenue: ${fmtMoney(r.revenueMinor, currency)}`}</title>
+                </rect>
+                <rect x={cx + 1} y={padT + innerH - netH} width={barW} height={netH} rx={2} fill={r.netMinor >= 0 ? "var(--ds-ok)" : "var(--ds-danger)"} opacity={activeIdx === null || isHot ? 1 : 0.6}>
+                  <title>{`M${r.month} Net: ${fmtMoney(r.netMinor, currency)}`}</title>
+                </rect>
                 {showLabel ? (
-                  <text x={cx} y={h - 8} textAnchor="middle" fontSize="11" fill="var(--ds-text-2)">
+                  <text x={cx} y={h - 8} textAnchor="middle" fontSize="11" fill={isHot ? "var(--ds-text)" : "var(--ds-text-2)"} fontWeight={isHot ? 600 : 400}>
                     M{r.month}
                   </text>
                 ) : null}
@@ -154,10 +190,11 @@ function PnlChart({ rows, currency }: { rows: MonthlyRow[]; currency: string }) 
 }
 
 function CashFlowChart({ rows, currency }: { rows: MonthlyRow[]; currency: string }) {
+  const [activeIdx, setActiveIdx] = useState<number | null>(null);
   const valid = rows.filter((r) => r.closingCashMinor !== null);
   if (valid.length === 0) return null;
   const w = 520;
-  const h = 190;
+  const h = 196;
   const padL = 78;
   const padR = 16;
   const padT = 16;
@@ -174,7 +211,11 @@ function CashFlowChart({ rows, currency }: { rows: MonthlyRow[]; currency: strin
     return { x, y, month: r.month, val: r.closingCashMinor ?? 0 };
   });
   const pathD = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
+  const areaD = pts.length > 1
+    ? `${pathD} L ${pts[pts.length - 1]!.x.toFixed(1)} ${(padT + innerH).toFixed(1)} L ${pts[0]!.x.toFixed(1)} ${(padT + innerH).toFixed(1)} Z`
+    : "";
   const zeroY = padT + innerH - ((0 - minVal) / span) * innerH;
+  const active = activeIdx !== null ? pts[activeIdx] ?? null : null;
 
   return (
     <div className="ds-sp-band" style={{ padding: "var(--ds-space-3)" }}>
@@ -182,8 +223,24 @@ function CashFlowChart({ rows, currency }: { rows: MonthlyRow[]; currency: strin
         <h4 className="ds-sp-band-title">Closing Cash Flow ({currency})</h4>
         <span className="ds-sp-mono">End of M{valid[valid.length - 1]?.month}: {fmtMoney(vals[vals.length - 1] ?? 0, currency)}</span>
       </div>
+      <div className="ds-chart-readout" aria-live="polite">
+        {active ? (
+          <>
+            <strong>M{active.month}</strong>
+            <span className={active.val >= 0 ? "is-ok" : "is-danger"}>Closing cash {fmtMoney(active.val, currency)}</span>
+          </>
+        ) : (
+          <span className="ds-chart-readout-hint">Hover or focus any point to inspect closing cash</span>
+        )}
+      </div>
       <div className="ds-sp-scroll" tabIndex={0}>
-        <svg className="ds-sp-chart-svg" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`Closing cash flow chart in ${currency}`} data-testid="finance-cashflow-chart">
+        <svg className="ds-sp-chart-svg" viewBox={`0 0 ${w} ${h}`} role="group" aria-label={`Closing cash flow chart in ${currency}`} data-testid="finance-cashflow-chart" onMouseLeave={() => setActiveIdx(null)}>
+          <defs>
+            <linearGradient id="ds-fin-cash-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--ds-accent)" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="var(--ds-accent)" stopOpacity="0.01" />
+            </linearGradient>
+          </defs>
           <line x1={padL} y1={zeroY} x2={w - padR} y2={zeroY} stroke="var(--ds-line)" strokeWidth="1" strokeDasharray="3 3" />
           <text x={padL - 6} y={padT + 10} textAnchor="end" fontSize="11" fill="var(--ds-text-2)">
             {fmtCompactMoney(maxVal, currency)}
@@ -191,17 +248,32 @@ function CashFlowChart({ rows, currency }: { rows: MonthlyRow[]; currency: strin
           <text x={padL - 6} y={padT + innerH} textAnchor="end" fontSize="11" fill="var(--ds-text-2)">
             {fmtCompactMoney(minVal, currency)}
           </text>
+          {areaD ? <path d={areaD} fill="url(#ds-fin-cash-grad)" /> : null}
           <path d={pathD} fill="none" stroke="var(--ds-accent)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          {pts.map((p, i) => (
-            <g key={p.month}>
-              <circle cx={p.x} cy={p.y} r="3.5" fill="var(--ds-accent)" />
-              {valid.length <= 12 || i % Math.ceil(valid.length / 12) === 0 ? (
-                <text x={p.x} y={h - 8} textAnchor="middle" fontSize="11" fill="var(--ds-text-2)">
-                  M{p.month}
-                </text>
-              ) : null}
-            </g>
-          ))}
+          {pts.map((p, i) => {
+            const isHot = activeIdx === i;
+            return (
+              <g
+                key={p.month}
+                tabIndex={0}
+                role="button"
+                aria-label={`Month ${p.month}: Closing cash ${fmtMoney(p.val, currency)}`}
+                onMouseEnter={() => setActiveIdx(i)}
+                onFocus={() => setActiveIdx(i)}
+                onBlur={() => setActiveIdx((cur) => (cur === i ? null : cur))}
+                style={{ cursor: "pointer", outline: "none" }}
+              >
+                <circle cx={p.x} cy={p.y} r={isHot ? 6 : 3.5} fill="var(--ds-accent)" stroke={isHot ? "var(--ds-text)" : "none"} strokeWidth="1.5">
+                  <title>{`M${p.month}: ${fmtMoney(p.val, currency)}`}</title>
+                </circle>
+                {valid.length <= 12 || i % Math.ceil(valid.length / 12) === 0 ? (
+                  <text x={p.x} y={h - 8} textAnchor="middle" fontSize="11" fill={isHot ? "var(--ds-text)" : "var(--ds-text-2)"} fontWeight={isHot ? 600 : 400}>
+                    M{p.month}
+                  </text>
+                ) : null}
+              </g>
+            );
+          })}
         </svg>
       </div>
     </div>

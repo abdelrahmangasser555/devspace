@@ -31,6 +31,11 @@ export const DEFAULT_USER_PREFERENCES: UserDesktopPreferences = {
   soundVolume: 60,
   soundProfile: "auto",
   widgets: null,
+  reducedMotion: "system",
+  highContrast: false,
+  textScale: "default",
+  windowLayoutByApp: {},
+  onboardingCompleted: false,
 };
 
 export function resolveDesktopConfig(input: {
@@ -79,6 +84,7 @@ export function resolveDesktopConfig(input: {
   });
 
   const pinned = resolved.filter((app) => app.pinned);
+  const reducedMotion = prefs.reducedMotion === "on" || prefs.reducedMotion === "off" ? prefs.reducedMotion : "system";
   return {
     themeId,
     accentId,
@@ -89,9 +95,14 @@ export function resolveDesktopConfig(input: {
     themeLocked: Boolean(policy.enforceThemeId),
     allowedThemeIds: policy.allowedThemeIds,
     sceneId,
-    backdropPaused: prefs.backdropPaused,
+    backdropPaused: prefs.backdropPaused || reducedMotion === "on",
     dockSize: prefs.dockSize,
     showStatusLabels: prefs.showStatusLabels,
+    reducedMotion,
+    highContrast: Boolean(prefs.highContrast),
+    textScale: prefs.textScale === "large" ? "large" : "default",
+    windowLayoutByApp: { ...(prefs.windowLayoutByApp ?? {}) },
+    onboardingCompleted: Boolean(prefs.onboardingCompleted),
     mainDockApps: pinned.filter((app) => app.dockPlacement === "main"),
     companionApps: pinned.filter((app) => app.dockPlacement === "companion"),
     availableApps: resolved,
@@ -131,6 +142,7 @@ export function loadUserPreferences(storage: PreferencesStorage, key: string): U
       ...DEFAULT_USER_PREFERENCES,
       ...parsed,
       accentByTheme: { ...(parsed.accentByTheme ?? {}) },
+      windowLayoutByApp: { ...(parsed.windowLayoutByApp ?? {}) },
       widgets: Array.isArray(parsed.widgets) ? parsed.widgets : null,
     };
   } catch {

@@ -4106,3 +4106,601 @@ html, body, #root, .ds-boot-root, .ds-desktop, .ds-stage, .ds-app, .ds-app-surfa
   background: #b91c1c;
   box-shadow: none;
 }
+
+
+/* ==========================================================================
+   Phase 8 — Dev Box UX Polish: Contrast, Dock Overflow, Window Modes,
+   Command Palette, Toasts, Welcome Tour, Accessibility & Comfort Modes
+   ========================================================================== */
+
+/* Fix +3px dock overflow when rightmost icon scales on active state */
+.ds-dock {
+  padding: 7px 12px 5px;
+  overflow: visible;
+}
+
+/* Fix Studio primary button WCAG AA contrast (#0A0F14 on #7FD1B9 = 11.5:1) */
+[data-theme="studio"] .ds-btn.primary,
+[data-theme="studio"] .ds-btn-primary {
+  background: var(--ds-btn-primary-bg, #7FD1B9);
+  border-color: var(--ds-btn-primary-bg, #7FD1B9);
+  color: var(--ds-btn-primary-fg, #0A0F14);
+  font-weight: 600;
+}
+
+/* Global accessible keyboard focus rings */
+:is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+/* Settings subtle translucent panel over live backdrop */
+.ds-settings-panel {
+  background: var(--ds-surface-strong, rgba(14, 17, 23, 0.78));
+  border: 1px solid var(--ds-line-strong, rgba(255, 255, 255, 0.12));
+  border-radius: var(--ds-radius-md, 14px);
+  padding: var(--ds-space-5, 20px) var(--ds-space-6, 24px);
+  backdrop-filter: blur(16px);
+}
+[data-theme="sketchbook"] .ds-settings-panel {
+  background: rgba(255, 253, 246, 0.92);
+  border: 1.5px solid rgba(30, 27, 24, 0.28);
+  box-shadow: 2px 3px 0 rgba(30, 27, 24, 0.08);
+  backdrop-filter: none;
+}
+.ds-kbd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--ds-space-2, 8px);
+  margin-top: var(--ds-space-2, 8px);
+}
+.ds-kbd-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3, 12px);
+  padding: var(--ds-space-2, 8px) var(--ds-space-3, 12px);
+  border-radius: var(--ds-radius-xs, 6px);
+  background: var(--ds-surface-soft, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--ds-line);
+  font-size: 12.5px;
+  color: var(--ds-text-2);
+}
+.ds-kbd {
+  font-family: var(--ds-font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--ds-surface, rgba(0, 0, 0, 0.35));
+  border: 1px solid var(--ds-line-strong);
+  color: var(--ds-text);
+  white-space: nowrap;
+}
+
+/* Window management layout modes: standard | wide | maximized */
+.ds-app-mode-wide .ds-app-inner {
+  max-width: 1680px;
+  padding: 0 24px;
+}
+.ds-app-mode-maximized .ds-app-inner {
+  max-width: none;
+  padding: 0 14px;
+}
+.ds-app-mode-maximized .ds-app-surface {
+  background: var(--ds-bg-deep, rgba(8, 10, 14, 0.92));
+}
+[data-theme="sketchbook"] .ds-app-mode-maximized .ds-app-surface {
+  background: rgba(251, 247, 236, 0.96);
+}
+@media (max-width: 1120px) {
+  .ds-app-inner {
+    padding: 0 16px;
+  }
+  .ds-settings-full {
+    grid-template-columns: 156px 1fr;
+    gap: 14px;
+  }
+}
+
+/* Top bar Command Palette trigger */
+.ds-cmdk-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  margin-left: 4px;
+  border-radius: 6px;
+  border: 1px solid var(--ds-line-strong);
+  background: var(--ds-surface-soft, rgba(255, 255, 255, 0.05));
+  color: var(--ds-text-2);
+  font-family: var(--ds-font-sans);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.ds-cmdk-trigger:hover {
+  color: var(--ds-text);
+  border-color: var(--ds-accent-line);
+  background: var(--ds-surface-hover, rgba(255, 255, 255, 0.09));
+}
+.ds-cmdk-trigger-kbd {
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--ds-line);
+  color: var(--ds-text-2);
+}
+[data-theme="sketchbook"] .ds-cmdk-trigger {
+  background: rgba(255, 253, 246, 0.85);
+  border-color: rgba(30, 27, 24, 0.32);
+  color: var(--ds-text);
+}
+[data-theme="sketchbook"] .ds-cmdk-trigger-kbd {
+  background: rgba(30, 27, 24, 0.07);
+  border-color: rgba(30, 27, 24, 0.28);
+  color: var(--ds-text);
+}
+@media (max-width: 1100px) {
+  .ds-cmdk-trigger-label { display: none; }
+}
+
+/* Global Command Palette (Ctrl/Cmd+K) */
+.ds-cmdk-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 72px 16px 24px;
+  background: rgba(4, 6, 10, 0.58);
+  backdrop-filter: blur(8px);
+}
+[data-theme="sketchbook"] .ds-cmdk-backdrop {
+  background: rgba(30, 27, 24, 0.34);
+}
+.ds-cmdk {
+  width: min(640px, 100%);
+  max-height: min(560px, calc(100vh - 120px));
+  display: flex;
+  flex-direction: column;
+  background: var(--ds-bg-raise, #12151d);
+  border: 1px solid var(--ds-line-strong);
+  border-radius: var(--ds-radius-md, 14px);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+  color: var(--ds-text);
+}
+[data-theme="sketchbook"] .ds-cmdk {
+  background: #FFFDF8;
+  border: 2px solid rgba(30, 27, 24, 0.65);
+  box-shadow: 5px 6px 0 rgba(30, 27, 24, 0.22);
+}
+.ds-cmdk-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--ds-line);
+}
+.ds-cmdk-search-icon {
+  display: inline-flex;
+  color: var(--ds-accent);
+  flex: none;
+}
+.ds-cmdk-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ds-text);
+  font-family: var(--ds-font-sans);
+  font-size: 14px;
+  outline: none;
+}
+.ds-cmdk-input::placeholder {
+  color: var(--ds-text-3);
+}
+.ds-cmdk-status {
+  font-family: var(--ds-font-mono);
+  font-size: 11.5px;
+  color: var(--ds-text-2);
+}
+.ds-cmdk-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--ds-line);
+  background: transparent;
+  color: var(--ds-text-2);
+  cursor: pointer;
+}
+.ds-cmdk-close:hover {
+  color: var(--ds-text);
+  border-color: var(--ds-line-strong);
+}
+.ds-cmdk-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--ds-line);
+  overflow-x: auto;
+}
+.ds-cmdk-tab {
+  border: 1px solid var(--ds-line);
+  background: transparent;
+  color: var(--ds-text-2);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ds-cmdk-tab.is-active {
+  background: var(--ds-btn-primary-bg, var(--ds-accent));
+  border-color: var(--ds-btn-primary-bg, var(--ds-accent));
+  color: var(--ds-btn-primary-fg, #ffffff);
+  font-weight: 600;
+}
+.ds-cmdk-list {
+  flex: 1;
+  min-height: 120px;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ds-cmdk-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ds-text);
+  text-align: left;
+  cursor: pointer;
+}
+.ds-cmdk-item.is-active,
+.ds-cmdk-item:hover {
+  background: var(--ds-accent-soft, rgba(255, 30, 60, 0.14));
+  border-color: var(--ds-accent-line, rgba(255, 30, 60, 0.45));
+}
+.ds-cmdk-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  color: var(--ds-text-2);
+}
+.ds-cmdk-app-mini {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+}
+.ds-cmdk-app-mini svg {
+  width: 22px !important;
+  height: 22px !important;
+}
+.ds-cmdk-item-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.ds-cmdk-item-text strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ds-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ds-cmdk-item-text small {
+  font-size: 12px;
+  color: var(--ds-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ds-cmdk-item-badge {
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--ds-surface-soft);
+  border: 1px solid var(--ds-line);
+  color: var(--ds-text-2);
+  flex: none;
+}
+.ds-cmdk-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 36px 16px;
+  color: var(--ds-text-2);
+  font-size: 13px;
+}
+.ds-cmdk-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--ds-line);
+  font-size: 11.5px;
+  color: var(--ds-text-2);
+}
+.ds-cmdk-foot kbd {
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  padding: 1px 5px;
+  margin-right: 4px;
+  border-radius: 4px;
+  border: 1px solid var(--ds-line-strong);
+  background: var(--ds-surface-soft);
+  color: var(--ds-text);
+}
+
+/* Unified Toast Stack */
+.ds-toast-stack {
+  position: fixed;
+  right: 20px;
+  bottom: 92px;
+  z-index: 75;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  max-width: min(360px, calc(100vw - 32px));
+}
+.ds-toast-item {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--ds-radius-sm, 10px);
+  background: var(--ds-bg-raise, #131720);
+  border: 1px solid var(--ds-line-strong);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  color: var(--ds-text);
+  font-size: 13px;
+}
+[data-theme="sketchbook"] .ds-toast-item {
+  background: #FFFDF8;
+  border: 1.5px solid rgba(30, 27, 24, 0.6);
+  box-shadow: 3px 4px 0 rgba(30, 27, 24, 0.16);
+}
+.ds-toast-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--ds-accent);
+}
+.ds-toast-item.tone-success .ds-toast-dot { background: var(--ds-ok, #22c55e); }
+.ds-toast-item.tone-warn .ds-toast-dot { background: var(--ds-warn, #f59e0b); }
+.ds-toast-item.tone-error .ds-toast-dot { background: var(--ds-danger, #ef4444); }
+.ds-toast-msg {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+.ds-toast-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ds-text-2);
+  cursor: pointer;
+}
+.ds-toast-close:hover {
+  color: var(--ds-text);
+  background: var(--ds-surface-hover);
+}
+
+/* First-Run Welcome Tour Card */
+.ds-tour {
+  position: fixed;
+  right: 24px;
+  bottom: 96px;
+  z-index: 70;
+  width: min(380px, calc(100vw - 32px));
+  padding: 18px 20px;
+  border-radius: var(--ds-radius-md, 14px);
+  background: var(--ds-bg-raise, #131720);
+  border: 1px solid var(--ds-accent-line);
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.62);
+  color: var(--ds-text);
+}
+[data-theme="sketchbook"] .ds-tour {
+  background: #FFFDF8;
+  border: 2px solid rgba(30, 27, 24, 0.7);
+  box-shadow: 5px 6px 0 rgba(30, 27, 24, 0.2);
+}
+.ds-tour-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.ds-tour-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--ds-font-mono);
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ds-accent);
+}
+.ds-tour-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--ds-line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ds-text-2);
+  cursor: pointer;
+}
+.ds-tour-title {
+  margin: 0 0 8px;
+  font-family: var(--ds-font-display);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ds-text);
+}
+.ds-tour-body {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ds-text-2);
+}
+.ds-tour-hint {
+  margin: 0 0 12px;
+  font-family: var(--ds-font-mono);
+  font-size: 11.5px;
+  color: var(--ds-text-3);
+}
+.ds-tour-dots {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.ds-tour-dot {
+  width: 18px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--ds-line-strong);
+}
+.ds-tour-dot.is-active {
+  background: var(--ds-accent);
+}
+.ds-tour-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ds-tour-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Reduced Motion mode */
+[data-reduced-motion="true"] *,
+[data-reduced-motion="true"] *::before,
+[data-reduced-motion="true"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* High Contrast mode */
+[data-contrast="high"] {
+  --ds-line: rgba(255, 255, 255, 0.34);
+  --ds-line-strong: rgba(255, 255, 255, 0.68);
+  --ds-text: #FFFFFF;
+  --ds-text-2: #E6ECF5;
+  --ds-text-3: #CBD5E1;
+}
+[data-theme="sketchbook"][data-contrast="high"] {
+  --ds-line: rgba(20, 18, 16, 0.42);
+  --ds-line-strong: rgba(20, 18, 16, 0.85);
+  --ds-text: #0F0D0B;
+  --ds-text-2: #1E1B18;
+  --ds-text-3: #38322C;
+}
+[data-contrast="high"] .ds-settings-panel,
+[data-contrast="high"] .ds-hud,
+[data-contrast="high"] .ds-widget,
+[data-contrast="high"] .ds-cmdk,
+[data-contrast="high"] .ds-toast-item {
+  border-width: 2px;
+}
+
+/* Large Text readability scale */
+[data-text-scale="large"] {
+  font-size: 112%;
+}
+[data-text-scale="large"] .ds-app-body {
+  font-size: 1.08rem;
+}
+
+/* Shared skeleton loader utility */
+.ds-skeleton {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--ds-surface-soft) 25%, var(--ds-surface-hover) 50%, var(--ds-surface-soft) 75%);
+  background-size: 200% 100%;
+  animation: ds-skeleton-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes ds-skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Interactive SVG chart readout strip (Finance & Brain Money) */
+.ds-chart-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+  margin-bottom: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--ds-surface-soft, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--ds-line);
+  font-family: var(--ds-font-mono);
+  font-size: 11.5px;
+  color: var(--ds-text-2);
+}
+.ds-chart-readout strong { color: var(--ds-text); font-weight: 600; }
+.ds-chart-readout .is-ok { color: var(--ds-ok); }
+.ds-chart-readout .is-danger { color: var(--ds-danger); }
+.ds-chart-readout-hint { color: var(--ds-text-3); font-family: var(--ds-font-sans); font-size: 12px; }
+.ds-chart-legend-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: 4px;
+}
+.ds-chart-legend-inline span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--ds-font-sans);
+  font-size: 12px;
+  color: var(--ds-text-2);
+}
+.ds-chart-legend-inline i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}

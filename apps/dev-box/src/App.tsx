@@ -34,6 +34,7 @@ import {
 } from "./transport.js";
 import type { BrainDigestListResponse, BrainOverviewResponse } from "@devspace/contracts";
 import { brainFolderLabel } from "./brain-label.js";
+import { createDevBoxSearchProviders } from "./search-providers.js";
 import { devBoxApps, devBoxPolicy, type ConnectionsResponse, type UsageHistory, type UsageSummary, type Workspace } from "./desktop-apps.js";
 import {
   getLauncherSnapshot,
@@ -236,6 +237,14 @@ export function App() {
     return items;
   }, [launcherSnapshot]);
 
+  const searchProviders = useMemo(
+    () =>
+      createDevBoxSearchProviders({
+        openApp: (id) => setOpenAppRequest((cur) => ({ id, nonce: (cur?.nonce ?? 0) + 1 })),
+      }),
+    [],
+  );
+
   const subs = widgets.subscriptions ?? state.subscriptions;
   const remaining = subs.length ? Math.round(subs.reduce((sum, s) => sum + s.remainingPercent, 0) / subs.length) : 0;
 
@@ -277,6 +286,7 @@ export function App() {
           void openExternalLauncherWindow(app.id);
         }
       }}
+      searchProviders={searchProviders}
       openAppRequest={openAppRequest}
       onOpenAppChange={handleOpenAppChange}
       userName={state.user.name}
