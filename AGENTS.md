@@ -34,6 +34,7 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `packages/ui` — shared shell UI
 - `packages/db` — Postgres schema and migrations
 - `packages/mcp-kit` — MCP auth through the API, registry, generated client configs, harness HTTP server
+- `packages/skills-kit` — canonical skill format, conversion, zip safety, workspace adapters, curated catalogue
 - `harnesses` — registry, template, and harness servers
 - `harnesses/registry.json` — the one place harnesses are registered
 - `harnesses/_template` — generator source
@@ -48,6 +49,7 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `scripts` — local start, checks, harness commands (`scripts/dev.mjs` on every OS, `scripts/dev.sh` on Linux)
 - `scripts/windows` — one-time Windows toolchain, WebView2, and local Postgres setup
 - `docs` — handoff (`docs/HANDOFF.md`), roadmap, decisions, architecture, parallel work
+- `docs/intensive-work` — intensive-work phase criteria and measured results
 - `docs/areas` — one docs and decisions folder per later area
 - `docs/parallel-work.md` — four later branches, ownership, merge order
 - `.agents/skills` — repo skills
