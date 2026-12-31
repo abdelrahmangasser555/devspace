@@ -113,3 +113,27 @@ export type SkillRejectRequest = {
 export type SkillOkResponse = {
   ok: true;
 };
+
+export type SkillPreviewFormats = {
+  skill_md: string;
+  cursor_mdc: string;
+  agents_md: string;
+  codex_prompt: string;
+  json: string;
+  yaml: string;
+};
+
+export type SkillPreviewResponse = {
+  skill: {
+    slug: string;
+    name: string;
+    description: string;
+    version: string;
+    body: string;
+    files: Record<string, string>;
+    metadata: SkillMetadata;
+    sourceFormat: SkillSourceFormat;
+  };
+  formats: SkillPreviewFormats;
+  adapters: SkillAdapter[];
+};

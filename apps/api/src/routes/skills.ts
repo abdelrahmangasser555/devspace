@@ -1,4 +1,4 @@
-import { SKILL_LIMITS, SkillError } from "@devspace/skills-kit";
+import { adaptersFor, emitSkill, SKILL_LIMITS, SkillError } from "@devspace/skills-kit";
 import type { SkillListQuery, SkillRejectRequest, SkillUploadRequest } from "@devspace/contracts";
 import { requireGlobalPermission } from "../admin-auth.js";
 import type { AppContext } from "../context.js";
@@ -138,6 +138,53 @@ export function registerSkillRoutes({ app, pool, auth }: AppContext) {
     });
     return { install: toInstall(install), skill: detail(row), adapters: publicAdapters(adapters) };
   });
+
+  app.get("/v1/skills/mine", async (request, reply) => {
+    const user = await requireUser(auth, pool, request, reply, USER_OPTS);
+    if (!user) return;
+    const q = queryOf(request);
+    return listCatalogue(pool, { ...q, ownerUserId: user.id, origin: "upload", limit: q.limit ?? 100 });
+  });
+
+  app.post(
+    "/v1/skills/preview",
+    { bodyLimit: 2 * 1024 * 1024 },
+    async (request, reply) => {
+      const user = await requireUser(auth, pool, request, reply, USER_OPTS);
+      if (!user) return;
+      try {
+        const skill = parseUploadBody((request.body ?? {}) as SkillUploadRequest);
+        const formats = {
+          skill_md: emitSkill(skill, "skill_md"),
+          cursor_mdc: emitSkill(skill, "cursor_mdc"),
+          agents_md: emitSkill(skill, "agents_md"),
+          codex_prompt: emitSkill(skill, "codex_prompt"),
+          json: emitSkill(skill, "json"),
+          yaml: emitSkill(skill, "yaml"),
+        };
+        const adapters = publicAdapters(adaptersFor(skill));
+        return {
+          skill: {
+            slug: skill.slug,
+            name: skill.name,
+            description: skill.description,
+            version: skill.version,
+            body: skill.body,
+            files: skill.files,
+            metadata: skill.metadata,
+            sourceFormat: skill.sourceFormat,
+          },
+          formats,
+          adapters,
+        };
+      } catch (error) {
+        if (error instanceof SkillError) {
+          return reply.code(skillErrorStatus(error)).send({ error: error.message, code: error.code });
+        }
+        throw error;
+      }
+    },
+  );
 
   app.post(
     "/v1/skills/upload",

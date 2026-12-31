@@ -4,6 +4,7 @@ import type {
   SkillInstalledListResponse,
   SkillListResponse,
   SkillOkResponse,
+  SkillPreviewResponse,
   SkillRejectRequest,
   SkillUploadRequest,
 } from "@devspace/contracts";
@@ -48,6 +49,16 @@ export function createSkillsClient(transport: ApiTransport) {
       return transport
         .request(`/v1/skills/installed/${encodeURIComponent(slug)}/update`, { method: "POST" })
         .then((response) => readJson<SkillInstallResponse>(response));
+    },
+    listMySkills(params?: { cursor?: string; limit?: number }) {
+      return transport
+        .request(`/v1/skills/mine${catalogueQuery(params)}`)
+        .then((response) => readJson<SkillListResponse>(response));
+    },
+    previewSkillUpload(body: SkillUploadRequest) {
+      return transport
+        .request("/v1/skills/preview", { method: "POST", body: JSON.stringify(body) })
+        .then((response) => readJson<SkillPreviewResponse>(response));
     },
     uploadSkill(body: SkillUploadRequest) {
       return transport
