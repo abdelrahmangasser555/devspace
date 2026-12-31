@@ -170,6 +170,32 @@ test("studio methods call jobs, streaming, video, presentations, and finance rou
   assert.match(calls[10]?.path ?? "", /\/v1\/studio\/finance\/models/);
 });
 
+test("launcher methods call start, status, stop, and handoff routes", async () => {
+  const calls: Array<{ path: string; init?: RequestInit }> = [];
+  const transport: ApiTransport = {
+    async request(path, init) {
+      calls.push({ path, init });
+      return jsonResponse(200, { apps: [], app: { id: "g3-code", state: "ready" }, handoff: { ticket: "dsh_x" } });
+    },
+  };
+  const client = createApiClient(transport);
+  await client.listLauncherApps();
+  await client.getLauncherApp("g3-code", { touch: true });
+  await client.startLauncherApp("g3-code", { open: { kind: "file", path: "/workspaces/a.ts" } });
+  await client.touchLauncherApp("g3-code");
+  await client.openLauncherApp("openbot", { kind: "chat", chatId: "cht_1" });
+  await client.createLauncherHandoff("g3-code");
+  await client.getLauncherHealth("g3-code");
+  await client.getLauncherLogs("g3-code", 50);
+  await client.getLauncherMetrics("openbot");
+  await client.stopLauncherApp("g3-code");
+  assert.equal(calls[0]?.path, "/v1/launcher/apps");
+  assert.equal(calls[1]?.path, "/v1/launcher/apps/g3-code?touch=1");
+  assert.equal(calls[2]?.path, "/v1/launcher/apps/g3-code/start");
+  assert.equal(calls[2]?.init?.method, "POST");
+  assert.equal(calls[9]?.path, "/v1/launcher/apps/g3-code/stop");
+});
+
 test("failed responses become ApiError", async () => {
   const transport: ApiTransport = {
     async request() {
