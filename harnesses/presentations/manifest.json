@@ -1,0 +1,28 @@
+{
+  "id": "presentations",
+  "name": "Presentations",
+  "version": "0.1.0",
+  "minPlatformVersion": "0.1.0",
+  "requiredPermissions": ["devbox.view"],
+  "features": [
+    {
+      "id": "author",
+      "name": "Author",
+      "tools": [
+        "presentations_create",
+        "presentations_list",
+        "presentations_get",
+        "presentations_edit_slides",
+        "presentations_set_theme",
+        "presentations_import",
+        "presentations_preview",
+        "presentations_restore_revision"
+      ]
+    },
+    {
+      "id": "export",
+      "name": "Export",
+      "tools": ["presentations_export", "presentations_job_status", "presentations_job_cancel"]
+    }
+  ]
+}
