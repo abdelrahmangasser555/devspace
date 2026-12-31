@@ -1,5 +1,7 @@
 name: Desktop bundles
 
+# Prefer .github/workflows/release.yml on v* tags. This workflow remains for a manual rebuild.
+
 on:
   workflow_dispatch:
 

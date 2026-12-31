@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/target
+**/.git
+**/.env
+**/.env.*
+**/tmp
+**/.dev
+**/playwright-report
+**/test-results
+apps/admin-desktop/src-tauri/gen
+apps/dev-box/src-tauri/gen
+apps/ai-proxy/bin
+**/*.log
