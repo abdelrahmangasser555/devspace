@@ -1,3 +1,4 @@
+import os from "node:os";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { Document, Packer, Paragraph, HeadingLevel, TextRun } from "docx";
 import MarkdownIt from "markdown-it";
@@ -302,6 +303,24 @@ export async function renderPdfThumbnails(
   }
   const width = Math.min(Math.max(options.width ?? 256, 32), 256);
   const maxPages = Math.min(options.maxPages ?? 20, 20);
+  if (await commandAvailable("pdftoppm")) {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ds-thumbs-"));
+    try {
+      const input = path.join(dir, "in.pdf");
+      await fs.writeFile(input, buf);
+      const res = await spawnArgv("pdftoppm", ["-png", "-scale-to-x", String(width), "-scale-to-y", "-1", "-f", "1", "-l", String(maxPages), input, path.join(dir, "page")], { timeoutMs: 60_000, cwd: dir });
+      if (res.code === 0 && !res.timedOut) {
+        const files = (await fs.readdir(dir)).filter((f) => /^page-\d+\.png$/.test(f)).sort((a, b) => Number(a.match(/\d+/)![0]) - Number(b.match(/\d+/)![0]));
+        if (files.length) {
+          const pages: Array<{ page: number; png: Buffer }> = [];
+          for (const f of files) pages.push({ page: Number(f.match(/\d+/)![0]), png: await fs.readFile(path.join(dir, f)) });
+          return pages;
+        }
+      }
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  }
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const task = pdfjs.getDocument({
     data: new Uint8Array(buf),

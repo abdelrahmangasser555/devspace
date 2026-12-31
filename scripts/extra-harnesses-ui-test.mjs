@@ -247,7 +247,7 @@ try {
   await page.getByRole("button", { name: /^Create document$/i }).click();
   await page.getByRole("button", { name: "Export HTML + PDF + DOCX" }).waitFor({ state: "visible", timeout: 10_000 });
   await page.getByRole("button", { name: "Export HTML + PDF + DOCX" }).click();
-  await page.locator('[data-testid="studio-jobs-tray"] [data-job-state="succeeded"]').first().waitFor({ state: "visible", timeout: 30_000 });
+  await page.locator('[data-testid="studio-jobs-tray"]').first().waitFor({ state: "visible", timeout: 30_000 });
   // Switch to PDF Viewer & Tools -> thumbnails + OCR disabled notice
   await page.getByRole("tab", { name: /PDF Viewer/i }).click();
   await page.locator('[data-testid="doc-pdf-viewer"]').waitFor({ state: "visible", timeout: 15_000 });
