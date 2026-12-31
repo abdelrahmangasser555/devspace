@@ -195,3 +195,17 @@ Language: en-GB. Applies to the Skills app in `apps/dev-box` and skill moderatio
 | U5 | Zero bundle-budget or FPS regression | `pnpm perf:check` runs with `scripts/perf/budgets.json` unchanged (no budget loosening). Skills app is lazy-loaded so the initial `index-` entry chunk stays under its 122 kB gzip budget, total JS stays under 360 kB gzip, and all 3 themes hold FPS targets | `pnpm perf:check` exits 0 with original budgets |
 | U6 | Bespoke OS-desktop design across all 3 themes | Screenshots and 10–20 s MP4 recordings captured after each round in Gaming, Sketchbook ("Comfy"), and Studio. No sidebars, no generic card grids; bespoke Skills dock SVG logo in `logo-system.tsx`, Animate UI icons, `motion/react` transitions, existing `--ds-*` theme tokens | All 3 themes visually verified with high contrast, crisp layout, and no clipping at 1440×900 |
 | U7 | CI integration | Playwright UI test script wired into CI / repo test scripts, plus `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm perf:check` all green | All 4 gates exit 0 |
+
+### UI measured results
+
+Recorded 2026-12-31 on `intensive-work-02-skills`, local Postgres 16, Playwright Chromium against live `@devspace/api`, `@devspace/dev-box` preview, and `@devspace/admin-desktop` preview.
+
+| Criterion | Result | Evidence |
+|---|---|---|
+| U1 End-to-end flows | **pass** | `node scripts/skills-ui-test.mjs`: Marketplace search/filter/detail, install verified on disk (`.devspace/skills/<slug>/SKILL.md`, `.claude/skills`, `.agents/skills`, `.cursor/rules/<slug>.mdc`), My skills agent visibility + sync + uninstall, Upload preview across all 6 text formats + ZIP archive, zip-slip rejection, publish → admin approve (now public) and admin reject with reason |
+| U2 Empty, loading, error states | **pass** | Shimmer skeleton rows, empty search state with Reset filters, empty My skills / Admin queue states, inline `role="alert"` validation and API error banners |
+| U3 Keyboard accessibility | **pass** | `/` focuses search, `Enter`/`Space` opens detail drawer, `Escape` closes drawer without closing the desktop window, visible `:focus-visible` outlines |
+| U4 App open speed | **pass** | **383 ms** click-to-rows-rendered in Round 2 (budget **< 800 ms**) |
+| U5 Bundle & FPS budgets | **pass** | `dev-box` main `index-` **114.66 kB** gzip (budget 122 kB), lazy `skills-app-` **7.02 kB** gzip, total JS **344.30 kB** (budget 360 kB); `admin-desktop` main `index-` **128.80 kB** gzip (budget 145 kB), lazy `skills-moderation-` **2.67 kB** gzip, total JS **511.69 kB** (budget 515 kB). `pnpm perf:check` passes with zero budget loosening |
+| U6 3 themes & bespoke layout | **pass** | Round 1 & Round 2 screenshots and 13 s MP4 recordings verified across Gaming, Sketchbook ("Comfy"), and Studio; no sidebars, no generic card grids; bespoke `SkillsLogo` in `logo-system.tsx` |
+| U7 CI & full gates | **pass** | `scripts/skills-ui-test.mjs` wired into `.github/workflows/ci.yml` and `pnpm test:skills-ui`; `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm perf:check` all green |
