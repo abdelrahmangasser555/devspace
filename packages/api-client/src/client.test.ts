@@ -109,6 +109,38 @@ test("skills methods call catalogue, install, and admin routes", async () => {
   assert.equal(calls[10]?.path, "/v1/admin/skills/skl_1/reject");
 });
 
+test("brain methods call overview, project, log, money, and digest routes", async () => {
+  const calls: Array<{ path: string; init?: RequestInit }> = [];
+  const transport: ApiTransport = {
+    async request(path, init) {
+      calls.push({ path, init });
+      return jsonResponse(200, { brain: { userId: "usr_1" }, projects: [], entries: [], hits: [], records: [], digests: [], ok: true });
+    },
+  };
+  const client = createApiClient(transport);
+  await client.ensureBrain();
+  await client.getBrain();
+  await client.listBrainProjects({ limit: 20 });
+  await client.createBrainProject({ name: "DevTok" });
+  await client.getBrainProject("devtok");
+  await client.updateBrainProject("devtok", { status: "active" });
+  await client.appendBrainLog({ kind: "task", body: "Done." });
+  await client.searchBrain({ q: "pr" });
+  await client.recordBrainMoney({ direction: "out", amountMinor: 199, category: "subscription" });
+  await client.getBrainDigest("2026-12-31");
+  await client.listBrainDigests();
+  assert.equal(calls[0]?.path, "/v1/brain/ensure");
+  assert.equal(calls[0]?.init?.method, "POST");
+  assert.equal(calls[1]?.path, "/v1/brain");
+  assert.equal(calls[2]?.path, "/v1/brain/projects?limit=20");
+  assert.equal(calls[3]?.path, "/v1/brain/projects");
+  assert.equal(calls[4]?.path, "/v1/brain/projects/devtok");
+  assert.equal(calls[6]?.path, "/v1/brain/logs");
+  assert.equal(calls[7]?.path, "/v1/brain/search?q=pr");
+  assert.equal(calls[8]?.path, "/v1/brain/money");
+  assert.equal(calls[9]?.path, "/v1/brain/digests/2026-12-31");
+});
+
 test("failed responses become ApiError", async () => {
   const transport: ApiTransport = {
     async request() {
