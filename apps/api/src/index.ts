@@ -14,4 +14,10 @@ if (process.env.DEVSPACE_SEED_DEMO === "1") {
   if (Object.keys(passwords).length) await writeLocalDevManifest(pool, process.env, { passwords });
   app.log.info("Demo data seeded (DEVSPACE_SEED_DEMO=1).");
 }
+try {
+  const { seedCuratedSkills } = await import("./skills/seed.js");
+  await seedCuratedSkills(pool);
+} catch (err) {
+  app.log.warn({ err }, "Curated skills sync skipped");
+}
 await app.listen({ port: env.port, host: "0.0.0.0" });
