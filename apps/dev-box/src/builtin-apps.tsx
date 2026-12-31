@@ -31,6 +31,7 @@ import {
   type DesktopShellApp,
 } from "@devspace/ui";
 import { ExplorerApp } from "./explorer.js";
+import { UsageDetailSection } from "./usage-detail.js";
 
 export type UsageSubscription = {
   provider: string;
@@ -303,6 +304,7 @@ export function UsageApp({ data }: { data: DevBoxData }) {
           </div>
         </div>
       </div>
+      <UsageDetailSection api={data.api} />
     </div>
   );
 }

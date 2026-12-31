@@ -1,3 +1,5 @@
+import { WorkspaceDoctorPanel } from "./workspace-doctor.js";
+import "./workspace-doctor.css";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import {
@@ -309,6 +311,7 @@ function UserHud(props: { user: AdminUser; data: AdminData; onClose: () => void 
           { value: "sessions", label: "Sessions" },
           { value: "quotas", label: "Quotas" },
           { value: "apps", label: "Apps" },
+          { value: "workspace", label: "Workspace" },
           { value: "servers", label: "Servers" },
           { value: "audit", label: "Audit" },
           { value: "tokens", label: "Tokens" },
@@ -422,6 +425,10 @@ function UserHud(props: { user: AdminUser; data: AdminData; onClose: () => void 
               </div>
             ))}
           </>
+        ) : null}
+
+        {tab === "workspace" ? (
+          <WorkspaceDoctorPanel userId={user.id} userName={user.name} api={data.api} />
         ) : null}
 
         {tab === "servers" ? (

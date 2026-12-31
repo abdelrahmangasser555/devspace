@@ -58,6 +58,21 @@ export function registerWorkspaceRoutes({ app, pool, auth }: AppContext) {
     }
   });
 
+  // Signed-in user wakes their own workspace (scale from zero). The UI shows wake progress while this runs.
+  app.post("/v1/workspace/wake", async (request, reply) => {
+    const user = await requireUser(auth, pool, request, reply, { requireDevbox: true });
+    if (!user) return;
+    try {
+      const result = await simulateWake(user.id);
+      recordWake(result.wakeMs);
+      await upsertWorkspace(pool, { userId: user.id, sleepState: "awake", lastWakeMs: Math.round(result.wakeMs) });
+      return { sleepState: "awake", wakeMs: Math.round(result.wakeMs) };
+    } catch (err) {
+      if (err instanceof WorkspaceError) return reply.code(err.status).send({ error: err.message, code: err.code });
+      throw err;
+    }
+  });
+
   app.get("/v1/workspace", async (request, reply) => {
     const user = await requireUser(auth, pool, request, reply, { requireDevbox: true });
     if (!user) return;

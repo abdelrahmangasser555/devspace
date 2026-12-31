@@ -1,0 +1,19 @@
+.ds-doctor { display: grid; gap: 12px; }
+.ds-doctor-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.ds-doctor-repair { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.ds-doctor-error { color: #ff5d6c; margin: 0; font-size: 12px; }
+.ds-doctor-result {
+  border: 1px solid var(--ds-border, rgba(255, 255, 255, 0.14));
+  border-radius: 12px;
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+.ds-doctor-result.is-ok { border-color: color-mix(in srgb, #3ddc97 55%, transparent); }
+.ds-doctor-result.is-issues { border-color: color-mix(in srgb, #f5b942 60%, transparent); }
+.ds-doctor-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.ds-doctor-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ds-doctor-cols h5, .ds-doctor-history h5 { margin: 0 0 4px; font-size: 12px; opacity: 0.8; }
+.ds-doctor-cols ul { margin: 0; padding-left: 16px; font-size: 12px; display: grid; gap: 3px; word-break: break-word; }
+.ds-doctor-cols p { margin: 0; font-size: 12px; }
+@media (max-width: 800px) { .ds-doctor-cols { grid-template-columns: minmax(0, 1fr); } }
