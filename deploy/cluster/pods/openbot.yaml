@@ -1,5 +1,6 @@
-# On-demand OpenBot pod. Create only when the user opens OpenBot.
-# NODE_NAME must match the T3 Code pod for the same user.
+# On-demand Devsist (openbot) pod. Create only when the user opens Devsist.
+# NODE_NAME must match the G3 Code pod for the same user.
+# Launcher: idle-stop deletes this pod. Readiness is HTTP /health. cwd /workspaces.
 apiVersion: v1
 kind: Pod
 metadata:
@@ -7,6 +8,7 @@ metadata:
   namespace: devspace
   labels:
     app: openbot
+    devspace.io/app: openbot
     devspace.io/user: USER_ID
     devspace.io/on-demand: "true"
 spec:
@@ -19,22 +21,53 @@ spec:
     - name: openbot
       image: ghcr.io/abdelrahmangasser555/openbot:devspace
       imagePullPolicy: IfNotPresent
+      workingDir: /workspaces
+      ports:
+        - name: http
+          containerPort: 3198
       env:
+        - name: PORT
+          value: "3198"
+        - name: HOST
+          value: "0.0.0.0"
+        - name: DEVSPACE_APP_ID
+          value: openbot
         - name: DEVSPACE_TOKEN
           valueFrom:
             secretKeyRef:
               name: TOKEN_SECRET
               key: token
+        - name: DEVSPACE_TOKEN_FILE
+          value: /etc/devspace/token
         - name: DEVSPACE_AI_PROXY_URL
           value: http://ai-proxy.devspace.svc:8080
         - name: DEVSPACE_MCP_CONFIG
           value: /etc/devspace/mcp.json
+        - name: DEVSPACE_MCP_GATEWAY_URL
+          value: http://mcp-gateway.devspace.svc:3200/mcp
+        - name: DEVSPACE_WORKSPACE_ROOT
+          value: /workspaces
+        - name: DEVSPACE_SKILLS_DIR
+          value: /workspaces/.devspace/skills
+        - name: DEVSPACE_BRAIN_DIR
+          value: /workspaces/.devspace/brain
+        - name: OPENBOT_DEVSPACE
+          value: "1"
       volumeMounts:
         - name: user-disk
           mountPath: /home/devspace
+        - name: workspaces
+          mountPath: /workspaces
         - name: mcp-config
           mountPath: /etc/devspace
           readOnly: true
+      readinessProbe:
+        httpGet:
+          path: /health
+          port: http
+        initialDelaySeconds: 1
+        periodSeconds: 2
+        failureThreshold: 15
       resources:
         requests:
           cpu: "250m"
@@ -46,9 +79,14 @@ spec:
     - name: user-disk
       persistentVolumeClaim:
         claimName: user-USER_ID-disk
+    - name: workspaces
+      persistentVolumeClaim:
+        claimName: user-USER_ID-workspaces
     - name: mcp-config
       secret:
         secretName: TOKEN_SECRET
         items:
           - key: mcp.json
             path: mcp.json
+          - key: token
+            path: token
