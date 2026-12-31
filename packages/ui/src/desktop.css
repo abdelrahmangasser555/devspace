@@ -4706,3 +4706,14 @@ html, body, #root, .ds-boot-root, .ds-desktop, .ds-stage, .ds-app, .ds-app-surfa
   height: 8px;
   border-radius: 2px;
 }
+
+/* Phase 10 polish: app panels sit over the live turbine backdrop;
+   the near-transparent soft surface let blades and glow run through text.
+   Gaming (dark and high contrast) gets an opaque panel fill inside app windows.
+   Comfy/Sketchbook keeps its paper surfaces. */
+[data-theme="gaming"] .ds-app {
+  --ds-surface-soft: rgba(12, 14, 20, 0.86);
+}
+[data-theme="gaming"][data-contrast="high"] .ds-app {
+  --ds-surface-soft: #05060a;
+}

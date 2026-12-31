@@ -1001,3 +1001,14 @@
 [data-reduced-motion="on"] .ds-sp-tab {
   transition: none;
 }
+
+/* Phase 10 polish: empty preview panes fill the column instead of leaving a
+   short strip with the backdrop showing underneath. */
+.ds-sp-split { align-items: stretch; }
+.ds-sp-main > .ds-sp-empty:only-child {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+}
