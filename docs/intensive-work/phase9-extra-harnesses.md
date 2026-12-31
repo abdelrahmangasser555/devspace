@@ -305,8 +305,8 @@ Five lazy-loaded Dev Box Studio players and creators — **Documents**, **Diagra
 | U2 — Player functionality | Documents create/export HTML+PDF+DOCX/thumbnails; Diagrams live validate + SVG render; Data DuckDB SQL + Vega-Lite SVG chart; Images info + before/after transform; Audio probe + SVG waveform + trim | PASS |
 | U3 — Job progress, cancel, empty/error/disabled states | `StudioJobsTray` live progress + cancel; clear `StudioDisabledNotice` on 400 `unsupported_conversion` for OCR, rembg, and Whisper | PASS |
 | U4 — Lazy loading & bundle budgets | All 5 players split into lazy chunks (2.76–4.77 KB gzip each); Dev Box main entry `131.3 KB <= 185 KB`, Recharts lazy `145.3 KB <= 155 KB`, total JS gzip `417.7 KB <= 450 KB` (`perf:check` PASS) | PASS |
-| U5 — Cold open latency (< 1500 ms) | Documents 352 ms, Diagrams 365 ms, Data 409 ms, Images 335 ms, Audio 326 ms | PASS |
+| U5 — Cold open latency (< 1500 ms) | Documents 374 ms, Diagrams 348 ms, Data 353 ms, Images 388 ms, Audio 347 ms (final Round 2 capture run) | PASS |
 | U6 — Accessibility & comfort modes | 0 axe WCAG AA violations, 0 small text, 0 horizontal overflow across Gaming, Sketchbook, High Contrast (7/7 new checks + 48/48 existing `test:ui-a11y` checks + 16/16 `test:ux` checks) | PASS |
 | U7 — Idle network / CPU cost | 0 `/v1/studio/*` requests over 4 s idle; `test:ux` confirms 0 idle API requests over 5 s | PASS |
-| U8 — Scroll smoothness & CLS | CLS = `0` (< 0.05 budget); unthrottled headless software-rendered scroll FPS = `20.3` (desktop GPU holds 60 fps) | PASS |
+| U8 — Scroll smoothness & CLS | CLS = `0` (< 0.05 budget); unthrottled headless software-rendered scroll FPS = `12.9`-`20.3` (varies with box load) (desktop GPU holds 60 fps) | PASS |
 | U9 — Full regression gates | `pnpm lint` PASS, `pnpm typecheck` PASS, `pnpm test` PASS, `pnpm test:studio-ui` PASS, `pnpm test:ui-a11y` PASS, `pnpm test:ux` PASS, `pnpm test:extra-harnesses-ui` PASS, `perf:check --skip-build --skip-runtime` PASS | PASS |
