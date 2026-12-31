@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChartLegend, GlowingBarChart, GradientAreaChart } from "@devspace/ui";
+import { GlowingBarChart, GradientAreaChart } from "@devspace/ui";
 import type { UsageDetailResponse } from "@devspace/contracts";
 
 type Api = <T>(path: string, method?: string, body?: unknown) => Promise<T>;

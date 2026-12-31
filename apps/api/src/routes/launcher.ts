@@ -310,6 +310,7 @@ export function registerLauncherRoutes({ app, pool, auth }: AppContext) {
       sessionId: row.session_id,
       origin: row.origin,
       env: {
+        ...(await handoffUserEnv(pool, row.user_id)),
         DEVSPACE_WORKSPACE_ROOT: "/workspaces",
         DEVSPACE_SKILLS_DIR: skillsDirVirtual(),
         DEVSPACE_BRAIN_DIR: brainDirVirtual(),
@@ -319,4 +320,23 @@ export function registerLauncherRoutes({ app, pool, auth }: AppContext) {
       },
     };
   });
+}
+
+/** Display name and email handed to the launched app so it shows the person, not the raw user id. */
+async function handoffUserEnv(pool: AppContext["pool"], userId: string): Promise<Record<string, string>> {
+  try {
+    const result = await pool.query<{ name: string | null; email: string | null }>(
+      `SELECT name, email FROM "user" WHERE id = $1`,
+      [userId],
+    );
+    const name = result.rows[0]?.name?.trim() ?? "";
+    const email = result.rows[0]?.email?.trim() ?? "";
+    const display = name || email;
+    return {
+      ...(display ? { DEVSPACE_USER_NAME: display } : {}),
+      ...(email ? { DEVSPACE_USER_EMAIL: email } : {}),
+    };
+  } catch {
+    return {};
+  }
 }
