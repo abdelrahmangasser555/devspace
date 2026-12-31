@@ -115,7 +115,6 @@
   opacity: 0;
   animation: ds-pulse-bead 5.2s linear infinite;
   will-change: offset-distance, opacity;
-  filter: drop-shadow(0 0 5px rgba(var(--ds-accent-rgb, 255, 30, 60), 0.55));
 }
 .ds-pulse-b { animation-delay: -1.6s; animation-duration: 6s; }
 .ds-pulse-c { animation-delay: -3.1s; animation-duration: 5.6s; }
@@ -266,9 +265,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 12px 0 14px;
-  background: linear-gradient(180deg, rgba(8, 9, 13, 0.86), rgba(8, 9, 13, 0.62));
-  backdrop-filter: blur(18px) saturate(1.2);
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  background: linear-gradient(180deg, rgba(8, 9, 13, 0.94), rgba(8, 9, 13, 0.84));
   border-bottom: 1px solid var(--ds-line);
   box-shadow: var(--ds-specular);
 }
@@ -386,9 +383,7 @@
   min-width: 240px;
   padding: 12px;
   border-radius: 10px;
-  background: rgba(10, 12, 17, 0.92);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+  background: rgba(10, 12, 17, 0.96);
   border: 1px solid var(--ds-line-strong);
   box-shadow: 0 20px 50px -12px rgba(0, 0, 0, 0.8), var(--ds-specular);
   color: var(--ds-text);
@@ -440,10 +435,8 @@
   height: 100%;
   overflow: hidden;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0) 120px),
-    rgba(10, 12, 17, 0.70);
-  backdrop-filter: blur(var(--ds-blur)) saturate(1.25);
-  -webkit-backdrop-filter: blur(var(--ds-blur)) saturate(1.25);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0) 120px),
+    rgba(10, 12, 17, 0.90);
   border: 1px solid rgba(255, 255, 255, 0.10);
   box-shadow: var(--ds-shadow-window), var(--ds-specular);
 }
@@ -498,9 +491,7 @@
   gap: 6px;
   padding: 7px 9px 5px;
   border-radius: 18px;
-  background: linear-gradient(180deg, rgba(24, 27, 35, 0.62), rgba(9, 10, 14, 0.74));
-  backdrop-filter: blur(26px) saturate(1.3);
-  -webkit-backdrop-filter: blur(26px) saturate(1.3);
+  background: linear-gradient(180deg, rgba(22, 25, 34, 0.88), rgba(9, 10, 14, 0.94));
   border: 1px solid rgba(255, 255, 255, 0.10);
   box-shadow: var(--ds-shadow-dock), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   position: relative;
@@ -580,9 +571,7 @@
   align-items: flex-end;
   padding: 7px 8px 5px;
   border-radius: 18px;
-  background: linear-gradient(180deg, rgba(28, 24, 28, 0.62), rgba(10, 9, 12, 0.76));
-  backdrop-filter: blur(26px) saturate(1.3);
-  -webkit-backdrop-filter: blur(26px) saturate(1.3);
+  background: linear-gradient(180deg, rgba(28, 22, 28, 0.88), rgba(10, 9, 12, 0.94));
   border: 1px solid rgba(var(--ds-accent-rgb, 255, 30, 60), 0.28);
   box-shadow: var(--ds-shadow-dock), inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 24px -6px var(--ds-accent-glow);
 }
@@ -1866,9 +1855,7 @@
 .ds-desktop[data-dock-shape="chamfered"] .ds-dock-fill {
   inset: 1px;
   z-index: 0;
-  background: linear-gradient(180deg, rgba(24, 27, 35, 0.78), rgba(9, 10, 14, 0.88));
-  backdrop-filter: blur(26px) saturate(1.3);
-  -webkit-backdrop-filter: blur(26px) saturate(1.3);
+  background: linear-gradient(180deg, rgba(24, 27, 35, 0.90), rgba(9, 10, 14, 0.95));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 .ds-desktop[data-dock-shape="chamfered"] .ds-companion .ds-dock-fill {
@@ -2141,10 +2128,9 @@
 }
 [data-theme="sketchbook"] .ds-dock,
 [data-theme="sketchbook"] .ds-companion {
-  background: rgba(255, 253, 246, 0.9);
+  background: rgba(255, 253, 246, 0.95);
   border: 1.8px solid rgba(30, 27, 24, 0.62);
   box-shadow: 3px 4px 0 rgba(30, 27, 24, 0.16);
-  backdrop-filter: blur(4px);
 }
 [data-theme="sketchbook"] .ds-dock::before { display: none; }
 [data-theme="sketchbook"] .ds-companion { border-color: var(--ds-accent); }
@@ -2225,10 +2211,8 @@
   position: absolute;
   pointer-events: auto;
   color: var(--ds-text);
-  background: linear-gradient(165deg, rgba(255,255,255,0.05), rgba(255,255,255,0) 46%), rgba(10, 12, 16, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.10);
-  backdrop-filter: blur(14px) saturate(1.15);
-  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  background: linear-gradient(165deg, rgba(255,255,255,0.05), rgba(255,255,255,0) 46%), rgba(10, 12, 16, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.11);
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 18px 40px -24px rgba(0,0,0,0.85);
   clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
   overflow: hidden;
@@ -2323,10 +2307,8 @@
   width: 320px;
   display: flex;
   flex-direction: column;
-  background: rgba(10, 12, 17, 0.86);
+  background: rgba(10, 12, 17, 0.94);
   border: 1px solid var(--ds-line-strong);
-  backdrop-filter: blur(24px) saturate(1.2);
-  -webkit-backdrop-filter: blur(24px) saturate(1.2);
   box-shadow: 0 30px 70px -20px rgba(0,0,0,0.85);
   clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
 }
@@ -2456,7 +2438,7 @@
 .ds-release-versions strong { font-family: var(--ds-font-mono); font-size: 13px; }
 .ds-source-note { font-size: 11px; color: var(--ds-text-2); font-family: var(--ds-font-mono); }
 [data-theme="sketchbook"] .ds-ws-card, [data-theme="sketchbook"] .ds-conn-card, [data-theme="sketchbook"] .ds-release-card { clip-path: none; border-radius: 12px 16px 11px 15px; border-width: 1.5px; }
-[data-theme="studio"] .ds-ws-card, [data-theme="studio"] .ds-conn-card, [data-theme="studio"] .ds-release-card { clip-path: none; border-radius: 16px; backdrop-filter: blur(18px); }
+[data-theme="studio"] .ds-ws-card, [data-theme="studio"] .ds-conn-card, [data-theme="studio"] .ds-release-card { clip-path: none; border-radius: 16px; }
 
 /* Keep the hovered or active widget above overlapping neighbours so its resize handle and remove button stay reachable. */
 .ds-widget:hover, .ds-widget:focus-within, .ds-widget.is-dragging { z-index: 6; }
@@ -3342,22 +3324,18 @@
 
 /* ---------- Studio: Swiss architectural minimalism ---------- */
 [data-theme="studio"] .ds-widget {
-  background: linear-gradient(180deg, rgba(26, 31, 41, 0.72), rgba(16, 20, 27, 0.76));
-  border: 1px solid rgba(214, 226, 240, 0.14);
+  background: linear-gradient(180deg, rgba(24, 29, 39, 0.88), rgba(15, 19, 26, 0.92));
+  border: 1px solid rgba(214, 226, 240, 0.15);
   border-radius: 16px;
   clip-path: none;
-  backdrop-filter: blur(22px) saturate(1.1);
-  -webkit-backdrop-filter: blur(22px) saturate(1.1);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.09),
     0 20px 48px -28px rgba(0, 0, 0, 0.65);
 }
 [data-theme="studio"] .ds-widget-drawer {
-  background: rgba(15, 19, 26, 0.84);
-  border: 1px solid rgba(214, 226, 240, 0.14);
+  background: rgba(15, 19, 26, 0.94);
+  border: 1px solid rgba(214, 226, 240, 0.15);
   border-radius: 18px;
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
 }
 [data-theme="studio"] .ds-widget-lib {
   border-radius: 14px;

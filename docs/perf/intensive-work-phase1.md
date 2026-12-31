@@ -61,3 +61,14 @@ Additional criteria:
 ---
 
 ## Optimization Rounds
+
+### Round 1 — Reduce Gaming pulse tracks (8 → 3), drop SVG drop-shadow filter, replace per-frame software `backdrop-filter` blurs
+- **Hypothesis:** Software-composited `backdrop-filter: blur(14–26px)` on persistent chrome (topbar, dock, 4 widgets) plus `filter: drop-shadow` on 8 moving pulse beads caused massive per-frame CPU rasterization.
+- **Changes:**
+  - `packages/ui/src/backdrop/GamingTurboRigScene.tsx`: reduced `PULSE_TRACKS` from 8 to 3 perimeter tracks so the twin turbines stay the focal animation.
+  - `packages/ui/src/desktop.css`: removed `filter: drop-shadow` on `.ds-pulse-bead`; replaced per-frame `backdrop-filter: blur(...)` on desktop chrome (`.ds-topbar`, `.ds-dock`, `.ds-companion`, `.ds-dock-fill`, `.ds-widget`, `.ds-window`, `.ds-widget-drawer`) with richer translucent dark-glass fills preserving the exact visual look.
+- **Measured results (1× / 4× CPU):**
+  - **Gaming:** 53.0 → **60.1 fps** (1×), 53.8 → **60.2 fps** (4×); p95 33.3 → **16.7 ms**; 2s `RunTask` 2164.8 → **1350.2 ms** (-38%).
+  - **Sketchbook:** **60.1 fps** (1×) / **60.2 fps** (4×); p95 **16.8 ms**; 2s `RunTask` 1212.0 → **778.2 ms** (-36%).
+  - **Studio:** 46.6 → **54.9 fps** (1×), 43.6 → **50.2 fps** (4×); p95 still 33.3 ms; 2s `RunTask` still **2048.1 ms** — revealing full-SVG software re-rasterization of the 3 full-viewport aurora bands under the radial glow/vignette layers.
+- **Visual check:** Gaming turbine blades, notched shroud, and all 3 theme aesthetics verified identical via screenshots.

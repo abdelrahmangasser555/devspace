@@ -12,15 +12,11 @@ const BLADE_FACETS = ["M -12 -36 L -2 -40 L 8 -32", "M -17 -52 L -3 -56 L 10 -52
 const BLADE_EDGE = "M -26 -93 L -14 -96 L -4 -92 L 4 -84 L 8 -72";
 const BLADES = Array.from({ length: 11 }, (_, i) => i * (360 / 11));
 
+// Reduced from 8 to 3 perimeter tracks so the twin turbines remain the focal animation
 const PULSE_TRACKS: Array<{ d: string; mod?: string }> = [
   { d: "M0 214 H214 L262 262 H520" },
   { d: "M1600 812 H1436 L1392 768 H1250", mod: "ds-pulse-b" },
   { d: "M1600 180 H1390 L1344 226 H1164", mod: "ds-pulse-c" },
-  { d: "M0 760 H150 L196 714 H330 L360 744", mod: "ds-pulse-d" },
-  { d: "M0 150 H150 L190 190 H330 L360 160 H470", mod: "ds-pulse-e" },
-  { d: "M1600 880 H1480 L1430 930 H1300 L1270 900", mod: "ds-pulse-f" },
-  { d: "M1240 0 V50 L1200 90 H1096", mod: "ds-pulse-g" },
-  { d: "M420 1000 V950 L460 910 H540 L570 880", mod: "ds-pulse-h" },
 ];
 
 function polar(r: number, deg: number): [number, number] {
