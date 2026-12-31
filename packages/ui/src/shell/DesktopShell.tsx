@@ -16,7 +16,7 @@ import type {
 } from "../config/types.js";
 import { DesktopThemeProvider, useDesktopTheme } from "../theme/DesktopThemeProvider.js";
 import { getTheme, THEME_REGISTRY } from "../theme/registry.js";
-import { DesktopDock } from "./DesktopDock.js";
+import { DesktopDock, type DockAppBadgeState, type DockContextMenuItem } from "./DesktopDock.js";
 import { WidgetCanvas } from "../widgets/WidgetCanvas.js";
 import { WidgetDrawer, WidgetPreview } from "../widgets/WidgetDrawer.js";
 import { WIDGET_REGISTRY, clampWidget, defaultWidgetLayout, placeWidget } from "../widgets/registry.js";
@@ -60,6 +60,14 @@ export type DesktopShellProps = {
   widgetData?: WidgetData;
   /** Backdrop is rendered by an ancestor (e.g. DesktopBootGate). */
   sharedBackdrop?: boolean;
+  /** Live process state badges for dock icons (e.g. launcher apps). */
+  dockAppStates?: Record<string, DockAppBadgeState>;
+  /** Optional right-click / keyboard context menu for dock icons. */
+  dockContextMenu?: (app: ResolvedDesktopApp) => DockContextMenuItem[] | null;
+  /** Notifies host when the open window changes (for focus / keep-alive). */
+  onOpenAppChange?: (appId: string | null) => void;
+  /** Programmatic request to open/focus an app window (bump nonce to re-trigger). */
+  openAppRequest?: { id: string | null; nonce: number } | null;
 };
 
 export function DesktopShell(props: DesktopShellProps) {
@@ -168,6 +176,23 @@ function DesktopShellInner(
     setOpenAppId(id);
   }, []);
 
+  useEffect(() => {
+    props.onOpenAppChange?.(openAppId);
+  }, [openAppId, props.onOpenAppChange]);
+
+  const lastRequestNonce = useRef<number | null>(null);
+  useEffect(() => {
+    const req = props.openAppRequest;
+    if (!req || req.nonce === lastRequestNonce.current) return;
+    lastRequestNonce.current = req.nonce;
+    if (req.id) {
+      playHaptic("windowOpen");
+      setOpenAppId(req.id);
+    } else {
+      setOpenAppId(null);
+    }
+  }, [props.openAppRequest]);
+
   const context: DesktopAppRenderContext = {
     close,
     openApp: openAppById,
@@ -179,11 +204,19 @@ function DesktopShellInner(
   };
 
   function onSelect(app: ResolvedDesktopApp) {
-    if (app.kind === "external") {
+    const fullApp = props.apps.find((a) => a.id === app.id);
+    if (app.kind === "external" && !fullApp?.render) {
       playHaptic("click");
       setLaunched((current) => (current.includes(app.id) ? current : [...current, app.id]));
       props.onLaunchExternal?.(app);
       setToast(`Launching ${app.name}${app.version ? ` · ${app.version}` : ""}`);
+      return;
+    }
+    if (app.kind === "external" && fullApp?.render) {
+      playHaptic("windowOpen");
+      props.onLaunchExternal?.(app);
+      // Single-instance focus: rapid clicks keep the window open rather than toggling closed.
+      setOpenAppId(app.id);
       return;
     }
     playHaptic(openAppId === app.id ? "windowClose" : "windowOpen");
@@ -327,6 +360,8 @@ function DesktopShellInner(
           activeAppId={openAppId}
           openAppIds={openAppId ? [openAppId] : []}
           launchedExternalIds={launched}
+          appStates={props.dockAppStates}
+          getContextMenu={props.dockContextMenu}
           size={props.config.dockSize}
           onSelect={onSelect}
         />

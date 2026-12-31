@@ -47,6 +47,7 @@ export type DevBoxData = {
   twoFactorEnabled?: boolean;
   onSignOut?: () => void;
   onDataChanged?: () => void;
+  launcherLogsFor?: "g3-code" | "openbot" | null;
 };
 
 
@@ -60,6 +61,7 @@ const LazyVideoApp = lazy(() => import("./video-app.js").then((m) => ({ default:
 const LazyPresentationsApp = lazy(() => import("./presentations-app.js").then((m) => ({ default: m.PresentationsApp })));
 const LazyFinanceApp = lazy(() => import("./finance-app.js").then((m) => ({ default: m.FinanceApp })));
 const LazySettingsApp = lazy(() => import("./builtin-apps.js").then((m) => ({ default: m.SettingsApp })));
+const LazyLauncherAppWindow = lazy(() => import("./launcher-app.js").then((m) => ({ default: m.LauncherAppWindow })));
 
 function AppFallback() {
   return <div className="ds-app-loading" style={{ padding: 24, opacity: 0.6 }}>Loading…</div>;
@@ -78,6 +80,12 @@ export function devBoxApps(data: DevBoxData): DesktopShellApp[] {
       externalCommand: "g3-code",
       adminControllable: true,
       userPinnable: true,
+      render: (ctx) => (
+        <Suspense fallback={<AppFallback />}>
+          <LazyLauncherAppWindow appId="g3-code" initialShowLogs={data.launcherLogsFor === "g3-code"} onClose={ctx.close} />
+        </Suspense>
+      ),
+      info: "Per-user G3 Code runtime. Starts on demand, stops when idle, and opens folders directly from Explorer.",
     },
     {
       id: "explorer",
@@ -194,6 +202,12 @@ export function devBoxApps(data: DevBoxData): DesktopShellApp[] {
       externalCommand: "openbot",
       adminControllable: true,
       userPinnable: false,
+      render: (ctx) => (
+        <Suspense fallback={<AppFallback />}>
+          <LazyLauncherAppWindow appId="openbot" initialShowLogs={data.launcherLogsFor === "openbot"} onClose={ctx.close} />
+        </Suspense>
+      ),
+      info: "Per-user Devsist assistant runtime. Starts on demand and stops cleanly when idle.",
     },
   ];
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type Keyboar
 import { BrainLogo, G3CodeLogo, IconButton, RefreshIcon } from "@devspace/ui";
 import { brainFolderLabel } from "./brain-label.js";
 import { requestOpenInStudio, studioAppForPath, studioAppLabel } from "./studio-bridge.js";
+import { requestOpenLauncherApp, toLauncherWorkspacePath } from "./launcher-bridge.js";
 import { playHaptic } from "@devspace/ui";
 
 type Api = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
@@ -263,9 +264,13 @@ export function ExplorerApp({ data, openApp }: { data: { api: Api; userName: str
     }
   }
 
-  function openInG3(target: string) {
-    playHaptic("click");
-    setNotice("G3 Code (T3) opens " + target + " as a native app once the desktop launcher is wired.");
+  function openInG3(target: string, kind: "folder" | "file" | "project" = "folder") {
+    playHaptic("windowOpen");
+    const virtualPath = toLauncherWorkspacePath(target);
+    requestOpenLauncherApp({
+      appId: "g3-code",
+      open: { kind, path: virtualPath },
+    });
   }
 
   function onEditorKey(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -314,7 +319,7 @@ export function ExplorerApp({ data, openApp }: { data: { api: Api; userName: str
                   className="ds-fs-project-open"
                   aria-label={"Open " + p.name + " in T3 Code"}
                   title="Open in T3 Code (G3)"
-                  onClick={() => openInG3(p.name)}
+                  onClick={() => openInG3(p.path, "project")}
                 >
                   <G3CodeLogo size={18} />
                 </button>
@@ -379,8 +384,8 @@ export function ExplorerApp({ data, openApp }: { data: { api: Api; userName: str
           <IconButton label="Refresh folder" onClick={() => void refresh(cwd)}><RefreshIcon size={15} active={loading} /></IconButton>
           <button type="button" className="ds-btn" onClick={() => startCreate("folder")}>+ New Folder</button>
           <button type="button" className="ds-btn" onClick={() => startCreate("file")}>+ New File</button>
-          <button type="button" className="ds-btn ds-btn-primary ds-fs-open-g3" onClick={() => openInG3(currentProject ?? "/workspaces")}>
-            <G3CodeLogo size={16} /> Open in G3 Code (T3)
+          <button type="button" className="ds-btn ds-btn-primary ds-fs-open-g3" onClick={() => openInG3(cwd === "/" ? (currentProject ?? "/workspaces") : cwd, "folder")}>
+            <G3CodeLogo size={16} /> Open in G3 Code
           </button>
         </div>
 
@@ -511,6 +516,9 @@ export function ExplorerApp({ data, openApp }: { data: { api: Api; userName: str
                 </div>
               )}
               <div className="ds-fs-preview-actions">
+                <button type="button" className="ds-btn" onClick={() => file && openInG3(file.path, "file")}>
+                  <G3CodeLogo size={14} /> Open in G3 Code
+                </button>
                 <button type="button" className="ds-btn ds-btn-primary" disabled={!dirty || saving || file.binary} onClick={() => void save()}>{saving ? "Saving…" : "Save"}</button>
                 <button type="button" className="ds-btn" onClick={() => openInG3(file.path)}><G3CodeLogo size={16} /> Open in G3 Code</button>
                 <span className="ds-fs-spacer" />

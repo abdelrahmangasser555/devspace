@@ -1,3 +1,5 @@
+import { Suspense, lazy } from "react";
+const LazyRunningAppsPanel = lazy(() => import("./running-apps-panel.js").then((m) => ({ default: m.RunningAppsPanel })));
 import { useEffect, useState, type FormEvent } from "react";
 import {
   CheckIcon,
@@ -424,6 +426,12 @@ export function SettingsApp({ ctx, data }: { ctx: DesktopAppRenderContext; data:
           <div className="ds-kv"><span>Email</span><strong>{data.userEmail}</strong></div>
           <div className="ds-kv"><span>Region</span><strong>{(data.region ?? ctx.config.regionLabel).toUpperCase()}</strong></div>
           <div className="ds-kv"><span>Two-factor authentication</span><strong>{data.twoFactorEnabled ? "Enabled" : "Not enabled"}</strong></div>
+          <div style={{ marginTop: 18, marginBottom: 18 }}>
+            <h4 className="ds-section-title" style={{ marginBottom: 8 }}>Running apps</h4>
+            <Suspense fallback={<div style={{ fontSize: 12, opacity: 0.7 }}>Loading running apps…</div>}>
+              <LazyRunningAppsPanel />
+            </Suspense>
+          </div>
           <TokensBlock data={data} />
           {data.onSignOut ? (
             <div style={{ marginTop: 16 }}>

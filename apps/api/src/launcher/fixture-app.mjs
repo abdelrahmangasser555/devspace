@@ -14,6 +14,8 @@ const ancestors = [
   "http://localhost:1421",
   "http://127.0.0.1:1420",
   "http://localhost:1420",
+  ...(process.env.DEVELOPER_ORIGIN ? [process.env.DEVELOPER_ORIGIN] : []),
+  ...(process.env.ADMIN_ORIGIN ? [process.env.ADMIN_ORIGIN] : []),
 ];
 const csp = `default-src 'self'; frame-ancestors 'self' ${ancestors.join(" ")}`;
 
