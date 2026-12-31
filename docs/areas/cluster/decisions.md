@@ -6,3 +6,5 @@
 - Only `pods/openbot.yaml` and `pods/t3code.yaml` are user workloads. Both templates take the same `NODE_NAME`, expose `/health`, and receive skills/brain/MCP env.
 - BuildKit and per-user container pods are deferred and are not in this folder.
 - Pod env holds `DEVSPACE_TOKEN` from a secret. Provider API keys are not listed.
+- Overlays: laptop = `local-path` (no Longhorn, no snapshots); Roushdy = Longhorn RWX 2 replicas, 40 Gi, snapshot CronJob; VPS = Longhorn RWX 1 replica, 20 Gi.
+- Per-user PVC quota is a `ResourceQuota` / `LimitRange` plus `user_workspaces.quota_bytes`. Doctor never deletes project folders.

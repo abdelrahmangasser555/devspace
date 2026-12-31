@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: user-example-workspaces
+  namespace: devspace
+  labels:
+    devspace.io/user: example
+    devspace.io/volume: workspaces
+  annotations:
+    recurringJob.longhorn.io/source: enabled
+    recurringJob.longhorn.io/backup: snapshot-6h
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: longhorn-rwx
+  resources:
+    requests:
+      storage: 40Gi

@@ -1,0 +1,14 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: studio-render-deny-egress
+  namespace: devspace
+spec:
+  podSelector:
+    matchLabels:
+      app: studio-render
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress: []
+  egress: []

@@ -54,6 +54,8 @@ test("workspaces volume is Longhorn RWX mounted at /workspaces", () => {
   assert.match(rendered.openbot, /mountPath: \/workspaces/);
   assert.match(rendered.t3code, /DEVSPACE_SKILLS_DIR/);
   assert.match(rendered.openbot, /DEVSPACE_BRAIN_DIR/);
+  assert.match(rendered.t3code, /DEVSPACE_STUDIO_DIR/);
+  assert.match(rendered.openbot, /DEVSPACE_LAUNCHER_DIR/);
   assert.match(rendered.t3code, /path: \/health/);
   assert.match(rendered.openbot, /workingDir: \/workspaces/);
   assert.match(rendered.t3code, /memory: "512Mi"/);
@@ -111,9 +113,25 @@ test("studio render jobs are on-demand Kata Jobs with deny-egress and no tokens"
   assert.match(dispatch, /\/internal\/studio\/jobs\/dispatch/);
 });
 
+test("kustomize overlays exist for laptop, roushdy-cluster, and vps", () => {
+  const laptop = read("overlays/laptop/storageclass.yaml");
+  assert.match(laptop, /rancher\.io\/local-path/);
+  assert.doesNotMatch(laptop, /driver\.longhorn\.io/);
+  const roushdy = read("overlays/roushdy-cluster/example-pvc.yaml");
+  assert.match(roushdy, /ReadWriteMany/);
+  assert.match(roushdy, /longhorn-rwx/);
+  const vps = read("overlays/vps/storageclass-rwx.yaml");
+  assert.match(vps, /numberOfReplicas: "1"/);
+  assert.match(read("RESTORE.md"), /workspace:doctor/);
+});
+
 test("manifests exclude BuildKit, user-container pods, and real AI credentials", () => {
   const files = walk(root).filter(
-    (path) => !path.endsWith("check.test.mjs") && !path.endsWith("render.mjs") && !path.endsWith("README.md"),
+    (path) =>
+      !path.endsWith("check.test.mjs") &&
+      !path.endsWith("kustomize-check.mjs") &&
+      !path.endsWith("render.mjs") &&
+      !path.endsWith("README.md"),
   );
   const blob = files.map((path) => readFileSync(path, "utf8")).join("\n");
   assert.doesNotMatch(blob, /buildkit/i);

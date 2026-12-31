@@ -1,0 +1,43 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: workspace-snapshot
+  namespace: devspace
+spec:
+  schedule: "0 */6 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      ttlSecondsAfterFinished: 300
+      template:
+        spec:
+          restartPolicy: OnFailure
+          automountServiceAccountToken: false
+          containers:
+            - name: ping
+              image: curlimages/curl:8.10.1
+              command: ["sh", "-c"]
+              args:
+                - >
+                  curl -fsS -X POST "$API_URL/internal/workspace/doctor"
+                  -H "content-type: application/json"
+                  -H "X-Devspace-Gateway-Secret: $GATEWAY_INTERNAL_SECRET"
+                  -d "{}"
+                  || true
+              env:
+                - name: API_URL
+                  value: http://api.devspace.svc:3001
+                - name: GATEWAY_INTERNAL_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: devspace-api
+                      key: GATEWAY_INTERNAL_SECRET
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  cpu: 50m
+                  memory: 64Mi

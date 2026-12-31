@@ -27,6 +27,9 @@ This folder does **not** include a BuildKit or image-build service, and it does 
 - `jobs/studio-dispatch.yaml` — minute CronJob that POSTs `/internal/studio/jobs/dispatch`
 - `jobs/studio-reaper.yaml` — minute CronJob that POSTs `/internal/studio/jobs/reap`
 - `render.mjs` — fill user id, pinned node, and token secret name
+- `overlays/{laptop,roushdy-cluster,vps}` — kustomize overlays (local-path on a laptop, Longhorn RWX on Roushdy/VPS, PVC quotas, snapshot CronJob)
+- `RESTORE.md` — snapshot restore then `pnpm workspace:doctor -- --user usr_… --repair`
+- `kustomize-check.mjs` — `kustomize build` + kubeconform when those binaries exist
 
 ```bash
 node deploy/cluster/render.mjs --user usr_123 --node roushdy-pc-1 --secret dsp-usr-123
