@@ -28,6 +28,8 @@ import {
   verifyTwoFactor,
   type CoreSnapshot,
 } from "./transport.js";
+import type { BrainDigestListResponse, BrainOverviewResponse } from "@devspace/contracts";
+import { brainFolderLabel } from "./brain-label.js";
 import { devBoxApps, devBoxPolicy, type ConnectionsResponse, type UsageHistory, type UsageSummary, type Workspace } from "./desktop-apps.js";
 
 const emptySnapshot: CoreSnapshot = {
@@ -82,12 +84,14 @@ export function App() {
   const loadDesktopData = useCallback(async () => {
     if (!signedIn) return;
     const started = performance.now();
-    const [prefs, connections, workspaces, summary, history] = await Promise.allSettled([
+    const [prefs, connections, workspaces, summary, history, brainRes, digestsRes] = await Promise.allSettled([
       apiRequest<PolicyResponse>("/v1/devbox/preferences"),
       apiRequest<ConnectionsResponse>("/v1/devbox/connections"),
       apiRequest<{ workspaces: Workspace[] }>("/v1/devbox/workspaces"),
       apiRequest<UsageSummary>("/v1/usage/summary"),
       apiRequest<UsageHistory>("/v1/usage/history?range=7d&provider=all"),
+      apiRequest<BrainOverviewResponse>("/v1/brain"),
+      apiRequest<BrainDigestListResponse>("/v1/brain/digests?limit=1"),
     ]);
     setGatewayMs(Math.round(performance.now() - started));
     if (prefs.status === "fulfilled") {
@@ -112,6 +116,19 @@ export function App() {
     if (summary.status === "fulfilled" && !next.subscriptions) {
       next.subscriptions = summary.value.providers.map((p) => ({ provider: p.provider, label: p.label, remainingPercent: p.remainingPercent }));
     }
+    const folderName = brainFolderLabel(state.user?.name ?? "", state.user?.email ?? "");
+    const latestDigest = digestsRes.status === "fulfilled" ? digestsRes.value.digests[0] ?? null : null;
+    next.brain = {
+      folderName,
+      projectCount: brainRes.status === "fulfilled" ? brainRes.value.brain.projectCount : 0,
+      latestDigestDay: latestDigest?.day ?? (brainRes.status === "fulfilled" ? brainRes.value.brain.latestDigestDay : null),
+      prs: latestDigest?.summary.prs ?? 0,
+      workItems: latestDigest?.summary.workItems ?? 0,
+      moneyInMinor: latestDigest?.summary.moneyInMinor ?? 0,
+      moneyOutMinor: latestDigest?.summary.moneyOutMinor ?? 0,
+      currency: "EGP",
+      nextItem: latestDigest?.summary.next?.[0] ?? null,
+    };
     next.health = { cpuPercent: null, memoryPercent: null, gatewayMs, status: prefs.status === "fulfilled" ? "online" : "degraded" };
     setWidgets(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps

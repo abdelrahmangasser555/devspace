@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
-import { G3CodeLogo, IconButton, RefreshIcon } from "@devspace/ui";
+import { BrainLogo, G3CodeLogo, IconButton, RefreshIcon } from "@devspace/ui";
+import { brainFolderLabel } from "./brain-label.js";
 import { playHaptic } from "@devspace/ui";
 
 type Api = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
@@ -273,6 +274,7 @@ export function ExplorerApp({ data }: { data: { api: Api; userName: string; onDa
     }
   }
 
+  const brainFolder = brainFolderLabel(data.userName, "");
   const crumbs = cwd.split("/").filter(Boolean);
   const dirty = file ? draft !== file.content : false;
   const lineCount = draft.split("\n").length;
@@ -280,6 +282,21 @@ export function ExplorerApp({ data }: { data: { api: Api; userName: string; onDa
   return (
     <div className="ds-fs" data-preview-open={file ? "true" : "false"}>
       <aside className="ds-fs-side" aria-label="Projects and recent files">
+        <div className="ds-fs-side-title">Personal</div>
+        <ul className="ds-fs-projects">
+          <li className={"ds-fs-project " + (cwd.startsWith("/.devspace/brain") ? "is-active" : "")} data-project={brainFolder}>
+            <button
+              type="button"
+              className="ds-fs-project-main"
+              onClick={() => navigate("/.devspace/brain")}
+              title="Personal brain folder (.devspace/brain)"
+            >
+              <BrainLogo size={16} />
+              <span className="ds-fs-project-name">{brainFolder}/</span>
+              <span className="ds-fs-branch">.devspace/brain</span>
+            </button>
+          </li>
+        </ul>
         <div className="ds-fs-side-title">Projects</div>
         <ul className="ds-fs-projects">
           {projects.map((p) => {
