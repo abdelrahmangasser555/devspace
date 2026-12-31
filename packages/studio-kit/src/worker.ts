@@ -154,6 +154,16 @@ export async function runWorkerJob(job: WorkerJob): Promise<{ outputPath: string
     await generateSyntheticClip(file, Number(job.payload.seconds ?? 2));
     return { outputPath: file, summary: { seconds: job.payload.seconds } };
   }
+  if (
+    job.kind.startsWith("docs_") ||
+    job.kind.startsWith("diagrams_") ||
+    job.kind.startsWith("data_") ||
+    job.kind.startsWith("images_") ||
+    job.kind.startsWith("audio_")
+  ) {
+    const { runExtraJob } = await import("./extra-worker.js");
+    return runExtraJob(job);
+  }
   throw new StudioError("unknown_job", `Unknown job kind ${job.kind}.`);
 }
 
