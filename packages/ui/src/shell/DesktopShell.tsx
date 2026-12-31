@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, startTransition, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, LayoutGroup } from "motion/react";
 import { DesktopBackdrop, DEFAULT_SCENE_ID, SCENE_REGISTRY, listScenes } from "../backdrop/DesktopBackdrop.js";
 import {
@@ -89,6 +89,27 @@ export type DesktopShellProps = {
   /** Optional remote search providers for the global Command Palette (Ctrl/Cmd+K). */
   searchProviders?: CommandSearchProvider[];
 };
+
+/**
+ * Keeps the app body element stable across shell re-renders (for example the Alt+M layout cycle)
+ * when the app's render function does not read the shell context, so React skips re-rendering
+ * heavy app trees that did not change. Apps whose render takes the context still re-render.
+ */
+function AppContent(props: {
+  appId: string;
+  render?: (context: DesktopAppRenderContext) => ReactNode;
+  renderContext: DesktopAppRenderContext;
+  dataKey: unknown;
+}) {
+  const cache = useRef<{ appId: string; render: unknown; dataKey: unknown; node: ReactNode } | null>(null);
+  if (!props.render) return null;
+  if (props.render.length > 0) return <>{props.render(props.renderContext)}</>;
+  const cached = cache.current;
+  if (!cached || cached.appId !== props.appId || cached.render !== props.render || cached.dataKey !== props.dataKey) {
+    cache.current = { appId: props.appId, render: props.render, dataKey: props.dataKey, node: props.render(props.renderContext) };
+  }
+  return <>{cache.current!.node}</>;
+}
 
 export function DesktopShell(props: DesktopShellProps) {
   const storage = useMemo(() => browserPreferencesStorage(), []);
@@ -266,9 +287,10 @@ function DesktopShellInner(
     if (!openAppId) return;
     const nextMode = NEXT_LAYOUT[props.config.windowLayoutByApp[openAppId] ?? "standard"];
     playHaptic("click");
-    props.setPrefs({
+    // Transition update: React can yield while rendering the shell, keeping each task short.
+    startTransition(() => props.setPrefs({
       windowLayoutByApp: { ...props.config.windowLayoutByApp, [openAppId]: nextMode },
-    });
+    }));
   }, [openAppId, props.config.windowLayoutByApp, props.setPrefs]);
 
   const context: DesktopAppRenderContext = {
@@ -564,7 +586,12 @@ function DesktopShellInner(
                 onCycleLayout={cycleWindowLayout}
                 onClose={close}
               >
-                {openApp.render?.(context)}
+                <AppContent
+                  appId={openApp.id}
+                  render={openApp.render}
+                  renderContext={context}
+                  dataKey={props.apps}
+                />
               </DesktopWindow>
             ) : null}
           </AnimatePresence>
