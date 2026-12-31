@@ -6,7 +6,7 @@ type Api = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
 export type WorkspacePhase = "unknown" | "sleeping" | "waking" | "awake";
 
 /** Real Kata wakes take about 3–15 s; progress is scaled against the last measured wake or 15 s. */
-const DEFAULT_WAKE_ESTIMATE_MS = 15_000;
+const DEFAULT_WAKE_ESTIMATE_MS = 9_000;
 const POLL_MS = 10_000;
 const WAKE_POLL_MS = 1_000;
 
@@ -58,7 +58,7 @@ export function useWorkspaceStatus(api: Api, enabled: boolean) {
   }, [api, load]);
 
   const phase: WorkspacePhase = wakingSince ? "waking" : status ? status.sleepState : "unknown";
-  const estimateMs = Math.min(15_000, Math.max(3_000, status?.lastWakeMs ?? DEFAULT_WAKE_ESTIMATE_MS));
+  const estimateMs = status?.lastWakeMs && status.lastWakeMs >= 3_000 ? Math.min(15_000, status.lastWakeMs) : DEFAULT_WAKE_ESTIMATE_MS;
   const elapsedMs = wakingSince ? Math.max(0, now - wakingSince) : 0;
   const progress = wakingSince ? Math.min(95, Math.round((elapsedMs / estimateMs) * 100)) : phase === "awake" ? 100 : 0;
 
@@ -96,7 +96,7 @@ export function WorkspaceIndicatorPanel(props: { state: ReturnType<typeof useWor
       {phase === "sleeping" ? (
         <p className="ds-muted ds-workspace-note">Your workspace is asleep to save cluster memory. Wake it to open G3 Code or Devsist quickly.</p>
       ) : null}
-      <div className="ds-kv"><span>Last wake</span><strong>{status?.lastWakeMs != null ? (status.lastWakeMs / 1000).toFixed(1) + " s" : "—"}</strong></div>
+      <div className="ds-kv"><span>Last wake</span><strong>{status?.lastWakeMs != null ? (status.lastWakeMs < 100 ? status.lastWakeMs + " ms" : (status.lastWakeMs / 1000).toFixed(1) + " s") : "—"}</strong></div>
       <div className="ds-kv"><span>Storage quota</span><strong>{status?.quotaBytes ? (status.quotaBytes / 1024 ** 3).toFixed(0) + " GB" : "—"}</strong></div>
       <div className="ds-kv"><span>Layout</span><strong>{status ? (status.layout.ok ? "Healthy" : "Needs repair") : "—"}</strong></div>
       <div className="ds-kv"><span>Projects</span><strong>{status?.layout.projects.length ?? "—"}</strong></div>

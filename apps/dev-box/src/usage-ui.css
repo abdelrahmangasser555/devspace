@@ -16,7 +16,8 @@
 }
 .ds-date-range input[type="date"]:focus-visible { outline: 2px solid var(--ds-accent, #7aa2ff); outline-offset: 1px; }
 .ds-date-presets { display: inline-flex; gap: 6px; flex-wrap: wrap; }
-.ds-chip-btn { cursor: pointer; font: inherit; font-size: 12px; }
+.ds-chip-btn { cursor: pointer; font: inherit; font-size: 11.5px; background: rgba(255, 255, 255, 0.04); color: var(--ds-text-2, var(--ds-text)); }
+.ds-chip-btn:hover { color: var(--ds-text); border-color: var(--ds-accent, #7aa2ff); }
 .ds-chip-btn.is-active { border-color: var(--ds-accent, #7aa2ff); color: var(--ds-text); background: color-mix(in srgb, var(--ds-accent, #7aa2ff) 18%, transparent); }
 .ds-chip-btn:focus-visible { outline: 2px solid var(--ds-accent, #7aa2ff); outline-offset: 1px; }
 .ds-usage-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -80,7 +81,7 @@
 .ds-workspace-panel { display: grid; gap: 8px; min-width: 240px; }
 .ds-workspace-state { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .ds-workspace-note { margin: 0; font-size: 12px; line-height: 1.4; }
-.ds-workspace-progress { height: 6px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--ds-text) 12%, transparent); }
+.ds-workspace-progress { height: 8px; border-radius: 999px; overflow: hidden; background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.12); }
 .ds-workspace-progress > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #f5b942, #ffd98a); transition: width 250ms linear; }
 .ds-workspace-actions { display: flex; gap: 8px; margin-top: 4px; }
 .ds-btn-ghost { background: transparent; }

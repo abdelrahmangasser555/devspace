@@ -63,11 +63,10 @@ export function parseQuotaError(
   const copy = COPY[kind];
   const header = Number(options.retryAfterHeader);
   const retryAfterSec = Number.isFinite(header) && header > 0 ? Math.ceil(header) : copy.retryAfterSec;
-  const serverMessage = typeof inner?.message === "string" && inner.message.trim() ? inner.message.trim() : null;
   return {
     kind,
     title: copy.title,
-    message: kind === "allowance_exhausted" && serverMessage ? copy.message : serverMessage ?? copy.message,
+    message: copy.message,
     retryAfterSec,
     since: options.now ?? Date.now(),
     provider: options.provider,

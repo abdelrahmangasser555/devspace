@@ -319,14 +319,14 @@ export function App() {
       userName={state.user.name}
       widgetData={widgets}
       onSignOut={() => void run(signOut)}
-      info={<>DevSpace dev-box desktop. Built-in apps open over the live background. G3 Code and Devsist launch as native apps.<QuotaBanner /></>}
+      info="DevSpace dev-box desktop. Built-in apps open over the live background. G3 Code and Devsist launch as native apps."
       indicators={[
         {
           id: "workspace",
           label: "Workspace",
           value: workspace.phase === "waking" ? "Waking " + workspace.progress + "%" : workspaceLabel(workspace.phase),
           tone: workspace.phase === "awake" ? "ok" : workspace.phase === "waking" ? "warn" : "neutral",
-          glyph: <span className={"ds-workspace-orb is-" + workspace.phase} aria-hidden="true" />,
+          glyph: <><span className={"ds-workspace-orb is-" + workspace.phase} aria-hidden="true" /><QuotaBanner /></>,
           popover: <WorkspaceIndicatorPanel state={workspace} />,
         },
         {

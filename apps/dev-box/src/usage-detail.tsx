@@ -146,7 +146,6 @@ export function UsageDetailSection({ api }: { api: Api }) {
               xKey="provider"
               series={[
                 { key: "units", label: "Units" },
-                { key: "requests", label: "Requests" },
               ]}
               height={170}
               showYAxis
@@ -154,7 +153,6 @@ export function UsageDetailSection({ api }: { api: Api }) {
           ) : (
             <p className="ds-chart-empty">{loading ? "Loading provider totals…" : "No recorded usage in this date range."}</p>
           )}
-          <ChartLegend series={[{ key: "units", label: "Units" }, { key: "requests", label: "Requests" }]} />
         </section>
         <section className="ds-hud">
           <div className="ds-hud-title">
