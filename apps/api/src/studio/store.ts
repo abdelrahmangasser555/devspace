@@ -209,9 +209,20 @@ export async function getJob(db: Db, userId: string | null, id: string): Promise
   return result.rows[0] ?? null;
 }
 
-export async function listJobs(db: Db, userId: string, cursor?: string, limit?: number, state?: string) {
+const STUDIO_JOB_GROUPS: Record<string, string[]> = {
+  video: ["video_probe", "video_preview", "video_render"],
+  presentations: ["slides_preview", "slides_export", "slides_import_pptx", "document_pdf"],
+  finance: ["finance_export", "finance_parse"],
+};
+
+export async function listJobs(db: Db, userId: string, cursor?: string, limit?: number, state?: string, kind?: string) {
   const params: unknown[] = [userId];
   const where = [`user_id = $1`];
+  const kinds = kind ? (Object.hasOwn(STUDIO_JOB_GROUPS, kind) ? STUDIO_JOB_GROUPS[kind]! : [kind]) : null;
+  if (kinds) {
+    params.push(kinds);
+    where.push(`kind = ANY($${params.length}::text[])`);
+  }
   if (state) {
     params.push(state);
     where.push(`state = $${params.length}`);
@@ -228,7 +239,9 @@ export async function listJobs(db: Db, userId: string, cursor?: string, limit?: 
      ORDER BY created_at DESC, id DESC LIMIT $${params.length}`,
     params,
   );
-  const total = await db.query<{ total: number }>(`SELECT count(*)::int AS total FROM studio_jobs WHERE user_id = $1`, [userId]);
+  const total = kinds
+    ? await db.query<{ total: number }>(`SELECT count(*)::int AS total FROM studio_jobs WHERE user_id = $1 AND kind = ANY($2::text[])`, [userId, kinds])
+    : await db.query<{ total: number }>(`SELECT count(*)::int AS total FROM studio_jobs WHERE user_id = $1`, [userId]);
   const extra = result.rows.length > take;
   const page = extra ? result.rows.slice(0, take) : result.rows;
   const last = page[page.length - 1];
