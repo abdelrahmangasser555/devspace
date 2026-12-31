@@ -196,6 +196,23 @@ test("launcher methods call start, status, stop, and handoff routes", async () =
   assert.equal(calls[9]?.path, "/v1/launcher/apps/g3-code/stop");
 });
 
+test("usage detail and workspace doctor call the typed routes", async () => {
+  const calls: Array<{ path: string; init?: RequestInit }> = [];
+  const transport: ApiTransport = {
+    async request(path, init) {
+      calls.push({ path, init });
+      return jsonResponse(200, { units: 0, byClient: [], ok: true, repaired: [], issues: [] });
+    },
+  };
+  const client = createApiClient(transport);
+  await client.getUsageDetail({ provider: "grok" });
+  await client.getWorkspace();
+  await client.doctorWorkspace("usr_1", true);
+  assert.equal(calls[0]?.path, "/v1/usage?provider=grok");
+  assert.equal(calls[1]?.path, "/v1/workspace");
+  assert.equal(calls[2]?.path, "/v1/admin/users/usr_1/workspace/doctor");
+});
+
 test("failed responses become ApiError", async () => {
   const transport: ApiTransport = {
     async request() {
