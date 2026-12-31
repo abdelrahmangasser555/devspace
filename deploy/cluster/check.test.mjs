@@ -68,6 +68,26 @@ test("only OpenBot and T3 Code user pods exist, pinned to the same node", () => 
   assert.doesNotMatch(rendered.openbot, /USER_ID|NODE_NAME|TOKEN_SECRET/);
 });
 
+test("studio render jobs are on-demand Kata Jobs with deny-egress and no tokens", () => {
+  const job = read("jobs/studio-render.yaml");
+  assert.match(job, /kind: Job/);
+  assert.match(job, /runtimeClassName: kata/);
+  assert.match(job, /ttlSecondsAfterFinished: 120/);
+  assert.match(job, /automountServiceAccountToken: false/);
+  assert.match(job, /readOnlyRootFilesystem: true/);
+  assert.doesNotMatch(job, /DEVSPACE_TOKEN/);
+  assert.doesNotMatch(job, /ANTHROPIC_API_KEY|OPENAI_API_KEY|CLIPROXY_API_KEY/);
+  const net = read("jobs/studio-networkpolicy.yaml");
+  assert.match(net, /studio-render-deny-egress/);
+  assert.match(net, /policyTypes:/);
+  assert.match(net, /Egress/);
+  const reaper = read("jobs/studio-reaper.yaml");
+  assert.match(reaper, /kind: CronJob/);
+  assert.match(reaper, /\/internal\/studio\/jobs\/reap/);
+  const dispatch = read("jobs/studio-dispatch.yaml");
+  assert.match(dispatch, /\/internal\/studio\/jobs\/dispatch/);
+});
+
 test("manifests exclude BuildKit, user-container pods, and real AI credentials", () => {
   const files = walk(root).filter(
     (path) => !path.endsWith("check.test.mjs") && !path.endsWith("render.mjs") && !path.endsWith("README.md"),

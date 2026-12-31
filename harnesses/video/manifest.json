@@ -1,0 +1,29 @@
+{
+  "id": "video",
+  "name": "Video",
+  "version": "0.1.0",
+  "minPlatformVersion": "0.1.0",
+  "requiredPermissions": ["devbox.view"],
+  "features": [
+    {
+      "id": "timeline",
+      "name": "Timeline",
+      "tools": [
+        "video_probe",
+        "video_create",
+        "video_list",
+        "video_get",
+        "video_edit",
+        "video_add_overlay",
+        "video_set_audio",
+        "video_set_captions",
+        "video_restore_revision"
+      ]
+    },
+    {
+      "id": "render",
+      "name": "Render",
+      "tools": ["video_preview", "video_render", "video_job_status", "video_job_cancel"]
+    }
+  ]
+}

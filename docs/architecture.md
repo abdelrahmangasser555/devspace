@@ -64,6 +64,10 @@ This replaces the earlier notes that production hosting, the OpenCode fork, the 
 
 The next implementation step is the native dock launcher and release manifests. See `docs/HANDOFF.md`.
 
+## Update 2026-12-31 — studio harnesses (video, presentations, finance)
+
+Three MCP harnesses (`video` 3106, `presentations` 3107, `finance` 3108) share one on-demand job runner. Cheap JSON edits run in the API. Heavy work (FFmpeg, PDF/PPTX, XLSX) is a `studio_jobs` row drained with `setImmediate` plus a cluster CronJob — no idle renderer process. `STUDIO_EXECUTOR=local` spawns `packages/studio-kit/src/worker.ts` (same CLI the Kata Job would run). `inline` is for tests. `k8s` is fail-closed in the API process; manifests live in `deploy/cluster/jobs/`. Players stream any workspace file through `POST /v1/studio/stream-ticket` and Range `GET /v1/studio/stream/:ticket` (Explorer previews stay capped at 8 MiB). Criteria: `docs/intensive-work/phase4-harnesses.md`. Remotion is not used.
+
 ## Update 2026-12-31 — personal brain
 
 Each user has a markdown brain at `/workspaces/.devspace/brain/` (same `.devspace` tree as skills). Project folders, append-only daily logs, and a top-level journal live on the volume. Postgres (`060_brain.sql`) is a rebuildable index. Agents use `harnesses/brain` on port 3105. One cluster CronJob hits `POST /internal/brain/digest/run`; there is no per-user poller. Criteria: `docs/intensive-work/phase3-brain.md`.

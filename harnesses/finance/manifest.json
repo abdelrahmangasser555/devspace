@@ -1,0 +1,37 @@
+{
+  "id": "finance",
+  "name": "Finance",
+  "version": "0.1.0",
+  "minPlatformVersion": "0.1.0",
+  "requiredPermissions": ["devbox.view"],
+  "features": [
+    {
+      "id": "model",
+      "name": "Model",
+      "tools": [
+        "finance_read_brain",
+        "finance_read_actuals",
+        "finance_report",
+        "finance_create_model",
+        "finance_get",
+        "finance_list",
+        "finance_update_model",
+        "finance_compare_scenarios",
+        "finance_create_workbook"
+      ]
+    },
+    {
+      "id": "ledger",
+      "name": "Ledger",
+      "tools": [
+        "finance_import_preview",
+        "finance_commit",
+        "finance_invoice_draft",
+        "finance_invoice_transition",
+        "finance_export",
+        "finance_job_status",
+        "finance_job_cancel"
+      ]
+    }
+  ]
+}

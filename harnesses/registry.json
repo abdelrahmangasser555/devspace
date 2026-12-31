@@ -79,6 +79,48 @@
           "notes": "releases/0.1.0.md"
         }
       ]
+    },
+    {
+      "id": "video",
+      "packageName": "@devspace/harness-video",
+      "dir": "harnesses/video",
+      "port": 3106,
+      "currentVersion": "0.1.0",
+      "previousVersion": null,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "notes": "releases/0.1.0.md"
+        }
+      ]
+    },
+    {
+      "id": "presentations",
+      "packageName": "@devspace/harness-presentations",
+      "dir": "harnesses/presentations",
+      "port": 3107,
+      "currentVersion": "0.1.0",
+      "previousVersion": null,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "notes": "releases/0.1.0.md"
+        }
+      ]
+    },
+    {
+      "id": "finance",
+      "packageName": "@devspace/harness-finance",
+      "dir": "harnesses/finance",
+      "port": 3108,
+      "currentVersion": "0.1.0",
+      "previousVersion": null,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "notes": "releases/0.1.0.md"
+        }
+      ]
     }
   ]
 }

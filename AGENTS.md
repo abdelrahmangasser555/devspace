@@ -36,6 +36,7 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `packages/mcp-kit` — MCP auth through the API, registry, generated client configs, harness HTTP server
 - `packages/skills-kit` — canonical skill format, conversion, zip safety, workspace adapters, curated catalogue
 - `packages/brain-kit` — personal-brain layout, append-only daily logs, adapters, digest markdown, link checker
+- `packages/studio-kit` — video timelines, presentation decks, finance models, zip guards, and the on-demand render worker CLI
 - `harnesses` — registry, template, and harness servers
 - `harnesses/registry.json` — the one place harnesses are registered
 - `harnesses/_template` — generator source
@@ -44,6 +45,9 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `harnesses/servers-ops` — MCP tools for server health, logs, and analytics (port 3102)
 - `harnesses/skills` — MCP tools for the shared skills library and marketplace (port 3104)
 - `harnesses/brain` — MCP tools for the per-user personal brain (port 3105)
+- `harnesses/video` — MCP tools for FFmpeg timelines and on-demand video renders (port 3106)
+- `harnesses/presentations` — MCP tools for Marpit HTML, PDF, and PPTX decks (port 3107)
+- `harnesses/finance` — MCP tools for cash-basis models, scenarios, and XLSX export (port 3108)
 - `crates/desktop-session` — shared desktop keychain, API address, and API calls
 - `crates/node-agent` — Linux node agent for metrics, heartbeats, and logs
 - `crates/installer` — SSH installer for K3s, Kata, and Longhorn
@@ -101,7 +105,7 @@ Requirements: Node 22, pnpm 10 (`corepack enable`), Go 1.22+, a current stable R
 
    ```bash
    pnpm install
-   pnpm migrate        # applies 001-005, 010-016, 020-024, 030-031, 040, 050, 060
+   pnpm migrate        # applies 001-005, 010-016, 020-024, 030-031, 040, 050, 060, 070
    pnpm create-admin   # uses ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_NAME from .env
    pnpm seed           # optional demo users, servers, logs, quotas, releases, and curated skills
    ```
@@ -120,6 +124,9 @@ Requirements: Node 22, pnpm 10 (`corepack enable`), Go 1.22+, a current stable R
    | servers-ops harness | http://127.0.0.1:3102/mcp | `pnpm --filter @devspace/harness-servers-ops start` |
    | skills harness | http://127.0.0.1:3104/mcp | `pnpm --filter @devspace/harness-skills start` |
    | brain harness | http://127.0.0.1:3105/mcp | `pnpm --filter @devspace/harness-brain start` |
+   | video harness | http://127.0.0.1:3106/mcp | `pnpm --filter @devspace/harness-video start` |
+   | presentations harness | http://127.0.0.1:3107/mcp | `pnpm --filter @devspace/harness-presentations start` |
+   | finance harness | http://127.0.0.1:3108/mcp | `pnpm --filter @devspace/harness-finance start` |
 
    `pnpm dev` also starts every registered harness. Logs go to `tmp/logs/`. `bash scripts/start-harnesses.sh` starts only the harnesses.
 
@@ -161,7 +168,7 @@ Requirements: Node 22, pnpm 10 (`corepack enable`), Go 1.22+, a current stable R
 
 ### Ports
 
-API 3001, AI proxy 8080, mock CLIProxyAPI 8317, test-echo 3100, admin-control 3101, servers-ops 3102, skills 3104, brain 3105, MCP gateway 3200, cloud 3201, admin desktop Vite 1420, dev-box Vite 1421.
+API 3001, AI proxy 8080, mock CLIProxyAPI 8317, test-echo 3100, admin-control 3101, servers-ops 3102, skills 3104, brain 3105, video 3106, presentations 3107, finance 3108, MCP gateway 3200, cloud 3201, admin desktop Vite 1420, dev-box Vite 1421.
 
 ### Secrets and environment
 
@@ -199,6 +206,7 @@ API 3001, AI proxy 8080, mock CLIProxyAPI 8317, test-echo 3100, admin-control 31
 | 040-049 | Desktop OS | 040 |
 | 050-059 | Skills library and marketplace | 050 |
 | 060-069 | Personal brain | 060 |
+| 070-079 | Studio (video, presentations, finance) | 070 |
 
 Never edit an applied migration. Add a new file in your area's range. See `packages/db/migrations/README.md`.
 

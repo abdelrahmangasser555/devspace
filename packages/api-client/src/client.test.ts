@@ -141,6 +141,35 @@ test("brain methods call overview, project, log, money, and digest routes", asyn
   assert.equal(calls[9]?.path, "/v1/brain/digests/2026-12-31");
 });
 
+test("studio methods call jobs, streaming, video, presentations, and finance routes", async () => {
+  const calls: Array<{ path: string; init?: RequestInit }> = [];
+  const transport: ApiTransport = {
+    async request(path, init) {
+      calls.push({ path, init });
+      return jsonResponse(200, { jobs: [], items: [], job: { id: "sjb_1" }, project: { id: "v1" }, deck: { id: "d1" }, model: { id: "m1" } });
+    },
+  };
+  const client = createApiClient(transport);
+  await client.listStudioJobs({ limit: 10 });
+  await client.getStudioJob("sjb_1");
+  await client.cancelStudioJob("sjb_1");
+  await client.createStudioStreamTicket({ path: "/workspaces/a.mp4" });
+  await client.getStudioFileMeta("/workspaces/a.mp4");
+  await client.listStudioVideo();
+  await client.createStudioVideo({ title: "Demo" });
+  await client.renderStudioVideo("v1", { format: "mp4" });
+  await client.createStudioPresentation({ title: "Deck" });
+  await client.exportStudioPresentation("d1", { formats: ["html"] });
+  await client.createStudioFinanceModel({ title: "Model", assumptions: {} });
+  await client.getStudioFinanceActuals({ from: "2026-01-01" });
+  assert.equal(calls[0]?.path, "/v1/studio/jobs?limit=10");
+  assert.equal(calls[2]?.path, "/v1/studio/jobs/sjb_1/cancel");
+  assert.equal(calls[3]?.path, "/v1/studio/stream-ticket");
+  assert.equal(calls[6]?.path, "/v1/studio/video");
+  assert.equal(calls[8]?.path, "/v1/studio/presentations");
+  assert.match(calls[10]?.path ?? "", /\/v1\/studio\/finance\/models/);
+});
+
 test("failed responses become ApiError", async () => {
   const transport: ApiTransport = {
     async request() {

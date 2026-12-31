@@ -13,11 +13,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Chart widgets: disabled Recharts enter animations and SVG glow filters (CPU-heavy in software rendering).
 - Admin Logs polling slows to 30s while the document is hidden.
 - CI `desktop-perf` step: production bundle gzip budgets, forbidden ECharts chunk in dev-box, headless FPS/timing and blur-pause checks (`scripts/perf/`).
+- Desktop gzip budgets updated to the current intensive-work measured sizes (skills + brain UI on the main entry). Studio harnesses are not in the desktop JS.
 
 Current development version: **0.1.0**. No DevSpace version has been tagged or published as a release yet. Everything below is intended for the first release, **v0.1.0**. The existing `checkpoint/gaming-shell-v*` tags are development checkpoints, not releases.
 
 ### Added
 
+- Studio harnesses (video, presentations, finance): FFmpeg timelines, Marpit/PDF/PPTX decks, cash-basis finance models, a shared on-demand render job runner, Range streaming, MCP tools on ports 3106–3108, and Kata Job manifests. No styled players. See `docs/intensive-work/phase4-harnesses.md`.
 - Per-user personal brain: markdown knowledge base under `/workspaces/.devspace/brain`, rebuildable Postgres index, append-only daily logs, MCP tools (`harnesses/brain` on port 3105), and one cluster-level daily digest job.
 - Shared skills library and marketplace backend: canonical per-user `/workspaces/.devspace/skills` folder, format conversion in `@devspace/skills-kit`, catalogue/install/upload/admin-approval APIs, and a `skills` MCP harness on port 3104.
 - Explorer image and video previews, a projects-and-recents rail, and an opaque Explorer surface.

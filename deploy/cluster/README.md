@@ -19,6 +19,10 @@ This folder does **not** include a BuildKit or image-build service, and it does 
 - `longhorn/storageclass.yaml` — Longhorn V1, 2 replicas, `ReadWriteOnce`
 - `pods/openbot.yaml` and `pods/t3code.yaml` — on-demand pod templates
 - `jobs/brain-digest.yaml` — once-a-day CronJob that POSTs `/internal/brain/digest/run`
+- `jobs/studio-render.yaml` — on-demand Kata Job template for FFmpeg / deck / finance renders (no DevSpace token)
+- `jobs/studio-networkpolicy.yaml` — deny-all ingress and egress for `app: studio-render`
+- `jobs/studio-dispatch.yaml` — minute CronJob that POSTs `/internal/studio/jobs/dispatch`
+- `jobs/studio-reaper.yaml` — minute CronJob that POSTs `/internal/studio/jobs/reap`
 - `render.mjs` — fill user id, pinned node, and token secret name
 
 ```bash

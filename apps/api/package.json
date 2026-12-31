@@ -18,6 +18,7 @@
     "@devspace/db": "workspace:*",
     "@devspace/brain-kit": "workspace:*",
     "@devspace/skills-kit": "workspace:*",
+    "@devspace/studio-kit": "workspace:*",
     "@fastify/cors": "^11.0.1",
     "better-auth": "^1.3.7",
     "fastify": "^5.4.0",
