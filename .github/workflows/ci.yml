@@ -69,6 +69,8 @@ jobs:
         run: |
           pnpm --filter @devspace/db migrate
           pnpm --filter @devspace/api create-admin
+      - name: Build compiled Node services
+        run: pnpm node:build
       - name: End-to-end slice
         run: |
           pnpm --filter @devspace/mock-cliproxy start >/tmp/mock.log 2>&1 &

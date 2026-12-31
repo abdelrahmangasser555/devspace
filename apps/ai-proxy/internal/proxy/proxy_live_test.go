@@ -1085,3 +1085,157 @@ func TestTotalInflightLimitRejectsExtraRequests(t *testing.T) {
 		t.Fatalf("total in-flight rejection was not clear: %s", out)
 	}
 }
+
+func grokUpstream() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/chat/completions" && r.URL.Path != "/v1/responses" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"chat_live","object":"chat.completion","choices":[{"message":{"role":"assistant","content":"ok"}}],"usage":{"prompt_tokens":10,"completion_tokens":9}}`))
+	})
+}
+
+func TestGrokRequestMetersExactUsage(t *testing.T) {
+	pool := liveDB(t)
+	user := seedLiveUser(t, pool, "grok", 1_000_000)
+	proxy := startProxy(t, pool, grokUpstream())
+	body := []byte(`{"model":"grok-mock","stream":false,"max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`)
+	req, err := http.NewRequest(http.MethodPost, proxy.URL+"/grok/v1/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+user.token)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-DevSpace-Client", "g3-code")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status %d body %s", resp.StatusCode, out)
+	}
+	used, reserved, _ := waitSettled(t, pool, user.userID, "grok")
+	if reserved != 0 || used != 19 {
+		t.Fatalf("grok used=%d reserved=%d body=%s", used, reserved, out)
+	}
+	var client string
+	err = pool.QueryRow(context.Background(), `SELECT client FROM usage_records WHERE user_id = $1 AND provider = 'grok' ORDER BY created_at DESC LIMIT 1`, user.userID).Scan(&client)
+	if err != nil || client != "g3-code" {
+		t.Fatalf("client=%s err=%v", client, err)
+	}
+}
+
+func TestOpenRouterOffIs404(t *testing.T) {
+	pool := liveDB(t)
+	user := seedLiveUser(t, pool, "openrouter", 1_000)
+	t.Setenv("AI_PROXY_OPENROUTER", "")
+	proxy := startProxy(t, pool, grokUpstream())
+	req, err := http.NewRequest(http.MethodPost, proxy.URL+"/openrouter/v1/chat/completions", bytes.NewReader([]byte(`{"model":"grok-mock"}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+user.token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
+}
+
+func TestOpenRouterOnMeters(t *testing.T) {
+	pool := liveDB(t)
+	user := seedLiveUser(t, pool, "openrouter", 1_000_000)
+	t.Setenv("AI_PROXY_OPENROUTER", "1")
+	proxy := startProxy(t, pool, grokUpstream())
+	body := []byte(`{"model":"grok-mock","stream":false,"max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`)
+	req, err := http.NewRequest(http.MethodPost, proxy.URL+"/openrouter/v1/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+user.token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status %d body %s", resp.StatusCode, out)
+	}
+	used, reserved, _ := waitSettled(t, pool, user.userID, "openrouter")
+	if reserved != 0 || used != 19 {
+		t.Fatalf("openrouter used=%d reserved=%d", used, reserved)
+	}
+}
+
+func TestReadyAndMetrics(t *testing.T) {
+	pool := liveDB(t)
+	proxy := startProxy(t, pool, grokUpstream())
+	resp, err := http.Get(proxy.URL + "/ready")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("ready %d", resp.StatusCode)
+	}
+	_ = resp.Body.Close()
+	metrics, err := http.Get(proxy.URL + "/metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(metrics.Body)
+	_ = metrics.Body.Close()
+	if !bytes.Contains(body, []byte("devspace_ai_inflight")) {
+		t.Fatalf("metrics %s", body)
+	}
+}
+
+func TestFairShareOtherUserSucceedsWhileFlood(t *testing.T) {
+	pool := liveDB(t)
+	a := seedLiveUser(t, pool, "claude", 1_000_000)
+	b := seedLiveUser(t, pool, "claude", 1_000_000)
+	t.Setenv("AI_PROXY_MAX_INFLIGHT_PER_USER", "2")
+	t.Setenv("AI_PROXY_MAX_INFLIGHT", "64")
+	proxy := startProxy(t, pool, slowClaudeUpstream(50*time.Millisecond))
+	body := []byte(`{"model":"claude-mock","stream":false,"max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`)
+	var wg sync.WaitGroup
+	for i := 0; i < 40; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _, _ = postClaude(proxy.URL, a.token, body)
+		}()
+	}
+	times := make([]time.Duration, 0, 8)
+	for i := 0; i < 8; i++ {
+		start := time.Now()
+		code, _, err := postClaude(proxy.URL, b.token, body)
+		elapsed := time.Since(start)
+		if err != nil || code != http.StatusOK {
+			t.Fatalf("user B status %d err %v", code, err)
+		}
+		times = append(times, elapsed)
+	}
+	wg.Wait()
+	sortDurations(times)
+	p95 := times[(len(times)*95)/100]
+	if p95 > 200*time.Millisecond {
+		t.Fatalf("user B p95 %s", p95)
+	}
+}
+
+func sortDurations(values []time.Duration) {
+	for i := 1; i < len(values); i++ {
+		for j := i; j > 0 && values[j] < values[j-1]; j-- {
+			values[j], values[j-1] = values[j-1], values[j]
+		}
+	}
+}

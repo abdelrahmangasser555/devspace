@@ -8,6 +8,7 @@ import {
   type LauncherInstallMode,
 } from "@devspace/contracts";
 import { env as apiEnv } from "../env.js";
+import { layoutEnv } from "@devspace/workspace";
 import { aiProxyUrl, brainDirVirtual, mcpGatewayUrl, skillsDirVirtual, workspaceRootFor } from "./paths.js";
 
 const REPO_ROOT = path.resolve(fileURLToPath(new URL("../../../../", import.meta.url)));
@@ -265,6 +266,7 @@ export function spawnEnv(input: {
 }): NodeJS.ProcessEnv {
   const workspace = workspaceRootFor(input.userId);
   const apiUrl = process.env.DEVSPACE_API_URL?.trim() || (isFixtureEnabled() ? "" : `http://127.0.0.1:${apiEnv.port}`);
+  const layout = layoutEnv({ mcpGatewayUrl: mcpGatewayUrl(), aiProxyUrl: aiProxyUrl() });
   return {
     ...process.env,
     PORT: String(input.port),
@@ -272,7 +274,7 @@ export function spawnEnv(input: {
     DEVSPACE_APP_ID: input.appId,
     DEVSPACE_APP_NAME: launcherAppName(input.appId),
     DEVSPACE_USER_ID: input.userId,
-    DEVSPACE_WORKSPACE_ROOT: "/workspaces",
+    ...layout,
     DEVSPACE_WORKSPACES_DIR: workspace,
     DEVSPACE_SKILLS_DIR: skillsDirVirtual(),
     DEVSPACE_BRAIN_DIR: brainDirVirtual(),

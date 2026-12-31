@@ -8,7 +8,7 @@ process.env.BETTER_AUTH_SECRET ??= "test-secret-test-secret-test-secret-test";
 // Existing fixtures use local or .example MCP URLs; SSRF rejection is tested separately with this unset.
 process.env.ALLOW_PRIVATE_MCP_URLS = "true";
 process.env.CONNECTIONS_ENCRYPTION_KEY ??= "11".repeat(32);
-process.env.GATEWAY_INTERNAL_SECRET ??= "test-gateway-secret";
+process.env.GATEWAY_INTERNAL_SECRET = "test-gateway-secret";
 
 let TEST_DB = "";
 let base = "";

@@ -11,7 +11,7 @@ import { resetBrainRateLimits } from "./brain/rate-limit.js";
 import { userWorkspaceRoot } from "./skills/workspace.js";
 
 process.env.BETTER_AUTH_SECRET ??= "test-secret-test-secret-test-secret-test";
-process.env.GATEWAY_INTERNAL_SECRET ??= "test-gateway-secret";
+process.env.GATEWAY_INTERNAL_SECRET = "test-gateway-secret";
 
 let TEST_DB = "";
 let base = "";

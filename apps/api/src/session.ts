@@ -29,14 +29,15 @@ export async function loadSessionUser(
   const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
   if (!session?.user?.id) return null;
   const result = await pool.query(
-    `SELECT id, email, name, disabled, "companyId", "regionId", "isOwner",
-            "twoFactorEnforced", "twoFactorEnabled", "devboxEnabled"
-     FROM "user" WHERE id = $1`,
-    [session.user.id],
+    `SELECT u.id, u.email, u.name, u.disabled, u."companyId", u."regionId", u."isOwner",
+            u."twoFactorEnforced", u."twoFactorEnabled", u."devboxEnabled", s."createdAt" AS session_created
+     FROM "user" u
+     LEFT JOIN session s ON s.id = $2
+     WHERE u.id = $1`,
+    [session.user.id, session.session.id],
   );
   const row = result.rows[0];
   if (!row) return null;
-  const created = await pool.query(`SELECT "createdAt" FROM session WHERE id = $1`, [session.session.id]);
   return {
     id: row.id,
     email: row.email,
@@ -48,7 +49,7 @@ export async function loadSessionUser(
     twoFactorEnforced: row.twoFactorEnforced,
     twoFactorEnabled: row.twoFactorEnabled,
     devboxEnabled: row.devboxEnabled,
-    sessionCreatedAt: created.rows[0]?.createdAt ? new Date(created.rows[0].createdAt) : new Date(0),
+    sessionCreatedAt: row.session_created ? new Date(row.session_created) : new Date(0),
   };
 }
 

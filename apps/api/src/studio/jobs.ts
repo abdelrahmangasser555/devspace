@@ -1,9 +1,9 @@
-import { promises as fs } from "node:fs";
+import { existsSync, promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Pool } from "pg";
-import { STUDIO_LIMITS, runWorkerJob, spawnArgv, killTree, commandAvailable } from "@devspace/studio-kit";
+import { STUDIO_LIMITS, spawnArgv, killTree, commandAvailable } from "@devspace/studio-kit";
 import { appendBrainLog } from "../brain/workspace.js";
 import { claimNextJob, finishJob, getJob, type JobRow } from "./store.js";
 
@@ -145,7 +145,7 @@ async function runClaimed(pool: Pool, job: JobRow): Promise<void> {
                 };
               },
             })
-          : await runWorkerJob({
+          : await (await import("@devspace/studio-kit/worker")).runWorkerJob({
               kind: job.kind,
               workDir,
               outputDir,
@@ -211,7 +211,29 @@ export async function dispatchStudioJobs(pool: Pool): Promise<{ claimed: boolean
   return { claimed: true };
 }
 
-/** Same worker CLI the Kata Job runs (`packages/studio-kit/src/worker.ts`). */
+function walkToRepo(startDir: string): string {
+  let dir = startDir;
+  for (let i = 0; i < 10; i += 1) {
+    if (existsSync(path.join(dir, "pnpm-workspace.yaml"))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return path.resolve(startDir, "../../../..");
+}
+
+function findStudioWorker(): string {
+  const repo = walkToRepo(path.dirname(fileURLToPath(import.meta.url)));
+  const compiled = path.join(repo, "packages/studio-kit/dist/worker.js");
+  return existsSync(compiled) ? compiled : "";
+}
+
+function findStudioWorkerSource(): string {
+  const repo = walkToRepo(path.dirname(fileURLToPath(import.meta.url)));
+  return path.join(repo, "packages/studio-kit/src/worker.ts");
+}
+
+/** Same worker CLI the Kata Job runs (`packages/studio-kit/dist/worker.js`). */
 async function runLocalWorker(args: {
   kind: string;
   workDir: string;
@@ -225,8 +247,11 @@ async function runLocalWorker(args: {
     jobFile,
     JSON.stringify({ kind: args.kind, workDir: args.workDir, outputDir: args.outputDir, payload: args.payload }),
   );
-  const workerPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../packages/studio-kit/src/worker.ts");
-  const spawned = spawnArgv(process.execPath, [...process.execArgv, workerPath, jobFile], {
+  const distWorker = process.env.DEVSPACE_STUDIO_WORKER || findStudioWorker();
+  const workerArgv = distWorker
+    ? ["--max-old-space-size=192", "--max-semi-space-size=8", distWorker, jobFile]
+    : [...process.execArgv, findStudioWorkerSource(), jobFile];
+  const spawned = spawnArgv(process.execPath, workerArgv, {
     timeoutMs: args.timeoutMs,
     cwd: args.workDir,
   });

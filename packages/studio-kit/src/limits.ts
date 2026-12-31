@@ -1,3 +1,5 @@
+import { LAYOUT } from "@devspace/workspace";
+
 export const STUDIO_LIMITS = {
   maxSlugLength: 63,
   maxTitleLength: 200,
@@ -80,5 +82,5 @@ export const JOB_KINDS = [
 
 export const JOB_STATES = ["queued", "running", "succeeded", "failed", "cancelled"] as const;
 
-export const HIDDEN_STUDIO_ROOT = ".devspace/studio";
-export const CACHE_ROOT = ".devspace/cache/studio";
+export const HIDDEN_STUDIO_ROOT = LAYOUT.studio;
+export const CACHE_ROOT = `${LAYOUT.cache}/studio`;

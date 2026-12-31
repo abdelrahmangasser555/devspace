@@ -105,8 +105,8 @@ before(async () => {
 });
 
 after(async () => {
+  // buildApp owns this pool and ends it on close.
   await closeApp();
-  await pool.end();
 });
 
 test("latest platform release is 404 until published", async () => {

@@ -1,0 +1,14 @@
+# Files here must live in this directory: kustomize refuses `../` from a base.
+# Keep CronJob copies in sync with ../jobs (kustomize-check.mjs asserts this).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: devspace
+resources:
+  - namespace.yaml
+  - runtimeclass.yaml
+  - limitrange.yaml
+  - resourcequota.yaml
+  - jobs/brain-digest.yaml
+  - jobs/studio-dispatch.yaml
+  - jobs/studio-reaper.yaml
+  - jobs/studio-networkpolicy.yaml

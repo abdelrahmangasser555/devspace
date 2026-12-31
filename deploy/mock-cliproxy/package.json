@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx src/index.ts",
-    "start": "tsx src/index.ts",
+    "start": "node --max-old-space-size=32 --max-semi-space-size=2 dist/index.js",
+    "build": "node ../../scripts/build-node.mjs src/index.ts dist",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --test src/*.test.ts"

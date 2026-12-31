@@ -1,4 +1,6 @@
 import http from "node:http";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { createPool, loadRootEnv, newId, type DbPool } from "@devspace/db";
@@ -138,9 +140,14 @@ async function handleCloudRequest(
   res: http.ServerResponse,
 ): Promise<void> {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
-    if (url.pathname === "/health") {
+    if (url.pathname === "/health" || url.pathname === "/ready") {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ ok: true, service: cloudName() }));
+      return;
+    }
+    if (url.pathname === "/metrics") {
+      res.writeHead(200, { "content-type": "text/plain; version=0.0.4" });
+      res.end(`# TYPE devspace_http_inflight gauge\ndevspace_http_inflight 0\n`);
       return;
     }
     if (url.pathname !== "/mcp") {
@@ -214,9 +221,17 @@ export async function buildCloud(options: CloudOptions = {}) {
   };
 }
 
-const invoked = /[/\\]cloud[/\\]/.test(process.argv[1] ?? "");
-const shouldStart = process.env.CLOUD_START === "1" || process.env.npm_lifecycle_event === "start";
-if (invoked && shouldStart) {
+function isDirectRun(): boolean {
+  const entry = process.argv[1];
+  if (!entry || process.env.NODE_ENV === "test" || process.env.CLOUD_START === "0") return false;
+  try {
+    return import.meta.url === pathToFileURL(path.resolve(entry)).href;
+  } catch {
+    return /[/\\]cloud[/\\]/.test(entry) && !/\.test\.[cm]?[jt]s$/.test(entry);
+  }
+}
+
+if (isDirectRun()) {
   loadRootEnv();
   const port = Number(process.env.CLOUD_PORT ?? 3201);
   const cloud = await buildCloud();

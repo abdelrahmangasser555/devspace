@@ -6,4 +6,4 @@ The gateway checks that token through `apps/api`. It loads the user's stored con
 
 This app does not sign users in, store pooled AI credentials, or open Postgres. Connection secrets stay encrypted in the API database.
 
-Start with `MCP_GATEWAY_START=1` or `pnpm --filter @devspace/mcp-gateway start`. Default port is `3200`. The MCP endpoint is `POST /mcp`.
+`pnpm --filter @devspace/mcp-gateway dev` uses tsx. Production/cluster is `pnpm --filter @devspace/mcp-gateway build` then `start` (`node dist/index.js` with V8 heap caps). Running `node dist/index.js` listens unless `MCP_GATEWAY_START=0` or `NODE_ENV=test`. Default port is `3200`. The MCP endpoint is `POST /mcp`.

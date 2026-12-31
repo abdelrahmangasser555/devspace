@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Production/CI start: compiled `node dist/index.js`. Run `pnpm node:build` first.
+# Local development uses `pnpm dev` (tsx), not this script.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

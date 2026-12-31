@@ -36,7 +36,7 @@
   - Antigravity may be added later.
   - No API credits at the start.
   - Later, DevSpace subscriptions will include a separate API quota backed by OpenRouter or a similar provider. Each user gets one or more DevSpace API keys, mainly for the apps they build, and can still use OpenRouter directly if they want.
-  - **Current G3 Code state (verified 2026-12-27 against [`t3code` `devspace` `docs/devspace/README.md`](https://github.com/abdelrahmangasser555/t3code/blob/devspace/docs/devspace/README.md)):** pooled mode currently documents only Claude and Codex (`DEVSPACE_DEFAULT_PROVIDER` is `claude` or `codex`; Claude uses `/anthropic/v1/messages` and Codex uses `/codex/v1/responses`). Grok Build integration is still pending. This monorepo's `apps/ai-proxy` currently forwards only Claude and Codex as well.
+  - **Current G3 Code state (verified 2026-12-27 against [`t3code` `devspace` `docs/devspace/README.md`](https://github.com/abdelrahmangasser555/t3code/blob/devspace/docs/devspace/README.md)):** pooled mode currently documents Claude and Codex (`DEVSPACE_DEFAULT_PROVIDER` is `claude` or `codex`; Claude uses `/anthropic/v1/messages` and Codex uses `/codex/v1/responses`). This monorepo's `apps/ai-proxy` also forwards Grok Build at `/grok/v1/chat/completions` and `/grok/v1/responses`. OpenRouter stays off unless `AI_PROXY_OPENROUTER=1`. Criteria: `docs/intensive-work/phase7-cluster-proxy.md`.
 - **Database (locked 2026-12-27):**
   - Keep Neon for development.
   - Start production with self-hosted Postgres on the owner's cluster, to evaluate self-hosting and compare latency.
@@ -105,8 +105,9 @@ cp .env.example .env
 pnpm install
 pnpm migrate        # applies packages/db/migrations/*
 pnpm create-admin   # creates initial owner from .env
-pnpm dev            # starts API (3001), ai-proxy (8080), mock-cliproxy (8317),
-                    # mcp-gateway (3200), cloud (3201), and all harnesses (3100-3105)
+pnpm dev            # tsx: API (3001), ai-proxy (8080), mock-cliproxy (8317),
+                    # mcp-gateway (3200), cloud (3201), and all harnesses (3100-3108)
+pnpm node:build     # esbuild dist/ for production start (`node dist/index.js`)
 ```
 
 ### Running OS Dev Box & Admin Desktop
@@ -156,7 +157,8 @@ Roughly **50%+ of the v1 foundation** is built and verified:
   - Both desktop canvas widgets AND live scaled Widgets drawer previews render the active theme's distinct UI, with snap-to-grid drag, resize, and animated trash-can removal.
 - **Real OS Explorer:** Backed by real API filesystem routes (`apps/api/src/routes/desktop.ts`), supporting navigation, editing, and preview.
 - **RBAC, Identity & Admin Control:** Email/password + 2FA, region-scoped roles, User Management pods with live PowerBarMeter quota sliders, Device X-Ray telemetry, Logs, and Releases screens.
-- **Go `ai-proxy` & MCP Gateway:** Working Go proxy with rate limits/usage tracking, custom MCP gateway (`apps/mcp-gateway`), and registered harnesses (`test-echo`, `admin-control`, `servers-ops`, `skills` on 3104, `brain` on 3105, `video` on 3106, `presentations` on 3107, `finance` on 3108).
+- **Go `ai-proxy` & MCP Gateway:** Working Go proxy with rate limits/usage tracking, Grok Build (`/grok/`), fair-share, custom MCP gateway (`apps/mcp-gateway`), and registered harnesses (`test-echo`, `admin-control`, `servers-ops`, `skills` on 3104, `brain` on 3105, `video` on 3106, `presentations` on 3107, `finance` on 3108).
+- **Cluster storage (branch `intensive-work-07-cluster-proxy`):** One `@devspace/workspace` layout, kustomize overlays (laptop / Roushdy / VPS), doctor, simulated idle wake, `/ready`+`/metrics`, in-process LRU, usage-by-client indexes, and compiled Node production runtime (`node dist/index.js`, no tsx). Criteria: `docs/intensive-work/phase7-cluster-proxy.md`.
 - **Shared skills library (backend only, branch `intensive-work-02-skills`):** Canonical per-user `/workspaces/.devspace/skills`, format conversion, catalogue/install/upload/admin-approval APIs, no marketplace UI. Criteria: `docs/intensive-work/phase2-skills.md`.
 - **Personal brain (backend only, branch `intensive-work-03-brain`):** Per-user markdown knowledge base at `/workspaces/.devspace/brain`, rebuildable Postgres index (`060_brain.sql`), append-only daily logs, MCP tools, and one cluster-level digest CronJob. No styled UI. Criteria: `docs/intensive-work/phase3-brain.md`.
 - **Studio harnesses (backend only, branch `intensive-work-04-harnesses`):** Video (FFmpeg JSON timeline), presentations (Marpit/pdf-lib/PptxGenJS), finance (cash-basis model + XLSX), shared on-demand jobs, Range streaming, Kata Job + deny-egress NetworkPolicy. Styled players on `intensive-work-04b-players`. OSS engines on `intensive-work-04c-oss-engines` (Marp Core/CLI, ExcelJS, IronCalc). Criteria: `docs/intensive-work/phase4-harnesses.md`, `phase4-players.md`, `phase4c-oss-engines.md`.
@@ -179,8 +181,8 @@ Skills marketplace UI, brain UI, and studio players live on `intensive-work`. St
    - Unify the `t3code` and `g3-code` release identifiers between `apps/api/src/routes/admin-releases.ts` and `apps/api/src/routes/desktop.ts`, and replace the development `:devspace` image tags with pinned digests.
    - Optionally automate GitHub Release creation with a tag-triggered workflow that runs `lint-types-test`. Pushing workflow files requires GitHub `workflow` permission; releases are currently created with the manual procedure in the `versioning` skill.
 2. **Cluster Storage & Workspace Alignment (`deploy/cluster` + `apps/api` + `apps/dev-box`):**
-   - Longhorn RWX `/workspaces` templates and skills/brain/MCP env are on `intensive-work-05-launcher`. Remaining: apply them on the owner's cluster, pin image digests, and add Explorer auto-refresh / file-watch so edits by Devsist or G3 Code appear without manual refresh.
-   - Standardize remaining workspace root env naming across the two forks (`DEVSPACE_WORKSPACE_ROOT` vs `DEVSPACE_WORKSPACES_DIR`) — listed in the phase 5 fork-change list.
+   - Canonical layout, doctor, kustomize overlays, PVC quotas, snapshot CronJobs, and simulated wake are on `intensive-work-07-cluster-proxy`. Remaining: apply overlays on the owner's cluster, pin image digests, and add Explorer auto-refresh / file-watch so edits by Devsist or G3 Code appear without manual refresh.
+   - Standardize remaining workspace root env naming across the two forks (`DEVSPACE_WORKSPACE_ROOT` vs `DEVSPACE_WORKSPACES_DIR`) — listed in the phase 5 fork-change list. Dev Box usage/quota screens still need to call `GET /v1/usage` and `GET /v1/workspace` (no UI in this branch).
 3. **Real MCP Harnesses & Cloud Component (`apps/mcp-gateway`, `apps/cloud`, `harnesses/`):**
    - Implement remote wake-on-demand G3 Code MCP gateway endpoints (`/v1/devbox/apps/g3-code/mcp` and `/wake`).
    - Build real Google Drive and GitHub MCP harnesses with OAuth token storage via `/v1/connections`.

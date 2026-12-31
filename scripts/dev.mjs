@@ -139,13 +139,13 @@ process.on("SIGTERM", () => {
 });
 process.on("exit", stopChildren);
 
-start("mock", "pnpm", ["--filter", "@devspace/mock-cliproxy", "start"]);
-start("api", "pnpm", ["--filter", "@devspace/api", "start"]);
+start("mock", "pnpm", ["--filter", "@devspace/mock-cliproxy", "dev"]);
+start("api", "pnpm", ["--filter", "@devspace/api", "dev"]);
 start("proxy", proxyPath, []);
-start("cloud", "pnpm", ["--filter", "@devspace/cloud", "start"]);
-start("gateway", "pnpm", ["--filter", "@devspace/mcp-gateway", "start"]);
+start("cloud", "pnpm", ["--filter", "@devspace/cloud", "dev"]);
+start("gateway", "pnpm", ["--filter", "@devspace/mcp-gateway", "dev"]);
 for (const harness of loadHarnesses()) {
-  start(`harness-${harness.id}`, "pnpm", ["--filter", harness.packageName, "start"], {
+  start(`harness-${harness.id}`, "pnpm", ["--filter", harness.packageName, "dev"], {
     MCP_HARNESS_PORT: String(harness.port),
     API_URL: process.env.API_URL ?? `http://127.0.0.1:${process.env.API_PORT ?? 3001}`,
   });

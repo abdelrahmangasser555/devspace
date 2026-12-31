@@ -1,47 +1,56 @@
 import path from "node:path";
-import { userWorkspaceRoot } from "../skills/workspace.js";
+import {
+  LAYOUT,
+  VIRTUAL_ROOT,
+  layoutEnv,
+  userWorkspaceRoot,
+  virtualPath,
+  virtualToRelative,
+  WorkspaceError,
+} from "@devspace/workspace";
 import { LauncherError } from "./error.js";
 
-const WORKSPACES = "/workspaces";
-
 export function workspaceRootFor(userId: string): string {
-  return userWorkspaceRoot(userId);
+  try {
+    return userWorkspaceRoot(userId);
+  } catch (err) {
+    if (err instanceof WorkspaceError) throw new LauncherError("invalid_path", err.message, err.status);
+    throw err;
+  }
 }
 
 export function assertWorkspaceVirtualPath(userId: string, virtual: string): { virtual: string; absolute: string } {
-  if (typeof virtual !== "string" || !virtual.startsWith(WORKSPACES)) {
-    throw new LauncherError("invalid_path", "Path must be under /workspaces.", 400);
+  try {
+    const relative = virtualToRelative(virtual);
+    const root = path.resolve(workspaceRootFor(userId));
+    const absolute = path.resolve(root, ...relative.split("/").filter(Boolean));
+    return { virtual: relative ? virtualPath(...relative.split("/")) : VIRTUAL_ROOT, absolute };
+  } catch (err) {
+    if (err instanceof WorkspaceError) throw new LauncherError("invalid_path", err.message, 400);
+    throw err;
   }
-  if (virtual.includes("\0") || virtual.includes("\\")) {
-    throw new LauncherError("invalid_path", "Path is not allowed.", 400);
-  }
-  const rel = virtual.slice(WORKSPACES.length).replace(/^\/+/, "");
-  const parts = rel.split("/").filter(Boolean);
-  if (parts.some((part) => part === ".." || part === ".")) {
-    throw new LauncherError("invalid_path", "Path must stay inside /workspaces.", 400);
-  }
-  const root = path.resolve(workspaceRootFor(userId));
-  const absolute = path.resolve(root, ...parts);
-  const prefix = root.endsWith(path.sep) ? root : root + path.sep;
-  if (absolute !== root && !absolute.startsWith(prefix)) {
-    throw new LauncherError("invalid_path", "Path must stay inside /workspaces.", 400);
-  }
-  const safeVirtual = parts.length ? `${WORKSPACES}/${parts.join("/")}` : WORKSPACES;
-  return { virtual: safeVirtual, absolute };
 }
 
 export function skillsDirVirtual(): string {
-  return "/workspaces/.devspace/skills";
+  return virtualPath(LAYOUT.skills);
 }
 
 export function brainDirVirtual(): string {
-  return "/workspaces/.devspace/brain";
+  return virtualPath(LAYOUT.brain);
+}
+
+export function studioDirVirtual(): string {
+  return virtualPath(LAYOUT.studio);
+}
+
+export function launcherDirVirtual(): string {
+  return virtualPath(LAYOUT.launcher);
 }
 
 export function mcpGatewayUrl(): string {
-  return process.env.DEVSPACE_MCP_GATEWAY_URL ?? "http://127.0.0.1:3200/mcp";
+  return layoutEnv().DEVSPACE_MCP_GATEWAY_URL;
 }
 
 export function aiProxyUrl(): string {
-  return process.env.DEVSPACE_AI_PROXY_URL ?? process.env.AI_PROXY_URL ?? "http://127.0.0.1:8080";
+  return layoutEnv().DEVSPACE_AI_PROXY_URL;
 }
