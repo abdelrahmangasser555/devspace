@@ -1,0 +1,36 @@
+# Minute dispatcher so a crashed API still drains queued studio jobs.
+# The live API also drains on insert via setImmediate (idle cost zero).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: studio-dispatch
+  namespace: devspace
+spec:
+  schedule: "* * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: dispatch
+              image: curlimages/curl:8.5.0
+              env:
+                - name: API_URL
+                  value: http://devspace-api.devspace.svc:3001
+                - name: GATEWAY_INTERNAL_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: devspace-api
+                      key: GATEWAY_INTERNAL_SECRET
+              command: ["sh", "-c"]
+              args:
+                - >
+                  curl -fsS -X POST "$API_URL/internal/studio/jobs/dispatch"
+                  -H "content-type: application/json"
+                  -H "X-Devspace-Gateway-Secret: $GATEWAY_INTERNAL_SECRET"
+                  -d "{}"
