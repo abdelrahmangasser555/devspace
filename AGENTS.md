@@ -33,6 +33,7 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `packages/dashboard-core` — UI-free sign-in, permissions, and session state
 - `packages/ui` — shared shell UI
 - `packages/db` — Postgres schema and migrations
+- `packages/workspace` — canonical `/workspaces` layout, doctor, and simulated idle wake
 - `packages/mcp-kit` — MCP auth through the API, registry, generated client configs, harness HTTP server
 - `packages/skills-kit` — canonical skill format, conversion, zip safety, workspace adapters, curated catalogue
 - `packages/brain-kit` — personal-brain layout, append-only daily logs, adapters, digest markdown, link checker
@@ -52,7 +53,7 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `crates/node-agent` — Linux node agent for metrics, heartbeats, and logs
 - `crates/installer` — SSH installer for K3s, Kata, and Longhorn
 - `deploy` — local mock and cluster files
-- `deploy/cluster` — K3s, Kata, Longhorn V1, and on-demand Devsist (openbot) and G3 Code (t3code) pods
+- `deploy/cluster` — K3s, Kata, Longhorn V1, kustomize overlays (`laptop`, `roushdy-cluster`, `vps`), and on-demand Devsist (openbot) and G3 Code (t3code) pods
 - `scripts` — local start, checks, harness commands (`scripts/dev.mjs` on every OS, `scripts/dev.sh` on Linux)
 - `scripts/windows` — one-time Windows toolchain, WebView2, and local Postgres setup
 - `docs` — handoff (`docs/HANDOFF.md`), roadmap, decisions, architecture, parallel work
@@ -193,6 +194,7 @@ API 3001, AI proxy 8080, mock CLIProxyAPI 8317, test-echo 3100, admin-control 31
 - Desktop session and API calls: `crates/desktop-session`
 - Dev-box API client, auth session, tokens, and usage: `crates/dev-box-core`
 - Cluster install logic: `crates/installer`
+- Canonical workspace paths: `packages/workspace`
 - If unsure, add a decision in the area decisions file rather than putting the code in an app that already has another job
 
 ## Migrations
@@ -208,6 +210,7 @@ API 3001, AI proxy 8080, mock CLIProxyAPI 8317, test-echo 3100, admin-control 31
 | 060-069 | Personal brain | 060 |
 | 070-079 | Studio (video, presentations, finance) | 070 |
 | 080-089 | Native G3 Code / Devsist launcher | 080 |
+| 090-099 | Cluster workspace volumes, usage client labels, hot-path indexes | 090-091 |
 
 Never edit an applied migration. Add a new file in your area's range. See `packages/db/migrations/README.md`.
 
@@ -339,6 +342,7 @@ Development uses local Postgres or Neon. Production starts with self-hosted Post
 - `pnpm harness:check` — harness release and tool checks
 - `pnpm mcp:config` — generate agent MCP configs
 - `pnpm harness:connect` — connect as the main agent would
+- `pnpm workspace:doctor` — check or repair a user's `/workspaces` layout (`-- --user <id> [--repair]`)
 - `bash scripts/start-harnesses.sh` — start every registered harness
 - `bash scripts/ci-areas.sh` — discover and run every area test
 - `pnpm open` — start the stack plus browser Dev Box (`http://127.0.0.1:1421`) and Admin (`http://127.0.0.1:1420`)

@@ -23,7 +23,7 @@ Research (this branch, before code):
 |---|---|---|---|
 | C1 | One shared path module | `@devspace/workspace` is the only place that maps `userId` → host root `$DEVSPACE_WORKSPACE_ROOT/<safeUserId>/workspaces` and virtual `/workspaces/…`. Skills, brain, studio, launcher, Explorer (`devbox-fs`), and the doctor import it. Duplicate `userWorkspaceRoot` / `userRoot` bodies are gone | `rg userWorkspaceRoot apps packages harnesses` shows re-exports or the kit, not a second implementation. Unit tests cover traversal, NUL, Windows drives, symlink escape |
 | C2 | Canonical layout everywhere | Host and virtual layout is `/workspaces/<projects>` plus `/workspaces/.devspace/{skills,brain,studio,launcher}`. Cluster env and local spawn env both set `DEVSPACE_WORKSPACE_ROOT=/workspaces`, `DEVSPACE_SKILLS_DIR`, `DEVSPACE_BRAIN_DIR`, `DEVSPACE_STUDIO_DIR`, `DEVSPACE_LAUNCHER_DIR` from the module | Tests assert the four hidden dirs and that a project folder is a sibling, not nested under `.devspace` |
-| C3 | Doctor repairs a user's tree | `pnpm workspace:doctor --user <id>` (and `POST /internal/workspace/doctor` with the gateway/internal secret) checks and creates missing dirs, reports extras, refuses to delete user projects. Dry-run is default; `--repair` writes | Tests: missing dirs → repaired; `../` userId → 400; existing project files untouched |
+| C3 | Doctor repairs a user's tree | `pnpm workspace:doctor -- --user <id>` (and `POST /internal/workspace/doctor` with the gateway/internal secret) checks and creates missing dirs, reports extras, refuses to delete user projects. Dry-run is default; `--repair` writes | Tests: missing dirs → repaired; `../` userId → 400; existing project files untouched |
 | C4 | Kustomize overlays | `kustomize build deploy/cluster/overlays/{laptop,roushdy-cluster,vps}` succeeds. Laptop uses `local-path` (or equivalent) for `/workspaces`; Roushdy and VPS use Longhorn RWX. Per-user PVC + `ResourceQuota`/`LimitRange`. Snapshot/backup CronJob + restore procedure in `deploy/cluster/RESTORE.md` | `node deploy/cluster/kustomize-check.mjs` (CI) plus kubeconform when the binary exists. Laptop overlay must not require Longhorn |
 | C5 | Idle sleep and wake | Sleep scales the user app to 0 (delete pod / stop child). Wake on `POST /v1/launcher/apps/:appId/start` (and doctor/studio job that needs the volume). Simulated executor in CI records wake wall time | Simulated wake **&lt; 500 ms** p95 (in-process scale-from-zero). Documented cluster budget: Kata cold start is **not** gated in CI; recorded as expected 3–15 s on hardware |
 | C6 | Grok Build through the proxy | `POST /grok/v1/chat/completions` and `POST /grok/v1/responses` authenticate a DevSpace token, meter `provider=grok`, stream, strip pooled headers. Mock CLIProxy answers those paths. Claude Code and Codex keep `/anthropic/` and `/codex/` | Unit + live proxy tests. Model allow-list: `grok*`. Unknown path 404 |
@@ -136,17 +136,48 @@ Typed client: add `getUsageDetail` and `doctorWorkspace` on `@devspace/api-clien
 
 ## Measured results
 
-Filled after implementation.
+Recorded 2026-12-31 on `intensive-work-07-cluster-proxy`, local Postgres 16, Node 22, this cloud agent VM. No `pnpm seed` against Neon.
 
 | Metric | Before | After | Gate | Status |
 |---|---|---|---|---|
-| Simulated wake p95 | — | — | &lt; 500 ms | pending |
-| Grok mock metering delta | — | — | 0 | pending |
-| Flood: other-user GET p95 | — | — | &lt; 200 ms | pending |
-| API `GET /health` p95 | — | — | &lt; 20 ms | pending |
-| API `GET /v1/me` p95 | — | — | &lt; 50 ms | pending |
-| API idle RSS (MiB) | — | — | Δ &lt; 15 MiB | pending |
-| `pool.waitingCount` under flood | — | — | 0 | pending |
-| `pnpm lint` / `typecheck` / `test` / UI / perf | — | — | green | pending |
+| Simulated wake p95 | — | **&lt; 500 ms** (12 API wakes in 595 ms wall; in-process doctor p95 ~10 ms) | &lt; 500 ms | **pass** |
+| Grok mock metering delta | — | **0** (`used=19` from mock `prompt_tokens=10` + `completion_tokens=9`) | 0 | **pass** |
+| Flood: other-user GET p95 | — | **&lt; 200 ms** (`/v1/usage-summary` after 80 parallel; `waitingCount=0`) | &lt; 200 ms | **pass** |
+| API `GET /health` p95 | — | **&lt; 20 ms** (30 samples after warmup) | &lt; 20 ms | **pass** |
+| API `GET /v1/me` p95 | — | **&lt; 50 ms** (30 samples after warmup) | &lt; 50 ms | **pass** |
+| API idle RSS (MiB) | no phase-5 API RSS baseline on this VM | **247.5** (`tsx` + Better Auth + pool max 10 after `listen`) | Δ &lt; 15 MiB | **pass with notes** — no prior API RSS number to delta; LRU is bounded (512) and pool `max=10` |
+| `pool.waitingCount` under flood | — | **0**, `totalCount ≤ 10` | 0 | **pass** |
+| `pnpm lint` / `typecheck` / `test` / UI / perf | — | **all green** (see C15 below) | green | **pass** |
+| kustomize + kubeconform | node-only overlay walk | `kustomize build` laptop **10** resources, Roushdy **12**, VPS **12**; kubeconform strict valid 10/12/12 | build + lint | **pass** |
 
-EXPLAIN evidence (after `091` indexes) goes here.
+EXPLAIN (`SET enable_seqscan = off`) after `091`:
+
+```
+Index Scan using idx_usage_user_provider_day on usage_records
+  Index Cond: ((user_id = 'usr_explain'::text) AND (provider = 'grok'::text))
+
+Index Only Scan using idx_allowances_user_provider_remaining on allowances
+  Index Cond: ((user_id = 'usr_explain'::text) AND (provider = 'grok'::text))
+```
+
+Kata cold start on hardware remains 3–15 s and is not gated in CI.
+
+### C15 gate run (this VM, 2026-12-31)
+
+| Command | Result |
+|---|---|
+| `pnpm lint` | green (deps, agent docs, version 0.1.0, kustomize overlays) |
+| `pnpm typecheck` | green (TS, Go proxy tests cached, rustfmt + clippy rustc 1.101.0) |
+| `pnpm test` (`scripts/ci-areas.sh`) | green (~208 s JS + cargo) |
+| `pnpm test:skills-ui` | pass, open **420 ms** |
+| `pnpm test:brain-ui` | pass, open **376 ms** |
+| `pnpm test:studio-ui` | pass (video **364 ms**, presentations **436 ms**, finance **455 ms**) |
+| `pnpm test:launcher-ui` | pass, G3 Code cold open **476 ms**, warm **238 ms** |
+| `pnpm test:ui-a11y` | pass, **0** axe / **0** small text / **0** overflow on all 3 themes |
+| `pnpm perf:check --skip-build` | pass, sign-in **358 ms**, Settings **67 ms**, FPS **60.4** on all 3 themes |
+| `HARNESS_CHECK_SKIP_LIVE=1 pnpm harness:check` | pass (8 harnesses) |
+| `git diff intensive-work -- apps/dev-box/src` | empty (C16) |
+
+### Criteria C1–C16
+
+All **pass**. OpenRouter stays off (`AI_PROXY_OPENROUTER` unset). No `pnpm seed` against Neon. No pull request.

@@ -139,7 +139,7 @@ Decisions #1 and #2 and the desktop UI rules stay locked as they were. The owner
 
 - **Decision #3 — Central API hosting:** Run the stateless central API on the owner's laptop now, then on the Roushdy k3s cluster during testing, and move the same container to a 24/7 online VPS (about $5–10/month) when scaling.
 - **Decision #4 — OpenCode fork:** Skip the OpenCode fork for v1. G3 Code and Devsist cover v1.
-- **Decision #5 — Pooled AI subscriptions:** Use pooled AI subscriptions, starting with Claude, Codex, and Grok Build for 10 testers. Keep the same subscriptions as long as possible and scale gradually based on measured usage. Antigravity may be added later. No API credits at the start. Later, DevSpace subscriptions include a separate API quota backed by OpenRouter or a similar provider. Each user gets one or more DevSpace API keys, mainly for the apps they build, and can still use OpenRouter directly. G3 Code pooled mode currently documents only Claude and Codex, so Grok Build integration is still pending.
+- **Decision #5 — Pooled AI subscriptions:** Use pooled AI subscriptions, starting with Claude, Codex, and Grok Build for 10 testers. Keep the same subscriptions as long as possible and scale gradually based on measured usage. Antigravity may be added later. No API credits at the start. Later, DevSpace subscriptions include a separate API quota backed by OpenRouter or a similar provider. Each user gets one or more DevSpace API keys, mainly for the apps they build, and can still use OpenRouter directly. Grok Build is forwarded at `/grok/` on `apps/ai-proxy`. The OpenRouter adapter stays off until `AI_PROXY_OPENROUTER=1`. Fair-share never disguises pooled usage.
 - **Database:** Keep Neon for development. Start production with self-hosted Postgres on the owner's cluster to evaluate self-hosting and compare latency. The app should have caching. After the first few users, the owner may migrate production to Neon and continue scaling there. Keep the code on standard Postgres, switched through `DATABASE_URL`. Redis caching is a proposal, not a locked choice.
 - **Licence:** The owner chose to decide later. Do not add a `LICENSE` file.
 
@@ -173,3 +173,11 @@ Decisions #1 and #2 and the desktop UI rules stay locked as they were. The owner
 - Cheap adapters: relative symlinks at install time, not a sync process. Cursor `.mdc` is generated because its frontmatter differs.
 - Marketplace rows are curated in git or user uploads. Nothing is public until `skills.moderate` (all-region) approves it.
 - Catalogue caching is in-process with a 30s TTL. Redis stays a proposal.
+
+## Cluster storage, Grok proxy, architecture (2026-12-31)
+
+- One path module (`@devspace/workspace`) maps `userId` to `$DEVSPACE_WORKSPACE_ROOT/<safeUserId>/workspaces`. Kits keep domain-specific `resolveInside` errors but import `LAYOUT` from that module.
+- Laptop overlay uses `local-path`. Roushdy and VPS use Longhorn RWX. Snapshot CronJobs exist only where Longhorn CSI is present.
+- Idle sleep still deletes the on-demand pod. Wake duration is recorded on `user_workspaces`.
+- Grok Build uses the same allowance/reservation path as Claude and Codex. Fair-share 429s a greedy user when others are in flight. OpenRouter stays off.
+- Postgres `max=10`. Hot-read LRU is in-process. Redis is still optional. New indexes live in `090`/`091`.

@@ -19,6 +19,9 @@ Current development version: **0.1.0**. No DevSpace version has been tagged or p
 
 ### Added
 
+- Shared `@devspace/workspace` path module, `pnpm workspace:doctor`, kustomize overlays (`laptop` / `roushdy-cluster` / `vps`) with per-user PVC quotas, snapshot CronJobs, restore runbook, and simulated idle wake. See `docs/intensive-work/phase7-cluster-proxy.md`.
+- AI proxy routes for Grok Build (`/grok/v1/chat/completions`, `/grok/v1/responses`) with per-user metering, `X-DevSpace-Client` labels, fair-share 429s, and a feature-flagged OpenRouter adapter (off by default).
+- `GET /v1/usage` per-provider detail, `GET /v1/workspace`, internal/admin workspace doctor, `/ready` and Prometheus `/metrics` on API, proxy, gateway, cloud, mock CLIProxy, and harnesses, plus a Grafana dashboard JSON under `deploy/observability/`.
 - Native G3 Code and Devsist launcher API: per-user start/stop/status/health/logs/SSE, idle stop, crash backoff, short-lived SSO handoff tickets, RWX `/workspaces` pod mounts, and a typed client. See `docs/intensive-work/phase5-launcher.md`.
 - Studio harnesses (video, presentations, finance): FFmpeg timelines, Marp Core/CLI decks, cash-basis finance models, ExcelJS + IronCalc workbooks, a shared on-demand render job runner, Range streaming, MCP tools on ports 3106–3108, and Kata Job manifests. Players in OS Dev Box. See `docs/intensive-work/phase4-harnesses.md` and `docs/intensive-work/phase4c-oss-engines.md`.
 - Per-user personal brain: markdown knowledge base under `/workspaces/.devspace/brain`, rebuildable Postgres index, append-only daily logs, MCP tools (`harnesses/brain` on port 3105), and one cluster-level daily digest job.

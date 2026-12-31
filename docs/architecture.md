@@ -58,11 +58,15 @@ This replaces the earlier notes that production hosting, the OpenCode fork, the 
 
 - **Central API:** run the stateless central API on the owner's laptop now, then on the Roushdy k3s cluster during testing, and move the same container to a 24/7 online VPS (about $5–10/month) when scaling.
 - **OpenCode:** skip the OpenCode fork for v1. G3 Code and Devsist cover v1.
-- **Pooled AI:** use pooled AI subscriptions, starting with Claude, Codex, and Grok Build for 10 testers. Keep the same subscriptions as long as possible and scale gradually based on measured usage. Antigravity may be added later. No API credits at the start. Later, DevSpace subscriptions include a separate API quota backed by OpenRouter or a similar provider. Each user gets one or more DevSpace API keys, mainly for the apps they build, and can still use OpenRouter directly. As of 2026-12-27, G3 Code pooled mode documents only Claude and Codex, so Grok Build integration is still pending. `apps/ai-proxy` currently forwards only Claude and Codex.
+- **Pooled AI:** use pooled AI subscriptions, starting with Claude, Codex, and Grok Build for 10 testers. Keep the same subscriptions as long as possible and scale gradually based on measured usage. Antigravity may be added later. No API credits at the start. Later, DevSpace subscriptions include a separate API quota backed by OpenRouter or a similar provider. Each user gets one or more DevSpace API keys, mainly for the apps they build, and can still use OpenRouter directly. `apps/ai-proxy` forwards Claude, Codex, and Grok Build. OpenRouter stays off until `AI_PROXY_OPENROUTER=1`. See the 2026-12-31 cluster/proxy update below.
 - **Database:** keep Neon for development. Start production with self-hosted Postgres on the owner's cluster to evaluate self-hosting and compare latency. The app should have caching. After the first few users, production may migrate to Neon and continue scaling there. Keep the code on standard Postgres, switched through `DATABASE_URL`. Redis caching is a proposal from earlier architecture plans, not a locked choice.
 - **Licence:** decide later. Do not add a `LICENSE` file.
 
 The next implementation step is the native dock launcher and release manifests. See `docs/HANDOFF.md`.
+
+## Update 2026-12-31 — cluster storage, Grok proxy, architecture
+
+`@devspace/workspace` is the only `userId` → host root mapper. Host layout is `$DEVSPACE_WORKSPACE_ROOT/<safeUserId>/workspaces`; virtual paths are `/workspaces/<projects>` plus `/workspaces/.devspace/{skills,brain,studio,launcher}`. Kustomize overlays: laptop (`local-path`), Roushdy (Longhorn RWX, 2 replicas), VPS (Longhorn RWX, 1 replica). Idle sleep still deletes the on-demand pod; wake is measured in CI via `simulateWake` (&lt; 500 ms). `apps/ai-proxy` now forwards Grok Build at `/grok/` and a feature-flagged OpenRouter adapter at `/openrouter/` (`AI_PROXY_OPENROUTER=1`). Fair-share is an in-flight gate, not account pooling. Postgres pool default `max=10` with stats; hot reads use an in-process LRU (`REDIS_URL` optional). Criteria: `docs/intensive-work/phase7-cluster-proxy.md`.
 
 ## Update 2026-12-31 — studio harnesses (video, presentations, finance)
 
