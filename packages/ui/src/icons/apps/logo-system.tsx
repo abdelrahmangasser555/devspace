@@ -19,6 +19,7 @@ export type LogoId =
   | "openbot"
   | "explorer"
   | "connections"
+  | "skills"
   | "usage"
   | "settings"
   | "users"
@@ -107,6 +108,14 @@ function Glyph({ id, p }: { id: LogoId; p: Pen }) {
           <path d="M 12 16.5 H 19.5 L 22 19.5 H 36 V 24 H 12 Z" stroke={p.ink} strokeWidth={p.w} {...fill(p.fillC, 0.5)} />
           <path d="M 12 22.5 H 36.5 L 34 33.5 H 14 Z" stroke={p.ink} strokeWidth={p.w} {...fill(p.fillC, 0.28)} />
           <path d="M 18 27.5 H 27" stroke={p.accent} strokeWidth={p.w} />
+        </g>
+      );
+    case "skills":
+      return (
+        <g {...S}>
+          <path d="M 16.5 13 H 33.5 V 29.5" stroke={p.soft} strokeWidth={p.w - 0.25} {...fill(p.fillB, 0.28)} />
+          <rect x="12.5" y="16.5" width="18" height="19" rx={sketch ? 1.2 : 2.2} stroke={p.ink} strokeWidth={p.w} {...fill(p.fillA, 0.34)} />
+          <path d="M 21.5 21 L 23.1 24.4 L 26.5 26 L 23.1 27.6 L 21.5 31 L 19.9 27.6 L 16.5 26 L 19.9 24.4 Z" stroke={p.accent} strokeWidth={p.w - 0.2} fill={sketch ? p.fillC : p.accent} fillOpacity={sketch ? 0.55 : 0.22} />
         </g>
       );
     case "connections":
