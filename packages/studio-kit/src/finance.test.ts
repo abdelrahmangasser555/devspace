@@ -90,6 +90,8 @@ test("XLSX round-trip recalculates office cut to the minor unit", async () => {
   const monthly = sheets.find((s) => s.name === "Monthly");
   assert.ok(monthly);
   // Cached results must be present when the exported workbook is first opened.
+  assert.equal(monthly.rows[1][3], 0);
+  assert.equal(monthly.rows[1][4], 0);
   assert.equal(Number(monthly.rows[2][2]), 18000);
   assert.equal(Number(monthly.rows[2][3]), 5400);
   assert.equal(Number(monthly.rows[2][4]), 12600);

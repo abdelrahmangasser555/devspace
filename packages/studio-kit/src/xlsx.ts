@@ -53,7 +53,8 @@ function cellToValue(cell: ExcelJS.Cell): CellValue {
   if (typeof value === "object") {
     const formula = value as ExcelJS.CellFormulaValue;
     if ("formula" in formula || "sharedFormula" in (value as object)) {
-      const result = formula.result;
+      // ExcelJS omits zero and false results from cell.value; cell.result keeps them.
+      const result = cell.result ?? formula.result;
       if (typeof result === "number") return result;
       if (typeof result === "string") return result;
       if (typeof result === "boolean") return result ? 1 : 0;
