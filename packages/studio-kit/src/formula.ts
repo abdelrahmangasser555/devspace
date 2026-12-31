@@ -10,6 +10,7 @@ const CELL = /^(\$?)([A-Z]+)(\$?)(\d+)$/i;
 const EXTERNAL = /https?:|file:|WEBSERVICE|IMPORTRANGE|HYPERLINK/i;
 
 type IronModel = {
+  getCellType(sheet: number, row: number, column: number): number;
   setUserInput(sheet: number, row: number, column: number, input: string): void;
   evaluate(): void;
   getFormattedCellValue(sheet: number, row: number, column: number): string;
@@ -90,7 +91,9 @@ export async function evaluateSheet(sheet: Sheet): Promise<Map<string, CellValue
           : `=${cell.formula}`
         : cell.value === null || cell.value === undefined
           ? ""
-          : String(cell.value);
+          : typeof cell.value === "string"
+            ? "'" + cell.value
+            : String(cell.value);
       if (input) model.setUserInput(0, row + 1, col + 1, input);
     }
     model.evaluate();
@@ -98,7 +101,12 @@ export async function evaluateSheet(sheet: Sheet): Promise<Map<string, CellValue
     for (const key of sheet.keys()) {
       const { col, row } = parseCellRef(key);
       const raw = model.getFormattedCellValue(0, row + 1, col + 1);
-      values.set(key.toUpperCase(), interpretIronValue(raw));
+      // IronCalc cell type 2 is text; text such as "#1" is not a formula error.
+      const isText = model.getCellType(0, row + 1, col + 1) === 2;
+      values.set(
+        key.toUpperCase(),
+        isText ? (raw === "" ? null : raw) : interpretIronValue(raw),
+      );
     }
     return values;
   } finally {

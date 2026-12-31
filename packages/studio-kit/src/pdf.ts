@@ -4,6 +4,8 @@ import path from "node:path";
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import type { Deck } from "./deck.js";
 import { deckToMarkdown } from "./deck.js";
+import { Marp } from "@marp-team/marp-core";
+import { asDeckResourceError, OFFLINE_EMOJI, restrictDeckResources } from "./deck-resources.js";
 import { findChromium, pdfEnginePreference } from "./chrome.js";
 import { marpThemeCss } from "./themes.js";
 
@@ -41,6 +43,14 @@ function safeText(font: PDFFont, text: string): string {
 export type PdfEngine = "marp-cli" | "pdf-lib";
 
 export async function renderDeckPdf(deck: Deck): Promise<{ bytes: Uint8Array; pageCount: number; engine: PdfEngine }> {
+  // Validate even when Chromium is absent, and never fall back around this check.
+  try {
+    const validator = new Marp({ html: false, script: false, emoji: OFFLINE_EMOJI });
+    validator.use(restrictDeckResources);
+    validator.render(deckToMarkdown(deck));
+  } catch (error) {
+    throw asDeckResourceError(error);
+  }
   const pref = pdfEnginePreference();
   if (pref !== "pdflib") {
     const chrome = await findChromium();
@@ -74,11 +84,28 @@ html: false
 ${deckToMarkdown(deck)}
 `;
     await writeFile(mdPath, markdown, "utf8");
+    const enginePath = path.join(dir, "offline-engine.mjs");
+    await writeFile(enginePath,
+      [
+        "import { restrictDeckResources } from " + JSON.stringify(new URL("./deck-resources" + (import.meta.url.endsWith(".ts") ? ".ts" : ".js"), import.meta.url).href) + ";",
+        "export default ({ marp }) => {",
+        "  marp.use(restrictDeckResources);",
+        "  marp.use((md) => {",
+        "    const nativeEmoji = (tokens, index) => md.utils.escapeHtml(tokens[index].content);",
+        "    md.renderer.rules.marp_emoji = nativeEmoji;",
+        "    md.renderer.rules.marp_unicode_emoji = nativeEmoji;",
+        "  });",
+        "  return marp;",
+        "};",
+      ].join("\n"), "utf8");
     const { marpCli } = await import("@marp-team/marp-cli");
     const code = await marpCli([
       mdPath,
       "--pdf",
       "--no-stdin",
+      "--no-html",
+      "--engine",
+      enginePath,
       "--theme-set",
       cssPath,
       "--browser-path",
