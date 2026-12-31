@@ -27,9 +27,14 @@ function authorized(req: http.IncomingMessage): boolean {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
-  if (url.pathname === "/health") {
+  if (url.pathname === "/health" || url.pathname === "/ready") {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ ok: true, service: "mock-cliproxy" }));
+    return;
+  }
+  if (url.pathname === "/metrics") {
+    res.writeHead(200, { "content-type": "text/plain; version=0.0.4" });
+    res.end("# TYPE devspace_http_inflight gauge\ndevspace_http_inflight 0\n");
     return;
   }
   if (!authorized(req)) {
@@ -95,10 +100,37 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (
-    req.method === "POST" &&
-    (url.pathname === "/v1/responses" || url.pathname === "/responses" || url.pathname === "/v1/chat/completions")
-  ) {
+  if (req.method === "POST" && (url.pathname === "/v1/chat/completions" || url.pathname === "/chat/completions")) {
+    if (!stream) {
+      res.writeHead(200, { "content-type": "application/json", ...leakHeaders });
+      res.end(
+        JSON.stringify({
+          id: "chat_mock",
+          object: "chat.completion",
+          choices: [{ message: { role: "assistant", content: "Mock Grok says hello from DevSpace." } }],
+          usage: { prompt_tokens: 10, completion_tokens: 9 },
+        }),
+      );
+      return;
+    }
+    res.writeHead(200, {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache",
+      connection: "keep-alive",
+      ...leakHeaders,
+    });
+    res.write(
+      `data: ${JSON.stringify({ id: "chat_mock", object: "chat.completion.chunk", choices: [{ delta: { content: "Mock Grok " } }] })}\n\n`,
+    );
+    res.write(
+      `data: ${JSON.stringify({ id: "chat_mock", object: "chat.completion.chunk", choices: [{ delta: { content: "says hello from DevSpace." } }], usage: { prompt_tokens: 10, completion_tokens: 9 } })}\n\n`,
+    );
+    res.write("data: [DONE]\n\n");
+    res.end();
+    return;
+  }
+
+  if (req.method === "POST" && (url.pathname === "/v1/responses" || url.pathname === "/responses")) {
     if (!stream) {
       res.writeHead(200, { "content-type": "application/json", ...leakHeaders });
       res.end(

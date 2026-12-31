@@ -1,3 +1,4 @@
+import { noteFailedResponse } from "./quota.js";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { ApiTransport } from "@devspace/api-client";
@@ -101,10 +102,12 @@ export async function apiRequest<T>(path: string, method = "GET", body?: unknown
     body: body === undefined ? null : JSON.stringify(body),
   });
   if (result.status < 200 || result.status >= 300) {
+    noteFailedResponse(result.status, result.body);
     let message = `Request failed (${result.status})`;
     try {
       const parsed = JSON.parse(result.body) as { error?: string };
-      if (parsed.error) message = parsed.error;
+      if (typeof parsed.error === "string") message = parsed.error;
+      else if (parsed.error && typeof parsed.error === "object" && typeof (parsed.error as { message?: unknown }).message === "string") message = (parsed.error as { message: string }).message;
     } catch {
       // keep status message
     }

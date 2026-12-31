@@ -7,6 +7,7 @@ import { createSkillsClient } from "./skills.js";
 import { createStudioClient } from "./studio.js";
 import { createLauncherClient } from "./launcher.js";
 import { createReleaseClient } from "./release.js";
+import { createWorkspaceClient } from "./workspace.js";
 import type { ApiTransport } from "./http.js";
 
 export type { ApiTransport } from "./http.js";
@@ -20,6 +21,7 @@ export { createBrainClient } from "./brain.js";
 export { createStudioClient } from "./studio.js";
 export { createLauncherClient } from "./launcher.js";
 export { createReleaseClient } from "./release.js";
+export { createWorkspaceClient } from "./workspace.js";
 
 export function createApiClient(transport: ApiTransport) {
   return {
@@ -32,6 +34,7 @@ export function createApiClient(transport: ApiTransport) {
     ...createStudioClient(transport),
     ...createLauncherClient(transport),
     ...createReleaseClient(transport),
+    ...createWorkspaceClient(transport),
   };
 }
 

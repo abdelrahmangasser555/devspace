@@ -18,6 +18,9 @@ import {
   type ResolvedDesktopApp,
   type WidgetData,
 } from "@devspace/ui";
+import { QuotaBanner } from "./quota-banner.js";
+import { useWorkspaceStatus, WorkspaceIndicatorPanel, workspaceLabel } from "./workspace-status.js";
+import "./usage-ui.css";
 import {
   apiRequest,
   confirmTwoFactorSetup,
@@ -76,6 +79,7 @@ export function App() {
   const [gatewayMs, setGatewayMs] = useState<number | null>(null);
   const [openAppRequest, setOpenAppRequest] = useState<{ id: string | null; nonce: number } | null>(null);
   const [launcherLogsFor, setLauncherLogsFor] = useState<LauncherAppId | null>(null);
+  const workspace = useWorkspaceStatus(apiRequest, state.status === "signed-in");
   const launcherSnapshot = useSyncExternalStore(subscribeLauncherStore, getLauncherSnapshot, getLauncherSnapshot);
 
   async function run(action: () => Promise<CoreSnapshot>) {
@@ -317,6 +321,14 @@ export function App() {
       onSignOut={() => void run(signOut)}
       info="DevSpace dev-box desktop. Built-in apps open over the live background. G3 Code and Devsist launch as native apps."
       indicators={[
+        {
+          id: "workspace",
+          label: "Workspace",
+          value: workspace.phase === "waking" ? "Waking " + workspace.progress + "%" : workspaceLabel(workspace.phase),
+          tone: workspace.phase === "awake" ? "ok" : workspace.phase === "waking" ? "warn" : "neutral",
+          glyph: <><span className={"ds-workspace-orb is-" + workspace.phase} aria-hidden="true" /><QuotaBanner /></>,
+          popover: <WorkspaceIndicatorPanel state={workspace} />,
+        },
         {
           id: "launcher-apps",
           label: "Running apps",

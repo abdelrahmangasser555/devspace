@@ -59,9 +59,16 @@ export {
   type MonthlyRow,
 } from "./finance-model.js";
 export { evaluateSheet, cellKey, colName, formulaEngine, neutraliseFormulaInjection, type Sheet, type CellValue } from "./formula.js";
-export { parseXlsx, writeXlsx, resultsToWorkbook, recalcWorkbook, parseCsv, type SheetGrid } from "./xlsx.js";
+export { parseCsv } from "./csv.js";
+export type { SheetGrid } from "./xlsx.js";
+
+/** Load ExcelJS only when a workbook is parsed in-process (prefer the worker). */
+export async function parseXlsx(buffer: Buffer) {
+  const { parseXlsx: impl } = await import("./xlsx.js");
+  return impl(buffer);
+}
 export { parseSrt, toWebVtt } from "./captions.js";
-export { runWorkerJob, type WorkerJob } from "./worker.js";
+export type { WorkerJob } from "./worker.js";
 export { withJobMetrics, flagEnabled } from "./metrics.js";
 export { assertLocalFileSrc } from "./media-src.js";
 export { assertSafeDuckSql, clampRowLimit } from "./sql-guard.js";

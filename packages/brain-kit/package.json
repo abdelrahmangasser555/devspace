@@ -16,6 +16,9 @@
     "lint": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --test src/*.test.ts"
   },
+  "dependencies": {
+    "@devspace/workspace": "workspace:*"
+  },
   "devDependencies": {
     "@types/node": "^22.15.30",
     "tsx": "^4.20.3",

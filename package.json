@@ -38,6 +38,7 @@
     "test:ux": "node scripts/ux-test.mjs",
     "perf:check": "node scripts/perf/check-desktop-perf.mjs",
     "build": "pnpm -r --if-present build && (cd apps/ai-proxy && go build -o bin/ai-proxy ./cmd/ai-proxy)",
+    "node:build": "pnpm --filter @devspace/api --filter @devspace/mcp-gateway --filter @devspace/cloud --filter @devspace/mock-cliproxy --filter @devspace/studio-kit --filter \"./harnesses/*\" build",
     "harness:create": "node scripts/create-harness.mjs",
     "harness:check": "pnpm exec tsx scripts/check-harnesses.mjs",
     "mcp:config": "pnpm exec tsx scripts/generate-mcp-config.mjs",
@@ -49,11 +50,13 @@
     "release:verify": "pnpm exec tsx scripts/release/verify-manifest.mjs",
     "release:licenses": "node scripts/release/licenses.mjs",
     "release:sbom": "node scripts/release/sbom.mjs",
+    "workspace:doctor": "tsx packages/workspace/src/cli.ts",
     "test:extra-harnesses-ui": "node scripts/extra-harnesses-ui-test.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "husky": "^9.1.7",
+    "esbuild": "^0.25.12",
     "playwright": "^1.55.0",
     "tsx": "^4.20.3"
   }

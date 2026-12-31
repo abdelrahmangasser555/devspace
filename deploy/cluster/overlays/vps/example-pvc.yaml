@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: user-example-workspaces
+  namespace: devspace
+  labels:
+    devspace.io/user: example
+    devspace.io/volume: workspaces
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: longhorn-rwx
+  resources:
+    requests:
+      storage: 20Gi

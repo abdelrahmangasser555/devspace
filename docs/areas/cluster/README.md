@@ -7,3 +7,7 @@ K3s runs Kata Containers. Longhorn V1 provides a 2-replica ReadWriteOnce home di
 Container images for the laptop and later the cluster: `deploy/docker/` (api, mcp-gateway, cloud, ai-proxy, harness) plus `deploy/cluster/jobs/studio-worker.Dockerfile`. Tags are `ghcr.io/abdelrahmangasser555/devspace-<name>:<platformVersion>` in the signed platform manifest. Single-laptop compose: `deploy/compose.yml`.
 
 Studio renders are **Jobs**, not always-on pods: `deploy/cluster/jobs/studio-render.yaml` plus deny-egress NetworkPolicy, a dispatch CronJob, and a reaper CronJob. Local/dev uses `STUDIO_EXECUTOR=local` (same worker CLI, no cluster). Tests use `STUDIO_EXECUTOR=inline`.
+
+Kustomize overlays live under `deploy/cluster/overlays/{laptop,roushdy-cluster,vps}`. Laptop uses `local-path`; Roushdy and VPS use Longhorn RWX with a snapshot CronJob. Restore: `deploy/cluster/RESTORE.md`. Per-user layout is `@devspace/workspace`. Check overlays with `node deploy/cluster/kustomize-check.mjs`.
+
+Control-plane Deployments (`deploy/cluster/control-plane/`) run compiled `node dist/index.js` with V8 flags from `deploy/node-runtime.env`. Compose: `deploy/compose.yaml`. Studio worker image builds `packages/studio-kit/dist/worker.js`.

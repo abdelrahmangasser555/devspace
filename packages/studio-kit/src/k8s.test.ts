@@ -16,6 +16,8 @@ test("Kata Job has no token, no egress, non-root, and ttl", () => {
     memoryRequest: "256Mi",
   });
   assert.match(yaml, /runtimeClassName: kata/);
+  assert.match(yaml, /\/app\/dist\/worker\.js/);
+  assert.match(yaml, /max-old-space-size=192/);
   assert.match(yaml, /DEVSPACE_STUDIO_CHROME/);
   assert.match(yaml, /HOME/);
   assert.match(yaml, /ttlSecondsAfterFinished: 120/);

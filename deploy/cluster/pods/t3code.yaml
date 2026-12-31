@@ -50,6 +50,10 @@ spec:
           value: /workspaces/.devspace/skills
         - name: DEVSPACE_BRAIN_DIR
           value: /workspaces/.devspace/brain
+        - name: DEVSPACE_STUDIO_DIR
+          value: /workspaces/.devspace/studio
+        - name: DEVSPACE_LAUNCHER_DIR
+          value: /workspaces/.devspace/launcher
         - name: T3CODE_DEVSPACE
           value: "1"
         - name: DEVSPACE_CODE_APP_NAME
