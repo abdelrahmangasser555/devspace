@@ -47,6 +47,11 @@ function timeoutFor(kind: string, payload: Record<string, unknown>): number {
   if (kind === "video_preview") return STUDIO_LIMITS.previewTimeoutMs;
   if (kind === "video_render") return STUDIO_LIMITS.videoTimeoutMs;
   if (kind.startsWith("slides") || kind === "document_pdf") return STUDIO_LIMITS.slidesTimeoutMs;
+  if (kind === "audio_transcribe") return STUDIO_LIMITS.transcribeTimeoutMs;
+  if (kind.startsWith("audio_")) return STUDIO_LIMITS.audioTimeoutMs;
+  if (kind.startsWith("docs_") || kind.startsWith("diagrams_") || kind.startsWith("data_") || kind.startsWith("images_")) {
+    return STUDIO_LIMITS.documentTimeoutMs;
+  }
   return STUDIO_LIMITS.financeTimeoutMs;
 }
 

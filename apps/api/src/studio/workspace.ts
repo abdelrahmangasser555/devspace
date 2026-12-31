@@ -7,9 +7,9 @@ import {
   virtualStudioPath,
   writeAtomic,
 } from "@devspace/studio-kit";
-
-type StudioKind = "video" | "presentations" | "finance";
 import { userWorkspaceRoot } from "../skills/workspace.js";
+
+type StudioKind = "video" | "presentations" | "finance" | "documents" | "diagrams" | "data" | "images" | "audio";
 
 export { userWorkspaceRoot };
 

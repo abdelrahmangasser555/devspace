@@ -213,6 +213,11 @@ const STUDIO_JOB_GROUPS: Record<string, string[]> = {
   video: ["video_probe", "video_preview", "video_render"],
   presentations: ["slides_preview", "slides_export", "slides_import_pptx", "document_pdf"],
   finance: ["finance_export", "finance_parse"],
+  documents: ["docs_export", "docs_pdf", "docs_ocr"],
+  diagrams: ["diagrams_render"],
+  data: ["data_query", "data_export"],
+  images: ["images_transform"],
+  audio: ["audio_process", "audio_transcribe"],
 };
 
 export async function listJobs(db: Db, userId: string, cursor?: string, limit?: number, state?: string, kind?: string) {
