@@ -14,5 +14,6 @@ Each file is `NNN_name.sql`. The runner applies every file that is not yet in `s
 | 060-069 | Personal brain |
 | 070-079 | Studio (video, presentations, finance) |
 | 080-089 | Native G3 Code / Devsist launcher |
+| 090-099 | Cluster workspace volumes, usage client labels, hot-path indexes |
 
 Do not edit a file that has been applied. Add a new file in your range. Do not depend on another area's unmerged migration.
