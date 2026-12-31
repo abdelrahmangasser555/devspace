@@ -1,3 +1,5 @@
+import { LAYOUT } from "@devspace/workspace";
+
 export const BRAIN_LIMITS = {
   maxSlugLength: 63,
   maxNameLength: 80,
@@ -51,4 +53,4 @@ export const RESERVED_PROJECT_SLUGS = new Set([
   "linking",
 ]);
 
-export const CANONICAL_BRAIN_DIR = ".devspace/brain";
+export const CANONICAL_BRAIN_DIR = LAYOUT.brain;

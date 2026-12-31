@@ -87,6 +87,9 @@ importers:
       '@devspace/studio-kit':
         specifier: workspace:*
         version: link:../../packages/studio-kit
+      '@devspace/workspace':
+        specifier: workspace:*
+        version: link:../../packages/workspace
       '@fastify/cors':
         specifier: ^11.0.1
         version: 11.4.3
@@ -396,6 +399,10 @@ importers:
         version: 5.9.3
 
   packages/brain-kit:
+    dependencies:
+      '@devspace/workspace':
+        specifier: workspace:*
+        version: link:../workspace
     devDependencies:
       '@types/node':
         specifier: ^22.15.30
@@ -477,6 +484,10 @@ importers:
         version: 5.9.3
 
   packages/skills-kit:
+    dependencies:
+      '@devspace/workspace':
+        specifier: workspace:*
+        version: link:../workspace
     devDependencies:
       '@types/node':
         specifier: ^22.15.30
@@ -490,6 +501,9 @@ importers:
 
   packages/studio-kit:
     dependencies:
+      '@devspace/workspace':
+        specifier: workspace:*
+        version: link:../workspace
       '@ironcalc/wasm':
         specifier: 0.10.0
         version: 0.10.0
@@ -558,6 +572,18 @@ importers:
       '@types/react-dom':
         specifier: ^19.1.6
         version: 19.3.0(@types/react@19.3.4)
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  packages/workspace:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.30
+        version: 22.20.8
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.16
       typescript:
         specifier: ^5.8.3
         version: 5.9.3

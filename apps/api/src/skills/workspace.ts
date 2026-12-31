@@ -1,12 +1,7 @@
-import os from "node:os";
-import path from "node:path";
 import { adaptersFor, materialiseSkill, removeMaterialisedSkill, type CanonicalSkill, type SkillAdapter } from "@devspace/skills-kit";
+import { userWorkspaceRoot } from "@devspace/workspace";
 
-export function userWorkspaceRoot(userId: string): string {
-  const safe = userId.replace(/[^a-zA-Z0-9_-]/g, "_");
-  const base = process.env.DEVSPACE_WORKSPACE_ROOT ?? path.join(os.tmpdir(), "devspace-workspaces");
-  return path.join(base, safe, "workspaces");
-}
+export { userWorkspaceRoot };
 
 export async function writeSkillAdapters(userId: string, skill: CanonicalSkill): Promise<SkillAdapter[]> {
   const planned = adaptersFor(skill);

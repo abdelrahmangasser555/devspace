@@ -1,11 +1,12 @@
 import { mkdir, rm, symlink, writeFile, lstat, readlink, readFile } from "node:fs/promises";
 import path from "node:path";
+import { LAYOUT } from "@devspace/workspace";
 import { emitSkill, emitSkillFolder } from "./convert.js";
 import { assertSlug } from "./slug.js";
 import type { CanonicalSkill, SkillAdapter } from "./types.js";
 
 /** Canonical folder relative to the virtual `/workspaces` root. */
-export const CANONICAL_SKILLS_DIR = ".devspace/skills";
+export const CANONICAL_SKILLS_DIR = LAYOUT.skills;
 
 export function canonicalSkillDir(slug: string): string {
   return path.posix.join(CANONICAL_SKILLS_DIR, assertSlug(slug));

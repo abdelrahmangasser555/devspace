@@ -4,6 +4,7 @@ import {
   type LauncherAppId,
 } from "@devspace/contracts";
 import { env as apiEnv } from "../env.js";
+import { layoutEnv } from "@devspace/workspace";
 import { aiProxyUrl, brainDirVirtual, mcpGatewayUrl, skillsDirVirtual, workspaceRootFor } from "./paths.js";
 
 export function preferredPort(appId: LauncherAppId): number {
@@ -76,6 +77,7 @@ export function spawnEnv(input: {
   token?: string;
 }): NodeJS.ProcessEnv {
   const workspace = workspaceRootFor(input.userId);
+  const layout = layoutEnv({ mcpGatewayUrl: mcpGatewayUrl(), aiProxyUrl: aiProxyUrl() });
   return {
     ...process.env,
     PORT: String(input.port),
@@ -83,12 +85,10 @@ export function spawnEnv(input: {
     DEVSPACE_APP_ID: input.appId,
     DEVSPACE_APP_NAME: launcherAppName(input.appId),
     DEVSPACE_USER_ID: input.userId,
-    DEVSPACE_WORKSPACE_ROOT: "/workspaces",
+    ...layout,
     DEVSPACE_WORKSPACES_DIR: workspace,
     DEVSPACE_SKILLS_DIR: skillsDirVirtual(),
     DEVSPACE_BRAIN_DIR: brainDirVirtual(),
-    DEVSPACE_MCP_GATEWAY_URL: mcpGatewayUrl(),
-    DEVSPACE_AI_PROXY_URL: aiProxyUrl(),
     DEVSPACE_LAUNCHER_ORIGIN: input.origin,
     DEVSPACE_TOKEN_FILE: input.tokenFile,
     ...(input.token ? { DEVSPACE_TOKEN: input.token } : {}),
