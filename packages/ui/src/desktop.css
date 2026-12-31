@@ -3852,3 +3852,8 @@ html, body, #root, .ds-boot-root, .ds-desktop, .ds-stage, .ds-app, .ds-app-surfa
   color: var(--ds-text, #f2f4f8);
 }
 .ds-signin-field input::placeholder { color: var(--ds-text-3, #8b93a3); }
+
+/* Pause idle Blobatar SVG micro-animations on small desktop icons until hovered or busy */
+.ds-devsist-blob-wrap[data-idle="true"] * {
+  animation-play-state: paused !important;
+}

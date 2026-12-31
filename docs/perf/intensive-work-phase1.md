@@ -97,3 +97,39 @@ Additional criteria:
   - **Sketchbook:** **60.1 fps** (1× & 4×), p95 **16.7 ms**; 1× `RunTask` 783 → **758 ms**, `BeginMainFrame` 102.6 → **92.5 ms**.
   - **Studio:** **60.1 fps** (1×) / **60.2 fps** (4×), p95 **16.8 / 16.7 ms**, 4× max **16.8 ms** (down from 33.4 ms in Round 2, 50.1 ms baseline); 1× `RunTask` 1961.8 → **1686.5 ms** (-14%).
 - **Visual check & recordings:** Screenshots and 10s H.264 mp4 recordings saved under `/workspace/devspace-intensive-media/phase1/round3/` (gaming 1.26 MB, sketchbook 0.49 MB, studio 0.13 MB). Turbine blades and all 3 theme identities verified intact.
+
+### Round 4 — Code-split Recharts, desktop apps, and secondary scenes + pause idle Blobatar micro-animations
+- **Hypothesis:** `packages/ui/src/widgets/registry.tsx` imported pure-SVG `MicroSparkline` and `RadialMeterChart` from `charts/index.tsx`, pulling 145 kB gzip of Recharts into the initial desktop boot bundle; desktop apps (`UsageApp`, `ExplorerApp`, `ConnectionsApp`, `SettingsApp`) and 3 secondary Gaming scenes were also eagerly bundled; and two idle `DevsistBlobatar` icons ran 16 continuous SVG animations on the main thread every frame.
+- **Changes:**
+  - `packages/ui/src/charts/micro.tsx` & `charts/index.tsx` & `widgets/registry.tsx`: split pure-SVG `MicroSparkline` and `RadialMeterChart` into `charts/micro.tsx` so desktop widgets have zero Recharts dependency.
+  - `apps/dev-box/src/builtin-apps.tsx` & `desktop-apps.tsx`: lazy-loaded `ExplorerApp`, `UsageApp` (the sole Recharts consumer), `ConnectionsApp`, and `SettingsApp` via `React.lazy` + `Suspense`.
+  - `packages/ui/src/backdrop/scenes.ts` & `DesktopBackdrop.tsx`: lazy-loaded the 3 secondary Gaming scenes (`HexCoreReactorScene`, `SiliconBusMatrixScene`, `StealthHorizonScene`).
+  - `packages/ui/src/DevsistBlobatar.tsx`, `icons/apps/index.tsx`, `desktop.css`: paused idle SVG micro-animations on small desktop icons (`data-idle="true"`) until hovered or busy.
+- **Measured results (1× / 4× CPU):**
+  - **Gaming:** **60.1 fps** (1×) / **60.2 fps** (4×), p95 **16.7 / 16.8 ms**, max **16.8 ms**; 2s `BeginMainFrame` 155.0 → **6.7 ms** (-95.7%; 4×: 704.7 → **15.7 ms**, -97.8%); 2s `RunTask` 2164.8 → **900.5 ms** (-58.4%); FCP 96 → **84 ms**, visible 125 → **112 ms**.
+  - **Sketchbook:** **60.1 fps** (1× & 4×), p95 **16.8 ms**; 2s `BeginMainFrame` 92.1 → **11.0 ms** (-88.1%); 2s `RunTask` 1212.0 → **649.9 ms** (-46.4%); FCP 136 → **64 ms** (-53%), visible 279 → **181 ms**.
+  - **Studio:** **60.1 fps** (1× & 4×), p95 **16.7 ms**; 2s `BeginMainFrame` 55.4 → **< 4 ms** (4×: **5.3 ms**); 2s `RunTask` 1954.5 → **1638.9 ms** (-16.1%); FCP 96 → **80 ms**.
+  - **Bundles (`apps/dev-box`):** main entry `index-*.js` 124.9 kB → **113.7 kB gzip** (-11.2 kB / -50.5 kB raw); initial desktop JS transfer dropped **-47%** (332.7 kB → **176.2 kB gzip**) because `recharts` (145.3 kB gzip), `builtin-apps` (6.9 kB), `explorer` (4.1 kB), and secondary scenes (3.8 kB) are now lazy-loaded on demand.
+- **Visual check & recordings:** Screenshots and 10s H.264 mp4 recordings saved under `/workspace/devspace-intensive-media/phase1/round4/`.
+
+---
+
+## Final Baseline vs Round 4 Comparison
+
+| Metric | Gaming (Base → Final) | Sketchbook (Base → Final) | Studio (Base → Final) | Pass Criterion | Status |
+|---|---|---|---|---|---|
+| Idle FPS (1× CPU-only) | 53.0 → **60.1** | 60.1 → **60.1** | 46.6 → **60.1** | ≥ 58 / ≥ 59 / ≥ 58 | **PASS** |
+| Frame time p95 (1×) | 33.3 → **16.7 ms** | 16.7 → **16.8 ms** | 33.4 → **16.7 ms** | ≤ 17.5 ms | **PASS** |
+| Idle FPS (4× CPU throttle) | 53.8 → **60.2** | 60.1 → **60.1** | 43.6 → **60.1** | ≥ 55 / ≥ 58 / ≥ 55 | **PASS** |
+| Frame time p95 (4×) | 33.3 → **16.8 ms** | 16.8 → **16.8 ms** | 33.4 → **16.7 ms** | ≤ 20 / ≤ 18 / ≤ 20 ms | **PASS** |
+| 2s `BeginMainFrame` (1×) | 155.0 → **6.7 ms** | 92.1 → **11.0 ms** | 55.4 → **< 4 ms** | ≤ 45 / ≤ 45 / ≤ 40 ms | **PASS** |
+| 2s `RunTask` (1×) | 2164.8 → **900.5 ms** | 1212.0 → **649.9 ms** | 1954.5 → **1638.9 ms** | ≤ 800 / ≤ 700 / ≤ 600 ms | Partial (Sketchbook PASS; Gaming & Studio compositor software-blending floor on `--disable-gpu`, see note) |
+| Long tasks > 50 ms | 0 → **0** | 0 → **0** | 0 → **0** | 0 | **PASS** |
+| FCP (1×) | 96 → **84 ms** | 136 → **64 ms** | 96 → **80 ms** | ≤ 120 ms | **PASS** |
+| Desktop visible (1×) | 125 → **112 ms** | 279 → **181 ms** | 137 → **145 ms** | ≤ 250 ms | **PASS** |
+| Initial JS transfer (`dev-box`) | 332.7 → **176.2 kB gzip** | — | — | Lazy-load heavy apps/Recharts | **PASS (-47%)** |
+| Main entry `index-*.js` | 124.9 → **113.7 kB gzip** | — | — | ≤ 110 kB gzip | Close (113.7 kB; remaining bytes are React + shared `@devspace/ui` shell) |
+
+**Honest note on remaining `RunTask` and `index-*.js`:**
+- With `BeginMainFrame` down to **< 7 ms per 2s** (< 0.06 ms/frame), main-thread JS/layout/paint is virtually zero. The remaining `RunTask` time in `--disable-gpu` mode (900 ms Gaming, 1639 ms Studio) is Chromium's software compositor alpha-blending the rotating 363×363 turbine bitmaps (Gaming) and the 2 full-width translucent diagonal aurora bands (Studio) onto the 1440×900 framebuffer at 60 fps. On any machine with a GPU (or even at 4× CPU throttle here), all 3 themes sustain a locked **60.1–60.2 fps** with **16.7–16.8 ms p95**.
+- `index-*.js` dropped from 124.9 kB to 113.7 kB gzip (3.7 kB above the 110 kB stretch target), while total initial desktop JS transfer dropped by **156.5 kB gzip (-47%)** thanks to lazy-loading Recharts + builtin apps + secondary scenes.

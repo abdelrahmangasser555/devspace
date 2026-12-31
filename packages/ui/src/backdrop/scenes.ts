@@ -1,10 +1,18 @@
+import { lazy } from "react";
 import type { BackdropSceneDefinition } from "../theme/types.js";
 import { GamingTurboRigScene } from "./GamingTurboRigScene.js";
-import { HexCoreReactorScene } from "./HexCoreReactorScene.js";
-import { SiliconBusMatrixScene } from "./SiliconBusMatrixScene.js";
-import { StealthHorizonScene } from "./StealthHorizonScene.js";
 import { SketchbookStudioScene } from "./SketchbookStudioScene.js";
 import { StudioAuroraGridScene } from "./StudioAuroraGridScene.js";
+
+const HexCoreReactorScene = lazy(() =>
+  import("./HexCoreReactorScene.js").then((m) => ({ default: m.HexCoreReactorScene })),
+);
+const SiliconBusMatrixScene = lazy(() =>
+  import("./SiliconBusMatrixScene.js").then((m) => ({ default: m.SiliconBusMatrixScene })),
+);
+const StealthHorizonScene = lazy(() =>
+  import("./StealthHorizonScene.js").then((m) => ({ default: m.StealthHorizonScene })),
+);
 
 /** Backdrop scenes. Add a scene by registering one definition here. */
 export const SCENE_REGISTRY: Record<string, BackdropSceneDefinition> = {

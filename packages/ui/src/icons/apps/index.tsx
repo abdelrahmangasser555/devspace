@@ -38,7 +38,7 @@ export function DevsistLogo(props: AppLogoProps) {
     <DevsistBlobatar
       size={props.size ?? 48}
       accentColor={color}
-      animate={props.themeMode === "gaming" || !props.themeMode ? "hover" : "always"}
+      animate={undefined}
       hoverAngry
       className={props.className}
       title={props.title ?? "Devsist"}
