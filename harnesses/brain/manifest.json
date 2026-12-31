@@ -1,0 +1,19 @@
+{
+  "id": "brain",
+  "name": "Brain",
+  "version": "0.1.0",
+  "minPlatformVersion": "0.1.0",
+  "requiredPermissions": ["devbox.view"],
+  "features": [
+    {
+      "id": "read",
+      "name": "Read",
+      "tools": ["brain_read", "brain_search", "brain_list_projects", "brain_get_digest"]
+    },
+    {
+      "id": "write",
+      "name": "Write",
+      "tools": ["brain_append_log", "brain_update_project", "brain_record_money"]
+    }
+  ]
+}
