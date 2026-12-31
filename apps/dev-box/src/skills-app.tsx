@@ -506,7 +506,7 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
             <span>G3 Code · Devsist · Cursor</span>
           </div>
           <IconButton label="Refresh skills" onClick={refreshAll}>
-            <RefreshIcon size={15} />
+            <RefreshIcon size={16} />
           </IconButton>
         </div>
       </div>
@@ -515,7 +515,7 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
         <div className={`ds-skills-alert ${notice.tone === "ok" ? "is-success" : ""}`} role={notice.tone === "error" ? "alert" : "status"}>
           <span>{notice.text}</span>
           <IconButton label="Dismiss notice" onClick={() => setNotice(null)}>
-            <CloseIcon size={13} />
+            <CloseIcon size={16} />
           </IconButton>
         </div>
       ) : null}
@@ -526,7 +526,7 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
           <div className="ds-skills-toolbar">
             <div className="ds-skills-search-wrap">
               <span className="ds-skills-search-icon" aria-hidden="true">
-                <SearchIcon size={15} />
+                <SearchIcon size={16} />
               </span>
               <input
                 ref={searchRef}
@@ -544,7 +544,7 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
                   aria-label="Clear search"
                   onClick={() => setQuery("")}
                 >
-                  <CloseIcon size={14} />
+                  <CloseIcon size={16} />
                 </button>
               ) : (
                 <span className="ds-skills-kbd" aria-hidden="true">/</span>
@@ -613,7 +613,7 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
                   </button>
                 ) : null}
                 <button type="button" className="ds-btn primary" onClick={() => setArea("upload")}>
-                  <PlusIcon size={14} /> Upload a skill
+                  <PlusIcon size={16} /> Upload a skill
                 </button>
               </div>
             </div>
@@ -681,10 +681,10 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
                           disabled={isBusy}
                           onClick={() => void handleInstall(skill)}
                         >
-                          <PlusIcon size={13} /> {isBusy ? "Installing…" : "Install"}
+                          <PlusIcon size={16} /> {isBusy ? "Installing…" : "Install"}
                         </button>
                       )}
-                      <ChevronIcon size={15} direction="right" />
+                      <ChevronIcon size={16} direction="right" />
                     </div>
                   </div>
                 );
@@ -722,7 +722,7 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
             </div>
           ) : installed.length === 0 ? (
             <div className="ds-skills-empty">
-              <LayersIcon size={22} />
+              <LayersIcon size={24} />
               <div className="ds-skills-empty-title">No skills installed yet</div>
               <div className="ds-skills-empty-sub">
                 Install a skill from the Marketplace or upload your own. Installed skills appear automatically in G3 Code, Devsist, and Cursor.
@@ -773,13 +773,13 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
                         disabled={isBusy}
                         onClick={() => void handleUpdate(skill.slug, skill.name)}
                       >
-                        <RefreshIcon size={13} /> Sync
+                        <RefreshIcon size={16} /> Sync
                       </button>
                       <IconButton
                         label={`Uninstall ${skill.name}`}
                         onClick={() => void handleUninstall(skill.slug, skill.name)}
                       >
-                        <TrashIcon size={15} />
+                        <TrashIcon size={16} />
                       </IconButton>
                     </div>
                   </div>
@@ -795,13 +795,13 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
 
           {!loadingMine && uploads.length === 0 ? (
             <div className="ds-skills-empty">
-              <SparklesIcon size={22} />
+              <SparklesIcon size={24} />
               <div className="ds-skills-empty-title">No uploaded skills yet</div>
               <div className="ds-skills-empty-sub">
                 Upload a SKILL.md, Cursor .mdc rule, AGENTS.md, Codex prompt, JSON, YAML, or ZIP archive. Your uploads stay private until you publish them.
               </div>
               <button type="button" className="ds-btn primary" onClick={() => setArea("upload")}>
-                <PlusIcon size={14} /> Upload a skill
+                <PlusIcon size={16} /> Upload a skill
               </button>
             </div>
           ) : (
@@ -845,7 +845,7 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
                           disabled={isBusy}
                           onClick={() => void handleInstall(skill)}
                         >
-                          <PlusIcon size={13} /> Install
+                          <PlusIcon size={16} /> Install
                         </button>
                       ) : (
                         <span className="ds-skill-pill is-ok">Installed</span>
@@ -857,7 +857,7 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
                           disabled={isBusy}
                           onClick={() => void handlePublish(skill)}
                         >
-                          <ShieldIcon size={13} /> Publish
+                          <ShieldIcon size={16} /> Publish
                         </button>
                       ) : null}
                     </div>
@@ -1022,7 +1022,7 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
                     label={`Copy ${FORMAT_LABELS[previewFormatTab]}`}
                     onClick={() => copyText(`prev-${previewFormatTab}`, preview.formats[previewFormatTab])}
                   >
-                    {copiedKey === `prev-${previewFormatTab}` ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+                    {copiedKey === `prev-${previewFormatTab}` ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
                   </IconButton>
                 </div>
               </div>
@@ -1051,7 +1051,7 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
                           disabled={busyId === savedSkill.id}
                           onClick={() => void handlePublish(savedSkill)}
                         >
-                          <ShieldIcon size={13} /> Publish to marketplace
+                          <ShieldIcon size={16} /> Publish to marketplace
                         </button>
                       ) : null}
                     </>
@@ -1062,7 +1062,7 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
                       disabled={busyId === "upload-save"}
                       onClick={() => void handleSaveUpload()}
                     >
-                      <PlusIcon size={14} /> {busyId === "upload-save" ? "Saving…" : "Save skill"}
+                      <PlusIcon size={16} /> {busyId === "upload-save" ? "Saving…" : "Save skill"}
                     </button>
                   )}
                 </div>
@@ -1145,7 +1145,7 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
                             disabled={busyId === detail.slug}
                             onClick={() => void handleUpdate(detail.slug, detail.name)}
                           >
-                            <RefreshIcon size={14} /> Update
+                            <RefreshIcon size={16} /> Update
                           </button>
                           <button
                             type="button"
@@ -1153,7 +1153,7 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
                             disabled={busyId === detail.slug}
                             onClick={() => void handleUninstall(detail.slug, detail.name)}
                           >
-                            <TrashIcon size={14} /> Uninstall
+                            <TrashIcon size={16} /> Uninstall
                           </button>
                         </>
                       ) : (
@@ -1163,7 +1163,7 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
                           disabled={busyId === detail.id}
                           onClick={() => void handleInstall(detail)}
                         >
-                          <PlusIcon size={14} /> {busyId === detail.id ? "Installing…" : "Install"}
+                          <PlusIcon size={16} /> {busyId === detail.id ? "Installing…" : "Install"}
                         </button>
                       )}
                       {detail.origin === "upload" && (detail.status === "draft" || detail.status === "rejected") ? (
@@ -1173,7 +1173,7 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
                           disabled={busyId === detail.id}
                           onClick={() => void handlePublish(detail)}
                         >
-                          <ShieldIcon size={14} /> Publish to marketplace
+                          <ShieldIcon size={16} /> Publish to marketplace
                         </button>
                       ) : null}
                     </div>
@@ -1228,7 +1228,7 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
                             label={`Copy ${detailFileTab}`}
                             onClick={() => copyText(detailFileTab, detail.files[detailFileTab] ?? "")}
                           >
-                            {copiedKey === detailFileTab ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+                            {copiedKey === detailFileTab ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
                           </IconButton>
                         </div>
                       </div>

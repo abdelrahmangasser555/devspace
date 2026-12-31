@@ -146,7 +146,7 @@ export function SkillsModerationApp({ data }: { data: AdminData }) {
         <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, justifyContent: "flex-end" }}>
           <div className="ds-amod-search-wrap">
             <span className="ds-amod-search-icon" aria-hidden="true">
-              <SearchIcon size={14} />
+              <SearchIcon size={16} />
             </span>
             <input
               className="ds-input ds-amod-search"
@@ -158,7 +158,7 @@ export function SkillsModerationApp({ data }: { data: AdminData }) {
             />
           </div>
           <IconButton label="Refresh pending skills" onClick={() => void loadPending()}>
-            <RefreshIcon size={15} />
+            <RefreshIcon size={16} />
           </IconButton>
         </div>
       </div>
@@ -167,7 +167,7 @@ export function SkillsModerationApp({ data }: { data: AdminData }) {
         <div className={`ds-amod-alert ${notice.tone === "ok" ? "is-ok" : ""}`} role={notice.tone === "error" ? "alert" : "status"}>
           <span>{notice.text}</span>
           <IconButton label="Dismiss notice" onClick={() => setNotice(null)}>
-            <CloseIcon size={13} />
+            <CloseIcon size={16} />
           </IconButton>
         </div>
       ) : null}
@@ -234,7 +234,7 @@ export function SkillsModerationApp({ data }: { data: AdminData }) {
                     disabled={isBusy}
                     onClick={() => void handleApprove(skill)}
                   >
-                    <CheckIcon size={13} /> Approve
+                    <CheckIcon size={16} /> Approve
                   </button>
                   <button
                     type="button"
@@ -245,9 +245,9 @@ export function SkillsModerationApp({ data }: { data: AdminData }) {
                       setRejectReason("");
                     }}
                   >
-                    <CloseIcon size={13} /> Reject
+                    <CloseIcon size={16} /> Reject
                   </button>
-                  <ChevronIcon size={15} direction="right" />
+                  <ChevronIcon size={16} direction="right" />
                 </div>
 
                 {isRejecting ? (
@@ -353,7 +353,7 @@ export function SkillsModerationApp({ data }: { data: AdminData }) {
                           disabled={busyId === detail.id}
                           onClick={() => void handleApprove(detail)}
                         >
-                          <CheckIcon size={14} /> Approve & publish
+                          <CheckIcon size={16} /> Approve & publish
                         </button>
                         <button
                           type="button"
@@ -361,7 +361,7 @@ export function SkillsModerationApp({ data }: { data: AdminData }) {
                           disabled={busyId === detail.id}
                           onClick={() => void handleReject(detail)}
                         >
-                          <CloseIcon size={14} /> Reject
+                          <CloseIcon size={16} /> Reject
                         </button>
                       </div>
                     </div>

@@ -79,7 +79,7 @@ function EvilTooltip(props: {
             <span className="ec-tooltip-dot" style={{ background: entry.color ?? seriesColor(meta ?? { key, label: key }, index) }} />
             <span className="ec-tooltip-name">{meta?.label ?? String(entry.name ?? key)}</span>
             <span className="ec-tooltip-value">
-              {String(entry.value ?? "")}
+              {typeof entry.value === "number" ? entry.value.toLocaleString("en-GB") : String(entry.value ?? "")}
               {props.unit ?? ""}
             </span>
           </div>
@@ -113,12 +113,19 @@ export function ChartFrame(props: { height?: number; children: ReactNode; classN
 
 const axisTick = { fill: "var(--ds-text-3)", fontSize: 11, fontFamily: "var(--ds-font-mono)" } as const;
 
+const formatYTick = (value: number | string, unit?: string) => {
+  if (typeof value !== "number") return String(value);
+  const formatted = value >= 1000 ? `${(value / 1000).toFixed(value % 1000 === 0 ? 0 : 1)}k` : value.toLocaleString("en-GB");
+  return unit ? `${formatted}${unit}` : formatted;
+};
+
 type CartesianProps = {
   data: ChartDatum[];
   xKey: string;
   series: ChartSeries[];
   height?: number;
   unit?: string;
+  yTickUnit?: string;
   yDomain?: [number | "auto", number | "auto"];
   showYAxis?: boolean;
 };
@@ -132,7 +139,7 @@ export function GlowingLineChart(props: CartesianProps & { glow?: boolean }) {
           <CartesianGrid vertical={false} stroke="var(--ds-line)" strokeDasharray="3 3" />
           <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tick={axisTick} dy={6} minTickGap={16} />
           {props.showYAxis ? (
-            <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={44} />
+            <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={52} tickFormatter={(v: number) => formatYTick(v, props.yTickUnit)} />
           ) : null}
           <Tooltip
             cursor={{ stroke: "var(--ds-line-strong)", strokeDasharray: "3 3" }}
@@ -166,7 +173,7 @@ export function DottedLineChart(props: CartesianProps) {
         <LineChart data={props.data} margin={{ top: 10, right: 8, bottom: 0, left: props.showYAxis ? -14 : 0 }}>
           <CartesianGrid vertical={false} stroke="var(--ds-line)" strokeDasharray="3 3" />
           <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tick={axisTick} dy={6} minTickGap={16} />
-          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={44} /> : null}
+          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={52} tickFormatter={(v: number) => formatYTick(v, props.yTickUnit)} /> : null}
           <Tooltip
             cursor={{ stroke: "var(--ds-line-strong)", strokeDasharray: "3 3" }}
             content={<EvilTooltip series={props.series} unit={props.unit} />}
@@ -208,7 +215,7 @@ export function GradientAreaChart(props: CartesianProps) {
           </defs>
           <CartesianGrid vertical={false} stroke="var(--ds-line)" strokeDasharray="3 3" />
           <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tick={axisTick} dy={6} minTickGap={16} />
-          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={44} /> : null}
+          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={52} tickFormatter={(v: number) => formatYTick(v, props.yTickUnit)} /> : null}
           <Tooltip
             cursor={{ stroke: "var(--ds-line-strong)", strokeDasharray: "3 3" }}
             content={<EvilTooltip series={props.series} unit={props.unit} />}
@@ -258,7 +265,7 @@ export function ClippedAreaChart(props: CartesianProps) {
           </defs>
           <CartesianGrid vertical={false} stroke="var(--ds-line)" strokeDasharray="3 3" />
           <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tick={axisTick} dy={6} minTickGap={16} />
-          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={44} /> : null}
+          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={52} tickFormatter={(v: number) => formatYTick(v, props.yTickUnit)} /> : null}
           <Tooltip
             cursor={{ stroke: "var(--ds-line-strong)", strokeDasharray: "3 3" }}
             content={<EvilTooltip series={props.series} unit={props.unit} />}
@@ -314,7 +321,7 @@ export function GlowingBarChart(props: CartesianProps & { layout?: "vertical" | 
           </defs>
           <CartesianGrid vertical={false} stroke="var(--ds-line)" strokeDasharray="3 3" />
           <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tick={axisTick} dy={6} minTickGap={8} />
-          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={44} /> : null}
+          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={52} tickFormatter={(v: number) => formatYTick(v, props.yTickUnit)} /> : null}
           <Tooltip cursor={{ fill: "var(--ds-surface-soft)" }} content={<EvilTooltip series={props.series} unit={props.unit} />} />
           {props.series.map((series, index) => (
             <Bar
@@ -367,13 +374,13 @@ export function ActivityRhythmChart(props: {
           {peak.day} {String(peak.hour).padStart(2, "0")}:00
         </strong>
       </div>
-      <ChartFrame height={props.height ?? 220}>
+      <ChartFrame height={props.height ?? 214}>
         <ResponsiveContainer width="100%" height="100%">
-          <RadarChart data={hours} outerRadius="70%">
+          <RadarChart data={hours} outerRadius="62%" margin={{ top: 10, right: 16, bottom: 14, left: 16 }}>
             <PolarGrid stroke="var(--ds-line)" gridType="circle" />
             <PolarAngleAxis dataKey="hour" tick={axisTick} />
             <PolarRadiusAxis tick={false} axisLine={false} />
-            <Tooltip content={<EvilTooltip series={series} />} />
+            <Tooltip content={<EvilTooltip series={series} unit=" u" />} />
             {series.map((item, index) => (
               <Radar
                 key={item.key}

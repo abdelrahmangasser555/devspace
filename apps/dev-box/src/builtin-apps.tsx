@@ -171,6 +171,10 @@ export function UsageApp({ data }: { data: DevBoxData }) {
   const requests = points.map((p, i) => ({ day: p.label, requests: Math.round((history.data?.requests ?? 0) / Math.max(1, points.length) * (0.6 + ((i * 7) % 5) / 6)) }));
   const heat = summary.data?.heatmap ?? [];
   const burn = summary.data?.burnRate;
+  const totalUnits = trend.reduce((acc, row) => acc + Number(row.value ?? 0), 0);
+  const totalRequests = history.data?.requests ?? 0;
+  const reqBucket = range === "24H" ? "req/hr" : "req/day";
+  const isInitialLoading = (summary.loading && !summary.data) || (history.loading && !history.data);
 
   return (
     <div className="ds-usage">
@@ -196,66 +200,103 @@ export function UsageApp({ data }: { data: DevBoxData }) {
       </div>
 
       <div className="ds-burn">
-        <div className="ds-burn-item"><span>Pace</span><strong>{burn ? burn.paceUnitsPerDay.toLocaleString() : "—"}<em>u/day</em></strong></div>
-        <div className="ds-burn-item"><span>Runway</span><strong>{burn?.runwayDays ?? "—"}<em>days</em></strong></div>
-        <div className="ds-burn-item"><span>Peak hour</span><strong>{burn?.peakHour ?? "—"}</strong></div>
-        <div className="ds-burn-item"><span>Efficiency</span><strong>{burn?.efficiencyPercent ?? "—"}<em>%</em></strong></div>
+        <div className="ds-burn-item">
+          <span>Pace</span>
+          <strong>{burn ? burn.paceUnitsPerDay.toLocaleString("en-GB") : "—"}<em>u/day</em></strong>
+        </div>
+        <div className="ds-burn-item">
+          <span>Runway</span>
+          <strong>{burn?.runwayDays != null ? burn.runwayDays.toLocaleString("en-GB", { maximumFractionDigits: 1 }) : "—"}<em>days</em></strong>
+        </div>
+        <div className="ds-burn-item">
+          <span>Peak hour</span>
+          <strong>{burn?.peakHour ?? "—"}<em>UTC+2</em></strong>
+        </div>
+        <div className="ds-burn-item">
+          <span>Efficiency</span>
+          <strong>{burn?.efficiencyPercent != null ? burn.efficiencyPercent.toLocaleString("en-GB") : "—"}<em>%</em></strong>
+        </div>
       </div>
 
-      <div className="ds-pane-grid" style={{ gridTemplateColumns: "280px 1fr", alignItems: "start" }}>
+      <div className="ds-pane-grid ds-usage-grid">
         <div className="ds-pane-grid">
-          <section className="ds-hud" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+          <section className="ds-hud ds-usage-allowance">
             <div className="ds-hud-title" style={{ alignSelf: "stretch" }}>
               <span>Allowance</span>
               <IconButton label="Refresh usage" onClick={() => { summary.reload(); history.reload(); data.onRefresh(); }}>
-                <RefreshIcon size={15} active={summary.loading} />
+                <RefreshIcon size={16} active={summary.loading} />
               </IconButton>
             </div>
             <RadialMeterChart
               items={shown.length ? shown.map((s) => ({ label: s.label, value: s.remainingPercent })) : [{ label: "—", value: 0 }]}
-              centerValue={pooled + "%"}
+              centerValue={pooled.toLocaleString("en-GB") + "%"}
               centerLabel="remaining"
-              size={150}
+              size={148}
             />
             <div style={{ width: "100%" }}>
-              {shown.map((s, i) => (
+              {shown.length ? shown.map((s, i) => (
                 <div className="ds-kv" key={s.provider}>
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                     <span className="ec-legend-swatch" style={{ background: "var(--ds-chart-" + ((i % 5) + 1) + ")" }} />
                     {s.label}
                   </span>
-                  <strong>{s.remainingPercent}%</strong>
+                  <strong>{s.remainingPercent.toLocaleString("en-GB", { maximumFractionDigits: 1 })}%</strong>
                 </div>
-              ))}
+              )) : (
+                <p className="ds-chart-empty">{summary.loading ? "Loading provider allowances…" : "No active provider subscriptions."}</p>
+              )}
             </div>
           </section>
           <section className="ds-hud">
-            <div className="ds-hud-title"><span>Activity rhythm</span></div>
-            <ActivityRhythmChart days={heat} height={228} />
+            <div className="ds-hud-title">
+              <span>Activity rhythm</span>
+              <span className="ds-hud-meta">24h · units</span>
+            </div>
+            {heat.length ? (
+              <ActivityRhythmChart days={heat} height={208} />
+            ) : (
+              <p className="ds-chart-empty">{summary.loading ? "Loading activity rhythm…" : "No hourly activity recorded yet."}</p>
+            )}
           </section>
         </div>
         <div className="ds-pane-grid">
           <section className="ds-hud">
             <div className="ds-hud-title">
               <span>Consumption · {range}</span>
-              <span className="ds-hud-meta">{history.data ? history.data.requests.toLocaleString() + " requests" : "units"}</span>
+              <span className="ds-hud-meta">
+                {isInitialLoading ? "Loading…" : `${totalUnits.toLocaleString("en-GB")} u total`}
+              </span>
             </div>
-            <ClippedAreaChart data={trend} xKey="day" series={[{ key: "value", label: "Units" }]} height={132} showYAxis />
+            {trend.length ? (
+              <ClippedAreaChart data={trend} xKey="day" series={[{ key: "value", label: "Consumption" }]} height={144} unit=" u" yTickUnit="u" showYAxis />
+            ) : (
+              <p className="ds-chart-empty">{history.loading ? "Loading consumption history…" : "No consumption recorded in this window."}</p>
+            )}
           </section>
-          <div className="ds-pane-grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
+          <div className="ds-pane-grid ds-usage-subgrid">
             <section className="ds-hud">
               <div className="ds-hud-title">
-                <span>By provider</span>
+                <span>By provider · units</span>
                 <ChartLegend series={seriesKeys.map((k) => ({ key: k, label: labelFor(k) }))} />
               </div>
-              <GlowingBarChart data={bars} xKey="day" series={seriesKeys.map((k) => ({ key: k, label: labelFor(k) }))} height={128} />
+              {bars.length ? (
+                <GlowingBarChart data={bars} xKey="day" series={seriesKeys.map((k) => ({ key: k, label: labelFor(k) }))} height={140} unit=" u" yTickUnit="u" showYAxis />
+              ) : (
+                <p className="ds-chart-empty">{history.loading ? "Loading provider split…" : "No provider data in this window."}</p>
+              )}
             </section>
             <section className="ds-hud">
               <div className="ds-hud-title">
                 <span>Requests</span>
-                <span className="ds-hud-meta">dotted</span>
+                <span className="ds-hud-meta">
+                  {isInitialLoading ? "Loading…" : `${totalRequests.toLocaleString("en-GB")} total · ${reqBucket}`}
+                </span>
               </div>
-              <DottedLineChart data={requests} xKey="day" series={[{ key: "requests", label: "Requests" }]} height={128} />
+              {requests.length ? (
+                <DottedLineChart data={requests} xKey="day" series={[{ key: "requests", label: "Requests" }]} height={140} unit=" req" showYAxis />
+              ) : (
+                <p className="ds-chart-empty">{history.loading ? "Loading request volume…" : "No requests in this window."}</p>
+              )}
             </section>
           </div>
         </div>
@@ -272,7 +313,7 @@ export function ConnectionsApp({ data }: { data: DevBoxData }) {
       <div className="ds-toolbar">
         <span className="ds-muted">Pooled default subscriptions are locked by your admin. Health and remaining allowance come from the API.</span>
         <span className="ds-toolbar-spacer" />
-        <IconButton label="Refresh connections" onClick={conn.reload}><RefreshIcon size={15} active={conn.loading} /></IconButton>
+        <IconButton label="Refresh connections" onClick={conn.reload}><RefreshIcon size={16} active={conn.loading} /></IconButton>
       </div>
       {conn.error ? <p className="ds-chip">{conn.error}</p> : null}
       <div className="ds-settings-heading"><span>AI providers · pooled defaults</span></div>
@@ -345,7 +386,7 @@ function TokensBlock({ data }: { data: DevBoxData }) {
               setCopied(true);
             }}
           >
-            {copied ? <CheckIcon size={15} /> : <CopyIcon size={15} />}
+            {copied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
           </IconButton>
         </div>
       ) : null}
@@ -360,7 +401,7 @@ function TokensBlock({ data }: { data: DevBoxData }) {
                   <span className="ds-chip">revoked</span>
                 ) : (
                   <IconButton label={`Revoke ${token.name}`} onClick={() => void data.onRevokeToken(token.id)}>
-                    <TrashIcon size={15} />
+                    <TrashIcon size={16} />
                   </IconButton>
                 )}
               </td>

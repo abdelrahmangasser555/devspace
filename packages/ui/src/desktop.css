@@ -2006,8 +2006,15 @@
 .ds-scene-option-mark { width: 6px; height: 6px; background: var(--ds-accent); transform: rotate(45deg); opacity: 0.35; }
 .ds-scene-option.is-selected .ds-scene-option-mark { opacity: 1; box-shadow: 0 0 8px var(--ds-accent-glow); }
 
-.ds-usage { display: flex; flex-direction: column; gap: 12px; }
-.ds-usage-toolbar { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.ds-usage { display: flex; flex-direction: column; gap: var(--ds-space-3, 12px); padding-bottom: var(--ds-space-4, 16px); }
+.ds-usage-toolbar { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--ds-space-3, 12px); align-items: center; }
+.ds-usage-grid { grid-template-columns: minmax(260px, 288px) minmax(0, 1fr); align-items: start; gap: var(--ds-space-3, 12px); }
+.ds-usage-allowance { display: flex; flex-direction: column; align-items: center; gap: var(--ds-space-3, 12px); }
+.ds-usage-subgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ds-space-3, 12px); }
+.ds-chart-empty { margin: var(--ds-space-4, 16px) 0; text-align: center; font-size: 12.5px; color: var(--ds-text-3); }
+@media (max-width: 960px) {
+  .ds-usage-grid, .ds-usage-subgrid { grid-template-columns: minmax(0, 1fr); }
+}
 .ds-burn {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
