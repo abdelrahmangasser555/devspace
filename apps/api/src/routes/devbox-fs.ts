@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { userWorkspaceRoot } from "@devspace/workspace";
 import { requireUser } from "../session.js";
 import type { AppContext } from "../context.js";
 
@@ -80,13 +80,8 @@ function languageFor(name: string): { extension: string | null; language: string
   return { extension: ext, language: ext ? (LANG[ext] ?? "text") : null };
 }
 
-function baseRoot(): string {
-  return process.env.DEVSPACE_WORKSPACE_ROOT ?? path.join(os.tmpdir(), "devspace-workspaces");
-}
-
 function userRoot(userId: string): string {
-  const safe = userId.replace(/[^a-zA-Z0-9_-]/g, "_");
-  return path.join(baseRoot(), safe, "workspaces");
+  return userWorkspaceRoot(userId);
 }
 
 class FsError extends Error {

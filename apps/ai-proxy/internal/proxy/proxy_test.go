@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"bytes"
+	"net/http"
 	"testing"
 )
 
@@ -33,6 +34,15 @@ func TestAllowedProxyRoute(t *testing.T) {
 	}
 	if _, ok := allowedProxyRoute("POST", "/codex/v1/responses", "codex", "/codex"); !ok {
 		t.Fatal("codex responses should be allowed")
+	}
+	if _, ok := allowedProxyRoute("POST", "/grok/v1/chat/completions", "grok", "/grok"); !ok {
+		t.Fatal("grok chat completions should be allowed")
+	}
+	if _, ok := allowedProxyRoute("POST", "/grok/v1/responses", "grok", "/grok"); !ok {
+		t.Fatal("grok responses should be allowed")
+	}
+	if _, ok := allowedProxyRoute("POST", "/openrouter/v1/chat/completions", "openrouter", "/openrouter"); !ok {
+		t.Fatal("openrouter chat completions should be allowed")
 	}
 	denied := [][4]string{
 		{"POST", "/anthropic/v1/responses", "claude", "/anthropic"},
@@ -67,6 +77,21 @@ func TestModelMustMatchProvider(t *testing.T) {
 	}
 	if !modelAllowed("codex", "codex-mock") || modelAllowed("codex", "claude-mock") {
 		t.Fatal("codex provider must only accept codex models")
+	}
+	if !modelAllowed("grok", "grok-mock") || modelAllowed("grok", "claude-mock") {
+		t.Fatal("grok provider must only accept grok models")
+	}
+}
+
+func TestClientHeaderAllowList(t *testing.T) {
+	req, _ := http.NewRequest(http.MethodPost, "http://example/grok", nil)
+	req.Header.Set("X-DevSpace-Client", "g3-code")
+	if clientOf(req) != "g3-code" {
+		t.Fatal("g3-code client")
+	}
+	req.Header.Set("X-DevSpace-Client", "evil")
+	if clientOf(req) != "unknown" {
+		t.Fatal("unknown client")
 	}
 }
 

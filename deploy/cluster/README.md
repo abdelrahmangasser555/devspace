@@ -22,11 +22,15 @@ This folder does **not** include a BuildKit or image-build service, and it does 
 - `pods/openbot.yaml` and `pods/t3code.yaml` — on-demand pod templates (readiness `/health`, skills/brain/MCP env)
 - `jobs/brain-digest.yaml` — once-a-day CronJob that POSTs `/internal/brain/digest/run`
 - `jobs/studio-render.yaml` — on-demand Kata Job template for FFmpeg / deck / finance renders (no DevSpace token)
-- `jobs/studio-worker.Dockerfile` — worker image with ffmpeg, fonts-dejavu-core, libreoffice-impress (`soffice`), and Chromium for marp-cli PDF
+- `jobs/studio-worker.Dockerfile` — compiled worker (`node /app/dist/worker.js`) with ffmpeg, fonts-dejavu-core, libreoffice-impress (`soffice`), and Chromium for marp-cli PDF
+- `control-plane/` — compiled API, MCP gateway, and harness Deployments (`node dist/index.js` + V8 heap caps)
 - `jobs/studio-networkpolicy.yaml` — deny-all ingress and egress for `app: studio-render`
 - `jobs/studio-dispatch.yaml` — minute CronJob that POSTs `/internal/studio/jobs/dispatch`
 - `jobs/studio-reaper.yaml` — minute CronJob that POSTs `/internal/studio/jobs/reap`
 - `render.mjs` — fill user id, pinned node, and token secret name
+- `overlays/{laptop,roushdy-cluster,vps}` — kustomize overlays (local-path on a laptop, Longhorn RWX on Roushdy/VPS, PVC quotas, snapshot CronJob)
+- `RESTORE.md` — snapshot restore then `pnpm workspace:doctor -- --user usr_… --repair`
+- `kustomize-check.mjs` — `kustomize build` + kubeconform when those binaries exist
 
 ```bash
 node deploy/cluster/render.mjs --user usr_123 --node roushdy-pc-1 --secret dsp-usr-123

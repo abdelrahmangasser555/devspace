@@ -12,6 +12,7 @@ import {
   type RolePreset,
 } from "../rbac.js";
 import type { AppContext } from "../context.js";
+import { PERMISSIONS } from "../permissions.js";
 import { listApps } from "../launcher/supervisor.js";
 
 const PROVIDERS = [
@@ -67,9 +68,11 @@ async function userRoles(pool: AppContext["pool"], userId: string) {
   return rows.rows as Array<{ id: string; name: string; region_id: string | null }>;
 }
 
-export async function describeRole(pool: AppContext["pool"], user: { id: string; isOwner?: boolean; is_owner?: boolean }) {
+function roleFromRows(
+  user: { id: string; isOwner?: boolean; is_owner?: boolean },
+  rows: Array<{ id: string; name: string; region_id: string | null }>,
+) {
   if (user.isOwner ?? user.is_owner) return { preset: "owner" as RolePreset, label: "Owner", regions: ["*"] };
-  const rows = await userRoles(pool, user.id);
   const ids = new Set(rows.map((r) => r.id));
   const regions = [...new Set(rows.map((r) => r.region_id).filter((r): r is string => Boolean(r)))];
   if ([...ids].some((id) => id === "role_administrator" || id.startsWith("role_region_admin"))) {
@@ -81,6 +84,11 @@ export async function describeRole(pool: AppContext["pool"], user: { id: string;
   }
   if (rows.length) return { preset: "region_admin" as RolePreset, label: rows[0]!.name, regions: regions.length ? regions : ["*"] };
   return { preset: "developer" as RolePreset, label: "Developer", regions: [] as string[] };
+}
+
+export async function describeRole(pool: AppContext["pool"], user: { id: string; isOwner?: boolean; is_owner?: boolean }) {
+  if (user.isOwner ?? user.is_owner) return roleFromRows(user, []);
+  return roleFromRows(user, await userRoles(pool, user.id));
 }
 
 async function ensureRegionRole(pool: AppContext["pool"], preset: "region_admin" | "operator", regionId: string | null) {
@@ -446,26 +454,77 @@ export function registerDesktopRoutes({ app, pool, auth }: AppContext) {
        FROM "user" u ${where} ORDER BY u."isOwner" DESC, u."createdAt" ASC`,
       params,
     );
-    const out = [];
-    for (const row of users.rows) {
-      const role = await describeRole(pool, row);
-      const quotas = await pool.query(
-        `SELECT provider, period, limit_units, used_units FROM provider_quotas WHERE user_id = $1 ORDER BY provider`,
-        [row.id],
-      );
-      const usage = await pool.query(
-        `SELECT provider, sum(units)::bigint AS units FROM usage_records WHERE user_id = $1 AND created_at >= now() - interval '7 days' GROUP BY provider`,
-        [row.id],
-      );
-      const access = await loadEffectiveAccess(pool, row.id);
-      out.push({
-        ...row,
-        role,
-        quotas: quotas.rows.map((q) => ({ provider: q.provider, period: q.period, limitUnits: Number(q.limit_units), usedUnits: Number(q.used_units) })),
-        usage7d: usage.rows.map((u) => ({ provider: providerKey(u.provider), units: Number(u.units) })),
-        grants: access.grants,
-      });
+    const ids = users.rows.map((row) => row.id as string);
+    const [quotaRows, usageRows, roleRows, grantRows] = ids.length
+      ? await Promise.all([
+          pool.query(
+            `SELECT user_id, provider, period, limit_units, used_units FROM provider_quotas WHERE user_id = ANY($1) ORDER BY provider`,
+            [ids],
+          ),
+          pool.query(
+            `SELECT user_id, provider, sum(units)::bigint AS units
+             FROM usage_records WHERE user_id = ANY($1) AND created_at >= now() - interval '7 days'
+             GROUP BY user_id, provider`,
+            [ids],
+          ),
+          pool.query(
+            `SELECT ur.user_id, r.id, r.name, rp.region_id
+             FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+             LEFT JOIN role_permissions rp ON rp.role_id = r.id
+             WHERE ur.user_id = ANY($1)`,
+            [ids],
+          ),
+          pool.query(
+            `SELECT ur.user_id, rp.permission, rp.region_id
+             FROM user_roles ur JOIN role_permissions rp ON rp.role_id = ur.role_id
+             WHERE ur.user_id = ANY($1)`,
+            [ids],
+          ),
+        ])
+      : [{ rows: [] }, { rows: [] }, { rows: [] }, { rows: [] }];
+    const quotasByUser = new Map<string, typeof quotaRows.rows>();
+    for (const q of quotaRows.rows) {
+      const list = quotasByUser.get(q.user_id) ?? [];
+      list.push(q);
+      quotasByUser.set(q.user_id, list);
     }
+    const usageByUser = new Map<string, typeof usageRows.rows>();
+    for (const u of usageRows.rows) {
+      const list = usageByUser.get(u.user_id) ?? [];
+      list.push(u);
+      usageByUser.set(u.user_id, list);
+    }
+    const rolesByUser = new Map<string, Array<{ id: string; name: string; region_id: string | null }>>();
+    for (const r of roleRows.rows) {
+      const list = rolesByUser.get(r.user_id) ?? [];
+      list.push({ id: r.id, name: r.name, region_id: r.region_id });
+      rolesByUser.set(r.user_id, list);
+    }
+    const grantsByUser = new Map<string, Array<{ permission: string; regionId: string | null }>>();
+    for (const g of grantRows.rows) {
+      const list = grantsByUser.get(g.user_id) ?? [];
+      list.push({ permission: g.permission, regionId: g.region_id });
+      grantsByUser.set(g.user_id, list);
+    }
+    const out = users.rows.map((row) => {
+      const quotas = quotasByUser.get(row.id) ?? [];
+      const usage = usageByUser.get(row.id) ?? [];
+      const accessGrants = row.isOwner
+        ? PERMISSIONS.map((permission) => ({ permission, regionId: null }))
+        : (grantsByUser.get(row.id) ?? []).map((g) => ({ permission: g.permission, regionId: g.regionId }));
+      return {
+        ...row,
+        role: roleFromRows(row, rolesByUser.get(row.id) ?? []),
+        quotas: quotas.map((q) => ({
+          provider: q.provider,
+          period: q.period,
+          limitUnits: Number(q.limit_units),
+          usedUnits: Number(q.used_units),
+        })),
+        usage7d: usage.map((u) => ({ provider: providerKey(u.provider), units: Number(u.units) })),
+        grants: accessGrants,
+      };
+    });
     return { users: out };
   });
 

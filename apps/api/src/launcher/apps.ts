@@ -8,6 +8,7 @@ import {
   type LauncherInstallMode,
 } from "@devspace/contracts";
 import { env as apiEnv } from "../env.js";
+import { layoutEnv } from "@devspace/workspace";
 import { aiProxyUrl, brainDirVirtual, mcpGatewayUrl, skillsDirVirtual, workspaceRootFor } from "./paths.js";
 
 const REPO_ROOT = path.resolve(fileURLToPath(new URL("../../../../", import.meta.url)));
@@ -262,17 +263,25 @@ export function spawnEnv(input: {
   port: number;
   tokenFile: string;
   token?: string;
+  userName?: string | null;
+  userEmail?: string | null;
 }): NodeJS.ProcessEnv {
   const workspace = workspaceRootFor(input.userId);
   const apiUrl = process.env.DEVSPACE_API_URL?.trim() || (isFixtureEnabled() ? "" : `http://127.0.0.1:${apiEnv.port}`);
-  return {
+  const layout = layoutEnv({ mcpGatewayUrl: mcpGatewayUrl(), aiProxyUrl: aiProxyUrl() });
+  const env: NodeJS.ProcessEnv = {
     ...process.env,
     PORT: String(input.port),
     HOST: "127.0.0.1",
     DEVSPACE_APP_ID: input.appId,
     DEVSPACE_APP_NAME: launcherAppName(input.appId),
     DEVSPACE_USER_ID: input.userId,
-    DEVSPACE_WORKSPACE_ROOT: "/workspaces",
+    // Display name for the launched app's sidebar; fall back to email, never show the raw id when we know better.
+    ...(input.userName?.trim() || input.userEmail?.trim()
+      ? { DEVSPACE_USER_NAME: input.userName?.trim() || input.userEmail!.trim() }
+      : {}),
+    ...(input.userEmail?.trim() ? { DEVSPACE_USER_EMAIL: input.userEmail.trim() } : {}),
+    ...layout,
     DEVSPACE_WORKSPACES_DIR: workspace,
     DEVSPACE_SKILLS_DIR: skillsDirVirtual(),
     DEVSPACE_BRAIN_DIR: brainDirVirtual(),
@@ -288,4 +297,7 @@ export function spawnEnv(input: {
     OPENBOT_DEVSPACE: input.appId === "openbot" ? "1" : (process.env.OPENBOT_DEVSPACE ?? ""),
     DEVSPACE_LAUNCHER: "1",
   };
+  // The sandbox/CI may disable Node's module compile cache; launched apps start faster with it on.
+  delete env.NODE_DISABLE_COMPILE_CACHE;
+  return env;
 }

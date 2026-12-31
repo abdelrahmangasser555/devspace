@@ -1,4 +1,4 @@
-import { newId } from "@devspace/db";
+import { hotCache, newId } from "@devspace/db";
 import { regionsFor } from "../access.js";
 import { recordAction } from "../audit.js";
 import { refuseUnmanagedUser } from "../manage.js";
@@ -10,12 +10,15 @@ export function registerUsageRoutes({ app, pool, auth }: AppContext) {
   app.get("/v1/usage-summary", async (request, reply) => {
     const user = await requireUser(auth, pool, request, reply, { requireDevbox: true });
     if (!user) return;
+    const cacheKey = `usage-summary:${user.id}`;
+    const cached = hotCache.get<{ meters: unknown }>(cacheKey);
+    if (cached) return cached;
     const meters = await pool.query(
       `SELECT provider, meter_id, kind, label, limit_units, used_units, reserved_units, resets_at
        FROM allowances WHERE user_id = $1 ORDER BY provider, meter_id`,
       [user.id],
     );
-    return {
+    const body = {
       meters: meters.rows.map((row) => {
         const limit = Number(row.limit_units);
         const used = Number(row.used_units);
@@ -30,6 +33,56 @@ export function registerUsageRoutes({ app, pool, auth }: AppContext) {
           resetsAt: row.resets_at,
         };
       }),
+    };
+    hotCache.set(cacheKey, body, 5_000);
+    return body;
+  });
+
+  app.get("/v1/usage", async (request, reply) => {
+    const user = await requireUser(auth, pool, request, reply, { requireDevbox: true });
+    if (!user) return;
+    const query = request.query as { provider?: string; from?: string; to?: string };
+    const params: unknown[] = [user.id];
+    const where = [`user_id = $1`];
+    if (query.provider) {
+      params.push(query.provider);
+      where.push(`provider = $${params.length}`);
+    }
+    if (query.from) {
+      params.push(query.from);
+      where.push(`created_at >= $${params.length}`);
+    }
+    if (query.to) {
+      params.push(query.to);
+      where.push(`created_at <= $${params.length}`);
+    }
+    const sqlWhere = `WHERE ${where.join(" AND ")}`;
+    const totals = await pool.query(
+      `SELECT COALESCE(SUM(units),0) AS units,
+              COALESCE(SUM(input_tokens),0) AS input_tokens,
+              COALESCE(SUM(output_tokens),0) AS output_tokens,
+              COUNT(*)::int AS requests
+       FROM usage_records ${sqlWhere}`,
+      params,
+    );
+    const byClient = await pool.query(
+      `SELECT client, COALESCE(SUM(units),0) AS units, COUNT(*)::int AS requests
+       FROM usage_records ${sqlWhere}
+       GROUP BY client ORDER BY units DESC`,
+      params,
+    );
+    const row = totals.rows[0];
+    return {
+      provider: query.provider ?? null,
+      units: Number(row?.units ?? 0),
+      inputTokens: Number(row?.input_tokens ?? 0),
+      outputTokens: Number(row?.output_tokens ?? 0),
+      requests: Number(row?.requests ?? 0),
+      byClient: byClient.rows.map((item) => ({
+        client: item.client as string,
+        units: Number(item.units),
+        requests: Number(item.requests),
+      })),
     };
   });
 
@@ -80,6 +133,7 @@ export function registerUsageRoutes({ app, pool, auth }: AppContext) {
         body.resetsAt ?? null,
       ],
     );
+    hotCache.invalidatePrefix(`usage-summary:${id}`);
     await recordAction(pool, {
       actorUserId: admin.id,
       action: "allowances.manage",

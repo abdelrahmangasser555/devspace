@@ -80,7 +80,7 @@ spec:
         - name: render
           image: ${spec.image}
           imagePullPolicy: IfNotPresent
-          command: ["node", "/app/worker.mjs"]
+          command: ["node", "--max-old-space-size=192", "--max-semi-space-size=8", "/app/dist/worker.js"]
           args: ["/job/job.json"]
           env:
             - name: DEVSPACE_STUDIO_CHROME

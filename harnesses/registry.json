@@ -21,8 +21,8 @@
       "packageName": "@devspace/harness-admin-control",
       "dir": "harnesses/admin-control",
       "port": 3101,
-      "currentVersion": "0.2.0",
-      "previousVersion": "0.1.1",
+      "currentVersion": "0.2.1",
+      "previousVersion": "0.2.0",
       "versions": [
         {
           "version": "0.1.0",
@@ -35,6 +35,10 @@
         {
           "version": "0.2.0",
           "notes": "releases/0.2.0.md"
+        },
+        {
+          "version": "0.2.1",
+          "notes": "releases/0.2.1.md"
         }
       ]
     },
@@ -43,12 +47,16 @@
       "packageName": "@devspace/harness-servers-ops",
       "dir": "harnesses/servers-ops",
       "port": 3102,
-      "currentVersion": "0.1.0",
-      "previousVersion": null,
+      "currentVersion": "0.1.1",
+      "previousVersion": "0.1.0",
       "versions": [
         {
           "version": "0.1.0",
           "notes": "releases/0.1.0.md"
+        },
+        {
+          "version": "0.1.1",
+          "notes": "releases/0.1.1.md"
         }
       ]
     },

@@ -12,3 +12,17 @@ apps/admin-desktop/src-tauri/gen
 apps/dev-box/src-tauri/gen
 apps/ai-proxy/bin
 **/*.log
+.git
+tmp
+target
+**/*.tsbuildinfo
+apps/*/src-tauri/target
+apps/*/src-tauri/gen
+crates/*/target
+playwright-report
+test-results
+coverage
+.env
+.env.local
+.dev
+*.log

@@ -21,3 +21,15 @@ try {
   app.log.warn({ err }, "Curated skills sync skipped");
 }
 await app.listen({ port: env.port, host: "0.0.0.0" });
+
+async function shutdown(signal: string) {
+  app.log.info({ signal }, "shutting down");
+  try {
+    await app.close();
+  } catch (err) {
+    app.log.error({ err }, "shutdown failed");
+  }
+  process.exit(0);
+}
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));

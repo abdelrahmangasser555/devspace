@@ -9,14 +9,36 @@
     ".": {
       "types": "./src/index.ts",
       "import": "./src/index.ts"
+    },
+    "./xlsx": {
+      "types": "./src/xlsx.ts",
+      "import": "./src/xlsx.ts"
+    },
+    "./html": {
+      "types": "./src/html.ts",
+      "import": "./src/html.ts"
+    },
+    "./pdf": {
+      "types": "./src/pdf.ts",
+      "import": "./src/pdf.ts"
+    },
+    "./pptx": {
+      "types": "./src/pptx.ts",
+      "import": "./src/pptx.ts"
+    },
+    "./worker": {
+      "types": "./src/worker.ts",
+      "import": "./src/worker.ts"
     }
   },
   "scripts": {
+    "build": "node ../../scripts/build-node.mjs src/worker.ts dist",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --test --test-timeout=120000 src/*.test.ts"
   },
   "dependencies": {
+    "@devspace/workspace": "workspace:*",
     "@duckdb/duckdb-wasm": "1.32.0",
     "@ironcalc/wasm": "0.10.0",
     "@marp-team/marp-cli": "4.5.2",

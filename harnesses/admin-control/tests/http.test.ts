@@ -160,4 +160,9 @@ test("malformed JSON returns 400 and leaves the harness running", async () => {
   assert.equal(nullBody.status, 400);
   const health = await fetch(`http://127.0.0.1:${port}/health`);
   assert.equal(health.status, 200);
+  const ready = await fetch(`http://127.0.0.1:${port}/ready`);
+  assert.equal(ready.status, 200);
+  const metrics = await fetch(`http://127.0.0.1:${port}/metrics`);
+  assert.equal(metrics.status, 200);
+  assert.match(await metrics.text(), /devspace_http_inflight/);
 });

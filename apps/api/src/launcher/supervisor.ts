@@ -254,6 +254,19 @@ async function probeReady(origin: string, timeoutMs: number): Promise<boolean> {
   return false;
 }
 
+async function launcherUserProfile(userId: string): Promise<{ name: string | null; email: string | null }> {
+  if (!poolRef) return { name: null, email: null };
+  try {
+    const result = await poolRef.query<{ name: string | null; email: string | null }>(
+      `SELECT name, email FROM "user" WHERE id = $1`,
+      [userId],
+    );
+    return { name: result.rows[0]?.name ?? null, email: result.rows[0]?.email ?? null };
+  } catch {
+    return { name: null, email: null };
+  }
+}
+
 async function ensureWorkspace(userId: string): Promise<string> {
   const root = workspaceRootFor(userId);
   await mkdir(path.join(root, ".devspace", "skills"), { recursive: true });
@@ -318,6 +331,7 @@ async function spawnLocal(rt: Runtime, ticket: string): Promise<void> {
   rt.origin = origin;
   const command = resolved.command;
   const args = resolved.args;
+  const profile = await launcherUserProfile(rt.userId);
   const env = spawnEnv({
     userId: rt.userId,
     appId: rt.appId,
@@ -325,6 +339,8 @@ async function spawnLocal(rt: Runtime, ticket: string): Promise<void> {
     port,
     tokenFile: token.file,
     token: ticket,
+    userName: profile.name,
+    userEmail: profile.email,
   });
   const child = spawn(command, args, {
     cwd,
