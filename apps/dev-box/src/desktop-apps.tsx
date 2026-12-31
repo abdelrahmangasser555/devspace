@@ -6,6 +6,7 @@ import {
   G3CodeLogo,
   DevsistLogo,
   SettingsLogo,
+  SkillsLogo,
   UsageLogo,
   type AdminDesktopPolicy,
   type DesktopShellApp,
@@ -48,6 +49,7 @@ export type DevBoxData = {
 const LazyExplorerApp = lazy(() => import("./explorer.js").then((m) => ({ default: m.ExplorerApp })));
 const LazyUsageApp = lazy(() => import("./builtin-apps.js").then((m) => ({ default: m.UsageApp })));
 const LazyConnectionsApp = lazy(() => import("./builtin-apps.js").then((m) => ({ default: m.ConnectionsApp })));
+const LazySkillsApp = lazy(() => import("./skills-app.js").then((m) => ({ default: m.SkillsApp })));
 const LazySettingsApp = lazy(() => import("./builtin-apps.js").then((m) => ({ default: m.SettingsApp })));
 
 function AppFallback() {
@@ -89,6 +91,18 @@ export function devBoxApps(data: DevBoxData): DesktopShellApp[] {
       userPinnable: true,
       render: () => <Suspense fallback={<AppFallback />}><LazyUsageApp data={data} /></Suspense>,
       info: "Each provider is one locked default subscription. Values are percentages remaining.",
+    },
+    {
+      id: "skills",
+      name: "Skills",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "Skills & marketplace",
+      icon: <SkillsLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazySkillsApp data={data} /></Suspense>,
+      info: "One shared skills folder read by G3 Code, Devsist, and Cursor.",
     },
     {
       id: "connections",
