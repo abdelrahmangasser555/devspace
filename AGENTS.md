@@ -36,6 +36,7 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `packages/mcp-kit` — MCP auth through the API, registry, generated client configs, harness HTTP server
 - `packages/skills-kit` — canonical skill format, conversion, zip safety, workspace adapters, curated catalogue
 - `packages/brain-kit` — personal-brain layout, append-only daily logs, adapters, digest markdown, link checker
+- `packages/studio-kit` — video timelines, presentation decks, finance models, zip guards, and the on-demand render worker CLI
 - `harnesses` — registry, template, and harness servers
 - `harnesses/registry.json` — the one place harnesses are registered
 - `harnesses/_template` — generator source

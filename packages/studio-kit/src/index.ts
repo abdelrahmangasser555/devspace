@@ -1,0 +1,68 @@
+export { StudioError } from "./errors.js";
+export { STUDIO_LIMITS, VIDEO_ASPECTS, DECK_THEMES, DECK_LAYOUTS, JOB_KINDS, JOB_STATES, HIDDEN_STUDIO_ROOT, CACHE_ROOT } from "./limits.js";
+export { slugify, assertSlug, sanitiseTitle } from "./slug.js";
+export {
+  virtualStudioPath,
+  virtualCachePath,
+  virtualToRelative,
+  resolveInside,
+  isInside,
+  writeAtomic,
+  pageSize,
+  assertNotSymlinkEscape,
+} from "./paths.js";
+export { inspectOfficeZip, zipEntry } from "./zip-guard.js";
+export {
+  parseTimeline,
+  emptyTimeline,
+  applyVideoOps,
+  timelineDurationMs,
+  type VideoTimeline,
+  type VideoEditOp,
+  type TimelineClip,
+} from "./timeline.js";
+export {
+  compileTimeline,
+  runFfmpeg,
+  runFfprobe,
+  summariseProbe,
+  generateSyntheticClip,
+  ffmpegArgvLooksSafe,
+  type FfprobeResult,
+} from "./ffmpeg.js";
+export { spawnArgv, killTree, commandAvailable } from "./spawn.js";
+export {
+  parseDeck,
+  importMarkdown,
+  deckToMarkdown,
+  applySlideOps,
+  sampleDeck,
+  type Deck,
+  type DeckSlide,
+  type SlideOp,
+} from "./deck.js";
+export { renderDeckHtml } from "./html.js";
+export { renderDeckPdf, pdfPageCount } from "./pdf.js";
+export { renderDeckPptx, countPptxSlides, pptxHasNotes } from "./pptx.js";
+export {
+  parseAssumptions,
+  runProjection,
+  roushdyAssumptions,
+  compareScenarios,
+  invoiceTotals,
+  type FinanceAssumptions,
+  type FinanceResults,
+  type MonthlyRow,
+} from "./finance-model.js";
+export { evaluateSheet, cellKey, colName, neutraliseFormulaInjection, type Sheet, type CellValue } from "./formula.js";
+export { parseXlsx, writeXlsx, resultsToWorkbook, recalcWorkbook, parseCsv, type SheetGrid } from "./xlsx.js";
+export { parseSrt, toWebVtt } from "./captions.js";
+export { runWorkerJob, type WorkerJob } from "./worker.js";
+export {
+  renderStudioJobManifest,
+  renderStudioNetworkPolicy,
+  renderStudioReaperCronJob,
+  renderStudioDispatchCronJob,
+  type RenderJobSpec,
+} from "./k8s.js";
+export { applyBps, roundHalfAway, assertMinor } from "./money.js";
