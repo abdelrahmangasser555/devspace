@@ -102,7 +102,7 @@ export function SkillsModerationApp({ data }: { data: AdminData }) {
     setBusyId(skill.id);
     setNotice(null);
     try {
-      await data.api<SkillDetailResponse>(`/v1/admin/skills/${encodeURIComponent(skill.id)}/approve`, "POST");
+      await data.api<SkillDetailResponse>(`/v1/admin/skills/${encodeURIComponent(skill.id)}/approve`, "POST", {});
       setNotice({ tone: "ok", text: `Approved "${skill.name}" — now visible in the public Marketplace.` });
       if (selectedId === skill.id) setSelectedId(null);
       if (rejectingId === skill.id) setRejectingId(null);

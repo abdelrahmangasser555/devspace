@@ -351,7 +351,7 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
     setBusyId(skill.id);
     setNotice(null);
     try {
-      await data.api<SkillInstallResponse>(`/v1/skills/catalogue/${encodeURIComponent(skill.id)}/install`, "POST");
+      await data.api<SkillInstallResponse>(`/v1/skills/catalogue/${encodeURIComponent(skill.id)}/install`, "POST", {});
       setNotice({ tone: "ok", text: `Installed "${skill.name}" — available in G3 Code, Devsist, and Cursor.` });
       await loadMine();
     } catch (error) {
@@ -365,7 +365,7 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
     setBusyId(slug);
     setNotice(null);
     try {
-      await data.api<SkillInstallResponse>(`/v1/skills/installed/${encodeURIComponent(slug)}/update`, "POST");
+      await data.api<SkillInstallResponse>(`/v1/skills/installed/${encodeURIComponent(slug)}/update`, "POST", {});
       setNotice({ tone: "ok", text: `Updated "${name}" across all connected agents.` });
       await loadMine();
     } catch (error) {
@@ -393,7 +393,7 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
     setBusyId(skill.id);
     setNotice(null);
     try {
-      const res = await data.api<SkillDetailResponse>(`/v1/skills/${encodeURIComponent(skill.id)}/publish`, "POST");
+      const res = await data.api<SkillDetailResponse>(`/v1/skills/${encodeURIComponent(skill.id)}/publish`, "POST", {});
       setNotice({ tone: "ok", text: `Submitted "${skill.name}" for admin approval.` });
       if (savedSkill?.id === skill.id) setSavedSkill(res.skill);
       if (detail?.id === skill.id) setDetail(res.skill);
@@ -462,7 +462,7 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
       const res = await data.api<SkillDetailResponse>("/v1/skills/upload", "POST", pendingUploadReq);
       setSavedSkill(res.skill);
       if (installAfterSave) {
-        await data.api<SkillInstallResponse>(`/v1/skills/catalogue/${encodeURIComponent(res.skill.id)}/install`, "POST");
+        await data.api<SkillInstallResponse>(`/v1/skills/catalogue/${encodeURIComponent(res.skill.id)}/install`, "POST", {});
       }
       setNotice({
         tone: "ok",
