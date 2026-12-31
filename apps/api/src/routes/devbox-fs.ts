@@ -460,6 +460,14 @@ export function registerDevboxFsRoutes({ app, pool, auth }: AppContext) {
         const target = await resolveInside(ctx.root, parts);
         if (await fs.stat(target).catch(() => null)) throw new FsError(409, "Something with that name already exists.");
         await fs.mkdir(target);
+        if (parts.length === 1 && !parts[0].startsWith(".")) {
+          try {
+            const { autoCreateProjectFromWorkspace } = await import("../brain/workspace.js");
+            await autoCreateProjectFromWorkspace(pool, ctx.user, parts[0]);
+          } catch {
+            // brain scaffold is best-effort; Explorer mkdir still succeeds
+          }
+        }
         return reply.code(201).send({ entry: { name: parts[parts.length - 1], path: virtualPath(parts), kind: parts.length === 1 ? "project" : "folder" } });
       } catch (err) {
         return fail(reply, err);

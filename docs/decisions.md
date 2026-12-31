@@ -143,6 +143,14 @@ Decisions #1 and #2 and the desktop UI rules stay locked as they were. The owner
 - **Database:** Keep Neon for development. Start production with self-hosted Postgres on the owner's cluster to evaluate self-hosting and compare latency. The app should have caching. After the first few users, the owner may migrate production to Neon and continue scaling there. Keep the code on standard Postgres, switched through `DATABASE_URL`. Redis caching is a proposal, not a locked choice.
 - **Licence:** The owner chose to decide later. Do not add a `LICENSE` file.
 
+## Personal brain (2026-12-31)
+
+- Canonical folder is `/workspaces/.devspace/brain/`, not `/workspaces/<username>/`, so Explorer top-level folders stay projects and the path matches phase 2's `.devspace/` layout. The volume is already per-user.
+- Daily logs are append-only. Living documents (overview, status, timeline, decisions) may be replaced.
+- Markdown on disk is the source of truth; Postgres is a rebuildable index.
+- One cluster-level digest job in the API, triggered by CronJob / HTTP, batched and resumable. No `setInterval`, no per-user process, no LLM in the API.
+- Cheap adapters: relative symlinks plus one Cursor rule, same as skills.
+
 ## Shared skills library (2026-12-31)
 
 - One canonical Agent Skills folder per user at `/workspaces/.devspace/skills/<slug>/`.

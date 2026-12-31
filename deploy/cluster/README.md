@@ -18,6 +18,7 @@ This folder does **not** include a BuildKit or image-build service, and it does 
 - `kata/runtimeclass.yaml` — `RuntimeClass` named `kata`
 - `longhorn/storageclass.yaml` — Longhorn V1, 2 replicas, `ReadWriteOnce`
 - `pods/openbot.yaml` and `pods/t3code.yaml` — on-demand pod templates
+- `jobs/brain-digest.yaml` — once-a-day CronJob that POSTs `/internal/brain/digest/run`
 - `render.mjs` — fill user id, pinned node, and token secret name
 
 ```bash

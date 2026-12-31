@@ -1,0 +1,642 @@
+/* DevSpace Personal Brain App ([username]/) — OS-desktop shelf & focused views.
+   No sidebars, no generic card grids, no software backdrop-filter blurs.
+   Follows ui-polish.md: WCAG AA tokens, --ds-space-1..6, min 11px text, fixed icons. */
+
+.ds-brain {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+  min-height: 520px;
+  padding-bottom: var(--ds-space-6);
+  color: var(--ds-text);
+}
+
+/* Header shelf */
+.ds-brain-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  flex-wrap: wrap;
+  padding-bottom: var(--ds-space-3);
+  border-bottom: 1px solid var(--ds-line);
+}
+
+.ds-brain-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  flex-wrap: wrap;
+}
+
+.ds-brain-folder-name {
+  font-family: var(--ds-font-display, var(--ds-font-sans));
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ds-text);
+  margin: 0;
+}
+
+.ds-brain-path-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--ds-surface-soft);
+  border: 1px solid var(--ds-line);
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  color: var(--ds-text-2);
+}
+
+.ds-brain-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  flex-wrap: wrap;
+}
+
+.ds-brain-agents {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--ds-surface-soft);
+  border: 1px solid var(--ds-line);
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  color: var(--ds-text-2);
+}
+
+.ds-brain-agent-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ds-ok);
+  box-shadow: 0 0 6px var(--ds-ok);
+  flex: 0 0 auto;
+}
+
+.ds-brain-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  flex-wrap: wrap;
+}
+
+/* Status & notices */
+.ds-brain-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-3) var(--ds-space-4);
+  border-radius: var(--ds-radius-sm, 8px);
+  border: 1px solid var(--ds-line);
+  background: var(--ds-surface-soft);
+  font-size: 12px;
+  color: var(--ds-text-2);
+}
+
+.ds-brain-banner.is-error {
+  border-color: var(--ds-danger);
+  color: var(--ds-text);
+}
+
+.ds-brain-banner.is-ok {
+  border-color: var(--ds-ok);
+  color: var(--ds-text);
+}
+
+.ds-brain-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-5);
+  border-radius: var(--ds-radius-sm, 8px);
+  border: 1px dashed var(--ds-line-strong);
+  background: var(--ds-bg-raise);
+  color: var(--ds-text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ds-brain-empty strong {
+  color: var(--ds-text);
+  font-size: 14px;
+}
+
+/* Section blocks (clean horizontal bands, no generic card grid) */
+.ds-brain .ds-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ds-brain-band {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-4);
+  border-radius: var(--ds-radius-sm, 8px);
+  border: 1px solid var(--ds-line-strong);
+  background: var(--ds-surface-strong);
+}
+
+.ds-brain-band-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  flex-wrap: wrap;
+}
+
+.ds-brain-band-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ds-text);
+  margin: 0;
+}
+
+.ds-brain-band-meta {
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  color: var(--ds-text-3);
+}
+
+/* KPI strip */
+.ds-brain-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ds-space-3);
+}
+
+@media (max-width: 780px) {
+  .ds-brain-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.ds-brain-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+  padding: var(--ds-space-3);
+  border-radius: 6px;
+  border: 1px solid var(--ds-line);
+  background: var(--ds-bg-raise);
+}
+
+.ds-brain-kpi-label {
+  font-size: 11px;
+  color: var(--ds-text-3);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.ds-brain-kpi-value {
+  font-family: var(--ds-font-mono);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ds-text);
+  line-height: 1.2;
+}
+
+.ds-brain-kpi-value.is-in { color: var(--ds-ok); }
+.ds-brain-kpi-value.is-out { color: var(--ds-danger); }
+
+/* Inline composers */
+.ds-brain-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+}
+
+.ds-brain-form-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--ds-space-2);
+  flex-wrap: wrap;
+}
+
+.ds-brain-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+  min-width: 120px;
+  flex: 1 1 150px;
+}
+
+.ds-brain-field.is-compact {
+  flex: 0 1 140px;
+}
+
+.ds-brain-field.is-wide {
+  flex: 3 1 280px;
+}
+
+.ds-brain-field label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ds-text-2);
+}
+
+.ds-brain-select,
+.ds-brain-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 6px;
+  border: 1px solid var(--ds-line-strong);
+  background: var(--ds-bg-raise);
+  color: var(--ds-text);
+  font-family: var(--ds-font-sans);
+  font-size: 13px;
+  padding: 7px 10px;
+}
+
+.ds-brain-textarea {
+  min-height: 180px;
+  font-family: var(--ds-font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.ds-brain-select:focus-visible,
+.ds-brain-textarea:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 1px;
+}
+
+.ds-brain-append-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  color: var(--ds-text-2);
+}
+
+/* Spatial list rows */
+.ds-brain-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ds-line);
+  border-radius: var(--ds-radius-sm, 8px);
+  overflow: hidden;
+  background: var(--ds-bg-raise);
+}
+
+.ds-brain-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-3) var(--ds-space-4);
+  border-bottom: 1px solid var(--ds-line);
+  background: transparent;
+  color: var(--ds-text);
+  text-align: left;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.ds-brain-row:last-child {
+  border-bottom: none;
+}
+
+button.ds-brain-row {
+  border-left: none;
+  border-right: none;
+  border-top: none;
+  cursor: pointer;
+  font: inherit;
+  transition: background 120ms ease;
+}
+
+button.ds-brain-row:hover {
+  background: var(--ds-surface-hover);
+}
+
+button.ds-brain-row:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: -2px;
+}
+
+.ds-brain-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ds-brain-row-title {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ds-text);
+  flex-wrap: wrap;
+}
+
+.ds-brain-row-sub {
+  font-size: 12px;
+  color: var(--ds-text-2);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.ds-brain-row-right {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  flex: 0 0 auto;
+  font-family: var(--ds-font-mono);
+  font-size: 12px;
+  color: var(--ds-text-2);
+}
+
+/* Badges / pills */
+.ds-brain-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ds-line-strong);
+  background: var(--ds-surface-soft);
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  color: var(--ds-text-2);
+  white-space: nowrap;
+}
+
+.ds-brain-pill.is-accent {
+  border-color: var(--ds-accent);
+  color: var(--ds-text);
+}
+
+.ds-brain-pill.is-in {
+  border-color: var(--ds-ok);
+  color: var(--ds-ok);
+}
+
+.ds-brain-pill.is-out {
+  border-color: var(--ds-danger);
+  color: var(--ds-danger);
+}
+
+/* Markdown prose */
+.ds-brain-md {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ds-text);
+}
+
+.ds-brain-md h1,
+.ds-brain-md h2,
+.ds-brain-md h3 {
+  margin: var(--ds-space-2) 0 2px;
+  color: var(--ds-text);
+  font-weight: 700;
+}
+.ds-brain-md h1 { font-size: 16px; }
+.ds-brain-md h2 { font-size: 14px; border-bottom: 1px solid var(--ds-line); padding-bottom: 4px; }
+.ds-brain-md h3 { font-size: 13px; color: var(--ds-text-2); }
+.ds-brain-md p { margin: 0; color: var(--ds-text-2); }
+.ds-brain-md ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: var(--ds-text-2); }
+.ds-brain-md code {
+  font-family: var(--ds-font-mono);
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-line);
+  color: var(--ds-text);
+}
+.ds-brain-md hr {
+  border: none;
+  border-top: 1px solid var(--ds-line);
+  margin: var(--ds-space-2) 0;
+}
+
+/* Journal day strip */
+.ds-brain-days {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.ds-brain-day-btn {
+  flex: 0 0 auto;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--ds-line-strong);
+  background: var(--ds-surface);
+  color: var(--ds-text-2);
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ds-brain-day-btn:hover {
+  color: var(--ds-text);
+  border-color: var(--ds-accent);
+}
+
+.ds-brain-day-btn.is-active {
+  background: var(--ds-bg-raise);
+  border-color: var(--ds-accent);
+  box-shadow: inset 0 0 0 1px var(--ds-accent);
+  color: var(--ds-text);
+  font-weight: 700;
+}
+
+.ds-brain-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  color: var(--ds-text-2);
+}
+
+.ds-brain-legend-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.ds-brain-legend-dot.is-in { background: var(--ds-ok); }
+.ds-brain-legend-dot.is-out { background: var(--ds-danger); }
+
+.ds-brain-prop-sub {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  color: var(--ds-text-3);
+}
+
+/* Money analytics layout */
+.ds-brain-charts-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: var(--ds-space-4);
+}
+
+@media (max-width: 860px) {
+  .ds-brain-charts-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ds-brain-chart-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.ds-brain-prop-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+}
+
+.ds-brain-prop-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ds-brain-prop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+  font-size: 12px;
+}
+
+.ds-brain-prop-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-line);
+  overflow: hidden;
+  display: flex;
+}
+
+.ds-brain-prop-fill-in {
+  height: 100%;
+  background: var(--ds-ok);
+}
+
+.ds-brain-prop-fill-out {
+  height: 100%;
+  background: var(--ds-danger);
+}
+
+/* Project detail header */
+.ds-brain-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  flex-wrap: wrap;
+}
+
+.ds-brain-detail-title {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  flex-wrap: wrap;
+}
+
+.ds-brain-subtabs {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  flex-wrap: wrap;
+}
+
+.ds-brain-subtab {
+  padding: 5px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--ds-line);
+  background: var(--ds-surface);
+  color: var(--ds-text-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ds-brain-subtab:hover {
+  color: var(--ds-text);
+  border-color: var(--ds-line-strong);
+}
+
+.ds-brain-subtab.is-active {
+  border-color: var(--ds-accent);
+  background: var(--ds-surface-hover);
+  color: var(--ds-text);
+  font-weight: 600;
+}
+
+/* Theme refinements: Sketchbook ("Comfy") */
+[data-theme="sketchbook"] .ds-brain-band,
+[data-theme="sketchbook"] .ds-brain-list,
+[data-theme="sketchbook"] .ds-brain-kpi {
+  border-style: solid;
+}
+
+[data-theme="sketchbook"] .ds-brain-kpi-value.is-in,
+[data-theme="sketchbook"] .ds-brain-pill.is-in {
+  color: #166534;
+  border-color: #166534;
+}
+
+[data-theme="sketchbook"] .ds-brain-kpi-value.is-out,
+[data-theme="sketchbook"] .ds-brain-pill.is-out {
+  color: #991B1B;
+  border-color: #991B1B;
+}
+
+[data-theme="sketchbook"] .ds-brain-day-btn.is-active {
+  background: #1C1B18;
+  border-color: #1C1B18;
+  color: #FBF6EA;
+}
+
+[data-theme="sketchbook"] .ds-brain-legend-dot.is-in,
+[data-theme="sketchbook"] .ds-brain-prop-fill-in {
+  background: #166534;
+}
+[data-theme="sketchbook"] .ds-brain-legend-dot.is-out,
+[data-theme="sketchbook"] .ds-brain-prop-fill-out {
+  background: #991B1B;
+}
+[data-theme="sketchbook"] .ds-brain-day-btn.is-active {
+  background: #1E1B18;
+  border-color: #1E1B18;
+  box-shadow: none;
+  color: #FBF8F0;
+}

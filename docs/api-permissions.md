@@ -172,6 +172,33 @@ These still need a session (or a DevSpace bearer token), completed 2FA, and `dev
 | POST | `/v1/skills/installed/:slug/update` |
 | POST | `/v1/skills/upload` |
 | POST | `/v1/skills/:id/publish` |
+| POST | `/v1/brain/ensure` |
+| GET | `/v1/brain` |
+| GET | `/v1/brain/tree` |
+| GET | `/v1/brain/file` |
+| GET | `/v1/brain/projects` |
+| POST | `/v1/brain/projects` |
+| GET | `/v1/brain/projects/:slug` |
+| PATCH | `/v1/brain/projects/:slug` |
+| GET | `/v1/brain/logs` |
+| POST | `/v1/brain/logs` |
+| PUT | `/v1/brain/logs/:day` |
+| GET | `/v1/brain/search` |
+| GET | `/v1/brain/money` |
+| POST | `/v1/brain/money` |
+| GET | `/v1/brain/journal/:day` |
+| GET | `/v1/brain/digests` |
+| GET | `/v1/brain/digests/:day` |
+| POST | `/v1/brain/events` |
+| POST | `/v1/brain/reindex` |
+
+`PUT /v1/brain/logs/:day` always returns **409** `append_only`. Daily files cannot be rewritten through the API.
+
+Internal (gateway secret, not a user session):
+
+| Method | Path |
+|---|---|
+| POST | `/internal/brain/digest/run` |
 
 ## Disable behaviour
 

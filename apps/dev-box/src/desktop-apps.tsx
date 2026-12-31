@@ -1,6 +1,8 @@
 import { Suspense, lazy } from "react";
+import { brainFolderLabel } from "./brain-label.js";
 export type { ConnectionsResponse, UsageHistory, UsageProvider, UsageSummary, Workspace } from "./builtin-apps.js";
 import {
+  BrainLogo,
   ConnectionsLogo,
   ExplorerLogo,
   G3CodeLogo,
@@ -50,6 +52,7 @@ const LazyExplorerApp = lazy(() => import("./explorer.js").then((m) => ({ defaul
 const LazyUsageApp = lazy(() => import("./builtin-apps.js").then((m) => ({ default: m.UsageApp })));
 const LazyConnectionsApp = lazy(() => import("./builtin-apps.js").then((m) => ({ default: m.ConnectionsApp })));
 const LazySkillsApp = lazy(() => import("./skills-app.js").then((m) => ({ default: m.SkillsApp })));
+const LazyBrainApp = lazy(() => import("./brain-app.js").then((m) => ({ default: m.BrainApp })));
 const LazySettingsApp = lazy(() => import("./builtin-apps.js").then((m) => ({ default: m.SettingsApp })));
 
 function AppFallback() {
@@ -57,6 +60,7 @@ function AppFallback() {
 }
 
 export function devBoxApps(data: DevBoxData): DesktopShellApp[] {
+  const folderName = brainFolderLabel(data.userName, data.userEmail);
   return [
     {
       id: "g3-code",
@@ -103,6 +107,18 @@ export function devBoxApps(data: DevBoxData): DesktopShellApp[] {
       userPinnable: true,
       render: () => <Suspense fallback={<AppFallback />}><LazySkillsApp data={data} /></Suspense>,
       info: "One shared skills folder read by G3 Code, Devsist, and Cursor.",
+    },
+    {
+      id: "brain",
+      name: `${folderName}/`,
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "Personal brain, logs & money",
+      icon: <BrainLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazyBrainApp data={data} /></Suspense>,
+      info: "Your personal markdown folder (.devspace/brain) with projects, daily logs, money, and briefings. Shared with G3 Code, Devsist, and Cursor.",
     },
     {
       id: "connections",

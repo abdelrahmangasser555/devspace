@@ -11,5 +11,6 @@ Each file is `NNN_name.sql`. The runner applies every file that is not yet in `s
 | 030-039 | Area (c) connections |
 | 040-049 | Desktop OS |
 | 050-059 | Skills library and marketplace |
+| 060-069 | Personal brain |
 
 Do not edit a file that has been applied. Add a new file in your range. Do not depend on another area's unmerged migration.

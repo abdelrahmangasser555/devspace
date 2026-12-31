@@ -72,6 +72,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@devspace/brain-kit':
+        specifier: workspace:*
+        version: link:../../packages/brain-kit
       '@devspace/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -242,6 +245,22 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
+  harnesses/brain:
+    dependencies:
+      '@devspace/mcp-kit':
+        specifier: workspace:*
+        version: link:../../packages/mcp-kit
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.30
+        version: 22.20.8
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.16
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
   harnesses/servers-ops:
     dependencies:
       '@devspace/mcp-kit':
@@ -314,6 +333,18 @@ importers:
       '@devspace/contracts':
         specifier: workspace:*
         version: link:../contracts
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.30
+        version: 22.20.8
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.16
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  packages/brain-kit:
     devDependencies:
       '@types/node':
         specifier: ^22.15.30
