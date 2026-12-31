@@ -89,10 +89,10 @@
 .ds-amod-shelf {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--ds-line);
+  border: 1px solid var(--ds-line-strong);
   border-radius: 10px;
   overflow: hidden;
-  background: var(--ds-surface-soft);
+  background: var(--ds-surface-strong);
 }
 
 .ds-amod-row {
@@ -197,13 +197,16 @@
   text-align: center;
   border: 1px dashed var(--ds-line-strong);
   border-radius: 10px;
-  background: var(--ds-surface-soft);
+  background: var(--ds-surface-strong);
 }
 
 .ds-amod-drawer-scrim {
   position: fixed;
-  inset: 0;
-  z-index: 40;
+  top: 46px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 60;
   background: rgba(4, 6, 10, 0.56);
   display: flex;
   justify-content: flex-end;
@@ -266,4 +269,19 @@
 
 [data-theme="sketchbook"] .ds-amod-pill.is-warn {
   color: #8a5600;
+}
+
+[data-theme="sketchbook"] .ds-amod-shelf,
+[data-theme="sketchbook"] .ds-amod-empty {
+  background: rgba(255, 250, 240, 0.92);
+  border-color: rgba(43, 36, 29, 0.34);
+}
+[data-theme="sketchbook"] .ds-amod .ds-btn.primary {
+  background: var(--ds-accent, #d9532f);
+  color: #fffdf8;
+  border-color: #2b241d;
+}
+[data-theme="studio"] .ds-amod .ds-btn.primary {
+  color: #071611;
+  font-weight: 600;
 }

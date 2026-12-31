@@ -1028,11 +1028,16 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
               </div>
 
               <div className="ds-skills-save-bar">
-                <Toggle
-                  label="Install immediately on this Dev Box"
-                  checked={installAfterSave}
-                  onChange={setInstallAfterSave}
-                />
+                <div style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                  <Toggle
+                    label="Install immediately on this Dev Box"
+                    checked={installAfterSave}
+                    onChange={setInstallAfterSave}
+                  />
+                  <span style={{ fontSize: 12.5, color: "var(--ds-text-2)" }}>
+                    Install immediately on this Dev Box
+                  </span>
+                </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   {savedSkill ? (
                     <>
