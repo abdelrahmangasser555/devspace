@@ -170,18 +170,17 @@ Roughly **50%+ of the v1 foundation** is built and verified:
 
 Architecture decisions #3, #4, and #5, the production database start, and the licence deferral were locked on 2026-12-27. The remaining pull requests listed in earlier handoff snapshots are merged: [G3 Code PR #1](https://github.com/abdelrahmangasser555/t3code/pull/1), [OpenBot PR #3](https://github.com/abdelrahmangasser555/openbot/pull/3), and [DevSpace PR #15](https://github.com/abdelrahmangasser555/devspace/pull/15). A separate process is creating the [Final Arch sketch](https://evoked-prana-y86f.here.now/#sketch=devspace-final-arch) and updating the private business repo. Do not edit the business repo, the forks, or the sketchbook from this work.
 
-Skills marketplace UI, brain UI, and studio players live on `intensive-work`. Studio OSS engines (Marp Core/CLI, ExcelJS, IronCalc) are on `intensive-work-04c-oss-engines`. The next implementation step is the native dock launcher and release manifests:
+Skills marketplace UI, brain UI, and studio players live on `intensive-work`. Studio OSS engines (Marp Core/CLI, ExcelJS, IronCalc) are on `intensive-work-04c-oss-engines`. Native G3 Code / Devsist **launcher API** (start/stop/status/handoff, idle stop, crash backoff, RWX `/workspaces` pod mounts) lives on `intensive-work-05-launcher`. Criteria: `docs/intensive-work/phase5-launcher.md`. Styled dock windows and Tauri `WebviewWindow` chrome are still pending:
 
-1. **Native External Dock Launcher & Release Manifest Integration (`apps/dev-box` + `crates/dev-box-core`):**
-   - Wire OS Dev Box's dock & Quick Launch buttons (`g3-code`, `openbot`/Devsist) to spawn G3 Code and Devsist in separate managed native Tauri windows.
+1. **Native External Dock Launcher UI & Release Manifest Integration (`apps/dev-box` + `crates/dev-box-core`):**
+   - Consume `listLauncherApps` / `startLauncherApp` / `subscribeLauncherApp` from `@devspace/api-client` so dock and Quick Launch (`g3-code`, `openbot`/Devsist) open managed native Tauri windows once `state = ready` (handoff ticket in `Authorization`, never in the URL).
    - Implement automatic `localhost` port forwarding for remote Kata pods.
    - Integrate Admin Releases version pinning and rollback manifests (`scripts/devspace/release.ts` outputs) and `docs/releases/compatibility.json`.
    - Unify the `t3code` and `g3-code` release identifiers between `apps/api/src/routes/admin-releases.ts` and `apps/api/src/routes/desktop.ts`, and replace the development `:devspace` image tags with pinned digests.
    - Optionally automate GitHub Release creation with a tag-triggered workflow that runs `lint-types-test`. Pushing workflow files requires GitHub `workflow` permission; releases are currently created with the manual procedure in the `versioning` skill.
 2. **Cluster Storage & Workspace Alignment (`deploy/cluster` + `apps/api` + `apps/dev-box`):**
-   - Update pod templates and Longhorn manifests in `deploy/cluster/` to provision `ReadWriteMany` (`RWX`) `/workspaces` volumes shared between Devsist and G3 Code Kata VMs.
-   - Standardize workspace root env variable naming across all three repos (`DEVSPACE_WORKSPACE_ROOT` vs `DEVSPACE_WORKSPACES_DIR`).
-   - Add Explorer auto-refresh / file-watch so edits by Devsist or G3 Code appear without manual refresh.
+   - Longhorn RWX `/workspaces` templates and skills/brain/MCP env are on `intensive-work-05-launcher`. Remaining: apply them on the owner's cluster, pin image digests, and add Explorer auto-refresh / file-watch so edits by Devsist or G3 Code appear without manual refresh.
+   - Standardize remaining workspace root env naming across the two forks (`DEVSPACE_WORKSPACE_ROOT` vs `DEVSPACE_WORKSPACES_DIR`) — listed in the phase 5 fork-change list.
 3. **Real MCP Harnesses & Cloud Component (`apps/mcp-gateway`, `apps/cloud`, `harnesses/`):**
    - Implement remote wake-on-demand G3 Code MCP gateway endpoints (`/v1/devbox/apps/g3-code/mcp` and `/wake`).
    - Build real Google Drive and GitHub MCP harnesses with OAuth token storage via `/v1/connections`.

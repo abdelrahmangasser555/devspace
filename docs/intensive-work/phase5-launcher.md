@@ -301,19 +301,29 @@ Until those land, this repo’s **fixture** implements health, consume, CSP, `/o
 
 ## Measured results
 
-Recorded after implementation on this branch (local Postgres 16, Node on this VM). API pool `max: 10`.
+Recorded after implementation on this branch (local Postgres 16, Node 22, this VM). API pool `max: 10`. Times are the **fixture** (unstyled stand-in); real G3 Code / Devsist binaries are not in this repo. `pnpm test` log for C1–C11; gates for C12.
 
 | Criterion | Result | Evidence |
 |---|---|---|
-| C1 cold start | *pending* | |
-| C2 warm reopen | *pending* | |
-| C3 idle stop | *pending* | |
-| C4 20 concurrent opens | *pending* | |
-| C5 crash backoff | *pending* | |
-| C6 flood / pool | *pending* | |
-| C7 security | *pending* | |
-| C8 readiness | *pending* | |
-| C9 logs / version | *pending* | |
-| C10 RAM | *pending* | |
-| C11 skills/brain/MCP | *pending* | |
-| C12 CI gates | *pending* | |
+| C1 cold start | **pass** | Fixture `POST /start` until `state=ready` + `/health` 200: **g3-code 92 ms**, **openbot 67 ms** (both ≪ 3 s). Isolated rerun 113 ms / 70 ms |
+| C2 warm reopen | **pass** | 20 `POST /start` reused the same `sessionId` and `pid`. **p95 = 6 ms** (samples 2–10 ms). Isolated rerun p95 14 ms |
+| C3 idle stop | **pass** | After `LAUNCHER_IDLE_MS` override 250 ms: **0** child pids, `state=stopped`, `launcherIdleSnapshot().hasInterval === false`, `running=0` |
+| C4 20 concurrent opens | **pass** | 20 parallel `POST /start` for Devsist: **1** pid, **1** `sessionId`, all HTTP 200 |
+| C5 crash backoff | **pass** | Fixture `POST /crash`. First restart **167 ms** (≥ 80 ms backoff). After cap: `state=crashed`, `restartCount=2`. Bare `POST /start` then **409**; `retry: true` starts again |
+| C6 flood / pool | **pass** | User A: **start429=21**, **start200=59**, **read429=100**. User B list **p95 = 1.44 ms** (≪ 50 ms). `waitingCount=0`, `totalCount=10` |
+| C7 security | **pass** | Unauthenticated **401**. Other user sees `stopped` / `origin=null`. Consumed ticket **401** `handoff_consumed`. `../` and `/etc/passwd` **400**. Ticket absent from `embedUrl`, logs, and query (fixture URL `?token=` **400**). Token file mode **0600** |
+| C8 readiness | **pass** | `POST /start` returns only after probe; `state=ready`, `origin` set, `embedUrl` has no secret |
+| C9 logs / version | **pass** | Logs include `fixture ready`; no `dsh_` / `dsp_`. Status `version` present (`dev` unless `DEVSPACE_*_VERSION` is set) |
+| C10 RAM | **pass** | Running fixture **rssBytes=63 127 552 (~60.2 MiB)**. After stop: `idle=true`, `pid=null`, **0** app processes. API heap delta with supervisor empty **1.71 MiB** (≪ 20 MiB) |
+| C11 skills/brain/MCP | **pass** | Consume `env`: `DEVSPACE_SKILLS_DIR=/workspaces/.devspace/skills`, `DEVSPACE_BRAIN_DIR=/workspaces/.devspace/brain`, MCP URL matches `:3200/mcp`. Start/stop write `g3_session` rows with idempotency key. Cluster YAML + `check.test.mjs` assert the same paths and `/health` probes |
+| C12 CI gates | **pass** | `pnpm lint` green. `pnpm typecheck` green (TS, Go, rustfmt, clippy on rustc 1.101.0). `pnpm test` (`scripts/ci-areas.sh`) API **113** tests including launcher; cargo workspace green. `test:skills-ui` open **386 ms**. `test:brain-ui` all checks. `test:studio-ui` all checks. `test:ui-a11y` 0 axe / 0 small text / 0 overflow. `perf:check --skip-build` sign-in **306 ms**, Settings **65.5 ms**, FPS **60.4 / 60.4 / 60**. `test:brain-ui` added to `.github/workflows/ci.yml`. New tests are workspace `test` scripts so `scripts/ci-areas.sh` picks them up |
+
+### RAM note
+
+The ~60 MiB RSS is the **Node fixture**, not G3 Code or Devsist. Real app RSS must be re-measured when `DEVSPACE_G3_CODE_BIN` / `DEVSPACE_DEVSIST_BIN` point at the forks. Idle cost with no sessions is **0** extra processes and **0** `setInterval` pollers (idle uses per-session `setTimeout` only; SSE heartbeats exist only while a client is connected).
+
+### Not in this phase (by design)
+
+- Styled dock / Tauri `WebviewWindow` chrome — later UI pass consumes the client below.
+- Fork source changes — listed in the fork-change list. Until those land, local/dev and CI use the fixture.
+- Live `kubectl` apply — `LAUNCHER_EXECUTOR=k8s` is **fail-closed** (503) unless a process injects an applicator. Pod templates in `deploy/cluster/pods` are ready to apply.

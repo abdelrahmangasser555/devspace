@@ -159,6 +159,14 @@ Decisions #1 and #2 and the desktop UI rules stay locked as they were. The owner
 - One cluster-level digest job in the API, triggered by CronJob / HTTP, batched and resumable. No `setInterval`, no per-user process, no LLM in the API.
 - Cheap adapters: relative symlinks plus one Cursor rule, same as skills.
 
+## Native G3 Code / Devsist launcher (2026-12-31)
+
+- One supervisor in `apps/api`, not a per-user daemon. Idle stop is a `setTimeout` on the running session only.
+- Single instance per user+app via an in-memory start lock plus a partial unique index on live `launcher_sessions`.
+- Short-lived `dsh_` tickets for the embedded window; long-lived `dsp_` tokens stay hashed as today. No tokens in query strings.
+- Local spawn uses the fixture when fork binaries are not configured. Cluster apply is injected; the API does not `kubectl` by default.
+- Shared `/workspaces` is Longhorn RWX; the home disk stays RWO.
+
 ## Shared skills library (2026-12-31)
 
 - One canonical Agent Skills folder per user at `/workspaces/.devspace/skills/<slug>/`.
