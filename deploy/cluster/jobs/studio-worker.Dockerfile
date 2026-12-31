@@ -1,6 +1,7 @@
 # On-demand studio render worker. Built from the monorepo root:
 #   docker build -f deploy/cluster/jobs/studio-worker.Dockerfile -t devspace/studio-worker:0.1.0 .
 # Packages: FFmpeg, DejaVu fonts, LibreOffice Impress (soffice PPTX→PDF), Chromium (marp-cli / mermaid-cli PDF),
+# Chromium also renders Mermaid diagrams to SVG; poppler-utils (pdftoppm) renders PDF page thumbnails.
 # pandoc (MD→PDF/DOCX/HTML), libvips (sharp), tesseract-ocr (OCR flag). Optional on the host, not required to boot:
 # qpdf, d2, whisper.cpp (small ggml), rembg.
 # No DevSpace token. Run as uid 1000 with a deny-egress NetworkPolicy.
@@ -23,6 +24,7 @@ RUN apt-get update \
     fonts-dejavu-core \
     libreoffice-impress \
     chromium \
+    poppler-utils \
     pandoc \
     libvips42 \
     tesseract-ocr \
