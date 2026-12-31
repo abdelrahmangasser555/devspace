@@ -29,6 +29,7 @@ import { TopStatusBar, type StatusIndicator } from "./TopStatusBar.js";
 
 export type DesktopAppRenderContext = {
   close: () => void;
+  openApp: (id: string) => void;
   config: ReturnType<typeof resolveDesktopConfig>;
   policy: AdminDesktopPolicy;
   prefs: UserDesktopPreferences;
@@ -162,8 +163,14 @@ function DesktopShellInner(
     [props],
   );
 
+  const openAppById = useCallback((id: string) => {
+    playHaptic("windowOpen");
+    setOpenAppId(id);
+  }, []);
+
   const context: DesktopAppRenderContext = {
     close,
+    openApp: openAppById,
     config: props.config,
     policy: props.policy,
     prefs: props.prefs,

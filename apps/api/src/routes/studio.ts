@@ -519,6 +519,60 @@ export function registerStudioRoutes({ app, pool, auth }: AppContext) {
     }
   });
 
+  app.get("/v1/studio/video/:id/revisions", async (request, reply) => {
+    const user = await requireUser(auth, pool, request, reply, USER_OPTS);
+    if (!user) return;
+    if (admitStudio(user.id, "read") !== "ok") return rate(reply);
+    const { id } = request.params as { id: string };
+    const row = await getArtifact(pool, user.id, id);
+    if (!row || row.kind !== "video") return reply.code(404).send({ error: "Not found." });
+    const { dir } = await artifactDir(user.id, "video", row.slug, row.project);
+    let revisions: number[] = [];
+    try {
+      const files = await fs.readdir(path.join(dir, "history"));
+      revisions = files
+        .map((f) => /^(\d+)-timeline\.json$/.exec(f))
+        .filter((m): m is RegExpExecArray => Boolean(m))
+        .map((m) => Number(m[1]))
+        .sort((a, b) => b - a);
+    } catch {
+      revisions = [];
+    }
+    return { currentRevision: row.revision, revisions };
+  });
+
+  app.post("/v1/studio/video/:id/restore", async (request, reply) => {
+    const user = await requireUser(auth, pool, request, reply, USER_OPTS);
+    if (!user) return;
+    if (admitStudio(user.id, "edit") !== "ok") return rate(reply);
+    const { id } = request.params as { id: string };
+    const body = (request.body ?? {}) as { revision?: number; expectedRevision?: number };
+    const targetRev = Number(body.revision);
+    if (!Number.isInteger(targetRev) || targetRev < 1) {
+      return reply.code(400).send({ error: "Valid revision number is required." });
+    }
+    try {
+      const row = await getArtifact(pool, user.id, id);
+      if (!row || row.kind !== "video") return reply.code(404).send({ error: "Not found." });
+      const { dir } = await artifactDir(user.id, "video", row.slug, row.project);
+      let raw: string;
+      try {
+        raw = await fs.readFile(path.join(dir, "history", `${targetRev}-timeline.json`), "utf8");
+      } catch {
+        return reply.code(404).send({ error: `Revision ${targetRev} is not available in history.` });
+      }
+      const restored = parseTimeline(JSON.parse(raw));
+      const expected = body.expectedRevision !== undefined ? Number(body.expectedRevision) : row.revision;
+      const updated = await updateArtifact(pool, user.id, id, expected, restored);
+      if (updated === "conflict") return reply.code(409).send({ error: "Revision conflict.", code: "conflict" });
+      await rotateHistory(dir, "timeline.json", row.revision);
+      await writeJsonFile(path.join(dir, "timeline.json"), restored);
+      return videoPublic(updated, restored);
+    } catch (err) {
+      return studioError(reply, err);
+    }
+  });
+
   app.get("/v1/studio/presentations", async (request, reply) => {
     const user = await requireUser(auth, pool, request, reply, USER_OPTS);
     if (!user) return;
@@ -919,6 +973,28 @@ export function registerStudioRoutes({ app, pool, auth }: AppContext) {
     const body = (request.body ?? {}) as { confirm?: boolean; previewId?: string };
     if (!body.confirm) return { pending_confirmation: true as const };
     return { record: { previewId: body.previewId ?? null, committed: 0 } };
+  });
+
+  app.get("/v1/studio/finance/invoices", async (request, reply) => {
+    const user = await requireUser(auth, pool, request, reply, USER_OPTS);
+    if (!user) return;
+    if (admitStudio(user.id, "read") !== "ok") return rate(reply);
+    const res = await pool.query(
+      `SELECT id, number, state, customer, currency, total_minor, created_at, updated_at
+       FROM studio_invoices WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`,
+      [user.id],
+    );
+    return {
+      invoices: res.rows.map((inv: Record<string, unknown>) => ({
+        id: String(inv.id),
+        number: inv.number ? String(inv.number) : null,
+        state: String(inv.state),
+        customer: String(inv.customer),
+        currency: String(inv.currency),
+        totalMinor: Number(inv.total_minor),
+        createdAt: inv.created_at ? new Date(String(inv.created_at)).toISOString() : undefined,
+      })),
+    };
   });
 
   app.post("/v1/studio/finance/invoices", async (request, reply) => {
