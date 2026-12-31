@@ -66,7 +66,7 @@ The next implementation step after packaging is cluster rollout. See `docs/HANDO
 
 ## Update 2026-12-31 — platform release manifests and packaging
 
-A signed Ed25519 platform manifest lists Dev Box, Admin, container images, and G3 Code/Devsist pins (checksums, channels, min versions). Clients read `GET /v1/releases/latest`. Tauri updater JSON is `GET /v1/releases/tauri/:target/:arch/:current_version`. Private keys are CI secrets, never committed. Packaged Dev Box opens G3 Code and Devsist as **separate native OS windows** (`devspace://` deep links, single-instance). Browser preview still uses the overlay for Playwright. Dockerfiles live in `deploy/docker/`; laptop compose is `deploy/compose.yml`. Criteria: `docs/intensive-work/phase6-packaging.md`.
+A signed Ed25519 platform manifest lists Dev Box, Admin, container images, and G3 Code/Devsist pins (checksums, channels, min versions). Clients read `GET /v1/releases/latest`. Tauri updater JSON is `GET /v1/releases/tauri/:target/:arch/:current_version`. Private keys are CI secrets, never committed. Packaged Dev Box opens G3 Code and Devsist as **separate native OS windows** (`devspace://` deep links, single-instance). Browser preview still uses the overlay for Playwright. Dockerfiles live in `deploy/docker/`; laptop compose is `deploy/compose.yml`. The updater endpoint is `DEVSPACE_UPDATER_ENDPOINT` and must be HTTPS; HTTP disables the plugin instead of crashing. `exceljs` no longer pulls `buffers@0.1.1` (`unzipper` is overridden to 0.12.5). Criteria: `docs/intensive-work/phase6-packaging.md`.
 
 ## Update 2026-12-31 — studio harnesses (video, presentations, finance)
 

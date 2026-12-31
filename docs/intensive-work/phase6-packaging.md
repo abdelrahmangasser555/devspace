@@ -70,6 +70,27 @@ devspace://focus
 
 Single-instance: a second process focuses the first and forwards the URL.
 
+### Native windows on this branch (merge vs `intensive-work-05c-external-windows`)
+
+Phase 6 keeps **one** Tauri window module so the 05c worker's implementation can replace it wholesale. Do not add a second window helper.
+
+| Path | What it is |
+|---|---|
+| `apps/dev-box/src-tauri/src/windows.rs` | **The module.** Commands `open_external_app_window`, `focus_external_app_window`, `close_external_app_window`. Labels `g3-code` / `openbot`. Loopback HTTP(S) only. |
+| `apps/dev-box/src-tauri/src/lib.rs` | `mod windows;` and those three commands in `generate_handler!`. `verify_release_signature` lives here, not in `windows.rs`. `attach_updater` is also here (not window code). |
+| `apps/dev-box/src-tauri/build.rs` | Registers the three window commands plus `verify_release_signature`. |
+| `apps/dev-box/src-tauri/capabilities/default.json` | Window labels `main`, `g3-code`, `openbot`; `core:webview:allow-create-webview-window`. |
+| `apps/dev-box/src/transport.ts` | Thin invoke wrappers (`openExternalAppWindow` / `focus` / `close`). Only file allowed to import `@tauri-apps`. |
+| `apps/dev-box/src/launcher-bridge.ts` | `syncNativeWindow` / `closeExternalAppWindow` when `runningInTauri()`. Prefer 05c's bridge if that branch lands a fuller one. |
+| `apps/dev-box/src/App.tsx` | `externalOpensOutside={runningInTauri()}` and `devspace://` parsing. |
+| `packages/ui/src/shell/DesktopShell.tsx` | `externalOpensOutside?: boolean` — skip overlay when true. |
+
+Admin Desktop has **no** G3/Devsist window module; only `verify_release_signature` and `attach_updater`.
+
+### Updater endpoint (HTTPS)
+
+`DEVSPACE_UPDATER_ENDPOINT` overrides the packaged GitHub Releases URL (`latest.json` / `latest-admin.json`). The URL **must be HTTPS**: a certificate from the local CA on a Roushdy LAN, or GitHub. The Tauri plugin panics in release builds if an endpoint is `http://`. This branch rewrites config at startup (`prepare_updater_config` in `crates/desktop-session/src/release.rs`) and **does not register the plugin** when the resolved URL is HTTP, logging `devspace: updater disabled: endpoint must be HTTPS…` instead of crashing.
+
 ### Image tags
 
 `ghcr.io/abdelrahmangasser555/devspace-<name>:<platformVersion>` with an optional immutable digest in the manifest. Cluster templates keep a `devspace` tag for local development and read the pin from the manifest when deploying a release.
@@ -108,11 +129,11 @@ Recorded on `intensive-work-06-packaging` after implementation (2026-12-31). Too
 | C1 | `pnpm release:manifest --channel stable` writes an unsigned envelope whose `platformVersion` is `0.1.0` | Matches `package.json` / `PLATFORM_VERSION`. Includes Dev Box, Admin, 13 image ids (api, ai-proxy, mcp-gateway, cloud, studio-worker, 8 harnesses), G3 Code + Devsist pins from `docs/releases/compatibility.json`. |
 | C2 | `@devspace/release` tests sign, verify, refuse empty signature (`unsigned`), and refuse a flipped body (`tampered`) | 8 tests, 0 failed. |
 | C3 | `GET /v1/releases/latest` is public; admin publish verifies Ed25519 | 404 when empty; unsigned/tampered **400**; valid publish **200**; public GET **200**; duplicate **409**; no session **401**; member without `releases.manage` **403**. |
-| C4 | `pnpm version:check` | **0.1.0**, 39 synchronized values. Image tags and desktop `version` fields use the same platform version. |
-| C5 | `cargo test -p devspace-desktop-session` | **14 passed**, including empty signature, tampered body, wrong key, and unsigned Tauri updater JSON. |
-| C6 | `cargo check` + `clippy --workspace --all-targets -- -D warnings` clean. Linux `tauri build --bundles deb,appimage` produced bundles then exited 1 (no `TAURI_SIGNING_PRIVATE_KEY`) | Deb **6.91 MiB** (`7.0M` on disk), sha256 `6db709ff4b6eff073c63059db1e60020a45c1d866c9637c0de29fa3867066095`. AppImage **81.49 MiB**, sha256 `8a6e8b9f077c553d638c4f63b9f2faa12a2bfb6f04b6a9e7fea1ff6b7a0642bc`. Release ELF **22 MiB**. Updater endpoints are **HTTPS only** (GitHub Releases); the plugin refuses `http://` laptop URLs. Windows job is in `.github/workflows/release.yml`. |
+| C4 | `pnpm version:check` | **0.1.0**, 40 synchronized values. Image tags and desktop `version` fields use the same platform version. |
+| C5 | `cargo test -p devspace-desktop-session` | **19 passed**, including empty signature, tampered body, wrong key, unsigned Tauri updater JSON, and HTTP updater disable. |
+| C6 | `cargo check` + `clippy --workspace --all-targets -- -D warnings` clean. Linux `tauri build --bundles deb,appimage` produced bundles then exited 1 (no `TAURI_SIGNING_PRIVATE_KEY`) | Deb **6.91 MiB** (`7.0M` on disk), sha256 `6db709ff4b6eff073c63059db1e60020a45c1d866c9637c0de29fa3867066095`. AppImage **81.49 MiB**, sha256 `8a6e8b9f077c553d638c4f63b9f2faa12a2bfb6f04b6a9e7fea1ff6b7a0642bc`. Release ELF **22 MiB**. Updater default is GitHub HTTPS; `DEVSPACE_UPDATER_ENDPOINT` may replace it with another HTTPS URL. HTTP disables the plugin with a log (no panic). Windows job is in `.github/workflows/release.yml`. |
 | C7 | Packaged Tauri: `externalOpensOutside` + native windows `g3-code` / `openbot` (loopback-only). Browser preview still uses the overlay | Deep link scheme `devspace://`. Single-instance plugin installed. |
-| C8 | `.github/workflows/release.yml` on `v*` tags, matrix `ubuntu-latest` / `windows-latest`, pnpm + Rust cache, SBOM, licence `--strict` | `pnpm release:licenses --strict` exits **1** because `buffers@0.1.1` is in the tree with license `Unknown`. The report flags it. macOS job is `continue-on-error`. |
+| C8 | `.github/workflows/release.yml` on `v*` tags, matrix `ubuntu-latest` / `windows-latest`, pnpm + Rust cache, SBOM, licence `--strict` | Root pnpm override `unzipper@0.12.5` drops `buffers@0.1.1` (was exceljs → unzipper 0.10). `pnpm release:licenses --strict` exits **0** (`release: no unknown licences`). macOS job is `continue-on-error`. |
 | C9 | Dockerfiles + `deploy/compose.yml` present, non-root, ai-proxy distroless | **Image sizes not measured** (Docker not installed). Budgets remain as in the table above. |
 | C10 | Packaged Dev Box idle RSS under Xvfb (software EGL, no GPU) | **164468 KiB (161 MiB)** RSS after ~9 s. VSZ 74623632 KiB (WebKit mapping). |
 | C11 | This file plus `docs/install/linux.md` and `docs/install/windows.md` | Laptop compose now; Roushdy cluster later. |
@@ -120,7 +141,13 @@ Recorded on `intensive-work-06-packaging` after implementation (2026-12-31). Too
 
 ### UI / perf gates
 
-Not re-run in this pass (`test:skills-ui`, `test:brain-ui`, `test:studio-ui`, `test:launcher-ui`, `test:ui-a11y`, `perf:check`). Desktop UI files were only wired (`externalOpensOutside`, deep-link, native window helpers); Playwright flows were not exercised here.
+Follow-up pass (2026-12-31), same VM. Playwright Chromium 1260, API `:3001`, Vite `:1420` / `:1421`.
+
+| Command | Result | Numbers |
+|---|---|---|
+| `pnpm test:launcher-ui` | **PASS** | U8 idle: 0 `/v1/launcher/*` in 4 s. G3 Code cold open **318 ms** (budget < 3000). Warm reopen **309 ms** (budget < 500). Single instance under 8 clicks (`pid=43855`). U4 supervisor auto-restarted (`state=unhealthy`). Explorer `/workspaces` and Brain `Chat: brain-today` deep links. Post-stop idle: 0 launcher requests. |
+| `pnpm test:ui-a11y` | **1 fail** (pre-existing, not this branch) | 33 screens: 32 with axe=0 / smallText=0 / overflow=0. Fail: `gaming-1440-brain-money` axe `color-contrast` on `.is-out.ds-brain-kpi-value` (`apps/dev-box/src/brain-app.css`, `--ds-danger` on Gaming). Sketchbook/Studio Money screens passed. Not restyled here (05b owns Brain UI). |
+| `pnpm perf:check` | **PASS** | Dev Box JS gzip **386180** ≤ 450000; main **123243** ≤ 185000; motion **62474** ≤ 72000; recharts **145322** ≤ 155000; no ECharts chunk. Admin JS gzip **515674** ≤ 615000; main **132803** ≤ 205000; echarts **291160** ≤ 310000. Sign-in **389 ms** ≤ 15000. Open Settings median **80.5 ms** ≤ 3000. FPS median **60.4** (gaming / sketchbook / studio) ≥ 24. |
 
 ### How to build / install
 
@@ -155,5 +182,5 @@ The committed `docs/releases/ed25519.pub` and Tauri `plugins.updater.pubkey` val
 - Windows NSIS/MSI artefacts (job defined; not built on this Linux host).
 - Updater `.sig` artefacts (need `TAURI_SIGNING_PRIVATE_KEY`).
 - macOS unsigned bundle (optional job).
-- Playwright UI and perf gates not re-run in this pass.
-- `pnpm release:licenses --strict` will fail CI until `buffers@0.1.1` is removed or licensed.
+- `pnpm test:ui-a11y`: one pre-existing Gaming Brain Money contrast fail (`.ds-brain-kpi-value.is-out`); not restyled on this branch.
+- `buffers@0.1.1` removed via `pnpm.overrides.unzipper = 0.12.5` (exceljs still 4.4.0). `pnpm release:licenses --strict` is green.

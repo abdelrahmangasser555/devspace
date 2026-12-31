@@ -1,3 +1,12 @@
+//! Isolated native-window module for G3 Code and Devsist (phase 6).
+//!
+//! Commands: `open_external_app_window`, `focus_external_app_window`,
+//! `close_external_app_window`. Loopback HTTP(S) origins only.
+//!
+//! Branch `intensive-work-05c-external-windows` owns an alternate implementation
+//! (`launcher-bridge.ts` / src-tauri commands). Keep **this file** the only
+//! Tauri window surface on this branch so a merge can pick one.
+
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 use url::Url;
 
@@ -65,15 +74,6 @@ pub fn close_external_app_window(app: AppHandle, label: String) -> Result<(), St
         existing.close().map_err(|err| err.to_string())?;
     }
     Ok(())
-}
-
-#[tauri::command]
-pub fn verify_release_signature(
-    body: String,
-    signature_b64: String,
-    public_b64: String,
-) -> Result<(), String> {
-    devspace_desktop_session::release::verify_ed25519(body.as_bytes(), &signature_b64, &public_b64)
 }
 
 #[cfg(test)]

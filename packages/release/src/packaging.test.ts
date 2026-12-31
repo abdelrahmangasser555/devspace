@@ -46,8 +46,29 @@ test("release workflow builds Windows and Linux and signs the manifest", () => {
   assert.match(workflow, /TAURI_SIGNING_PRIVATE_KEY/);
   assert.match(read("apps/dev-box/src-tauri/tauri.conf.json"), /"devspace"/);
   assert.match(read("apps/dev-box/src-tauri/tauri.conf.json"), /createUpdaterArtifacts/);
-  assert.match(read("apps/dev-box/src-tauri/src/windows.rs"), /g3-code/);
-  assert.match(read("apps/dev-box/src-tauri/src/windows.rs"), /openbot/);
+  const pkg = JSON.parse(read("package.json")) as { pnpm?: { overrides?: { unzipper?: string } } };
+  assert.equal(pkg.pnpm?.overrides?.unzipper, "0.12.5");
+  assert.doesNotMatch(read("pnpm-lock.yaml"), /buffers@0\.1\.1/);
+  const windows = read("apps/dev-box/src-tauri/src/windows.rs");
+  assert.match(windows, /g3-code/);
+  assert.match(windows, /openbot/);
+  assert.match(windows, /open_external_app_window/);
+  assert.match(windows, /focus_external_app_window/);
+  assert.match(windows, /close_external_app_window/);
+  assert.match(windows, /intensive-work-05c-external-windows/);
+  assert.doesNotMatch(windows, /verify_release_signature/);
+  for (const confPath of [
+    "apps/dev-box/src-tauri/tauri.conf.json",
+    "apps/admin-desktop/src-tauri/tauri.conf.json",
+  ]) {
+    const conf = JSON.parse(read(confPath)) as { plugins: { updater: { endpoints: string[] } } };
+    for (const endpoint of conf.plugins.updater.endpoints) {
+      assert.match(endpoint, /^https:\/\//, confPath);
+    }
+  }
+  assert.match(read("crates/desktop-session/src/release.rs"), /DEVSPACE_UPDATER_ENDPOINT/);
+  assert.match(read("apps/dev-box/src-tauri/src/lib.rs"), /attach_updater/);
+  assert.match(read("docs/intensive-work/phase6-packaging.md"), /intensive-work-05c-external-windows/);
   for (const id of RELEASE_IMAGE_IDS) {
     assert.ok(id.length > 0);
   }

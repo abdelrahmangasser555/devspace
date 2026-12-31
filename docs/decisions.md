@@ -165,6 +165,8 @@ Decisions #1 and #2 and the desktop UI rules stay locked as they were. The owner
 - G3 Code and Devsist launch **outside** the Dev Box as separate native windows. The browser overlay remains for headless launcher-ui tests only.
 - Image tags are `ghcr.io/abdelrahmangasser555/devspace-<name>:<platformVersion>`. Cluster templates keep `:devspace` for local development.
 - macOS bundles are optional and unsigned.
+- The Tauri updater endpoint is configurable (`DEVSPACE_UPDATER_ENDPOINT`) and **must be HTTPS** (GitHub Releases, or a cert from the local CA on a Roushdy LAN). An `http://` URL disables the plugin with a log; it must not panic at startup.
+- `exceljs@4.4.0` pulled `unzipper@0.10` → `buffers@0.1.1` (UNKNOWN licence). The root pnpm override pins `unzipper@0.12.5`, which dropped `buffers`.
 
 ## Native G3 Code / Devsist launcher (2026-12-31)
 
