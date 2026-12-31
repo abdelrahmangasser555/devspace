@@ -5,7 +5,9 @@
   "packageManager": "pnpm@10.15.0",
   "pnpm": {
     "onlyBuiltDependencies": [
-      "esbuild"
+      "esbuild",
+      "sharp",
+      "@napi-rs/canvas"
     ],
     "overrides": {
       "unzipper": "0.12.5"
@@ -48,7 +50,8 @@
     "release:verify": "pnpm exec tsx scripts/release/verify-manifest.mjs",
     "release:licenses": "node scripts/release/licenses.mjs",
     "release:sbom": "node scripts/release/sbom.mjs",
-    "workspace:doctor": "tsx packages/workspace/src/cli.ts"
+    "workspace:doctor": "tsx packages/workspace/src/cli.ts",
+    "test:extra-harnesses-ui": "node scripts/extra-harnesses-ui-test.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

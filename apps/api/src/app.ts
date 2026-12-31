@@ -86,16 +86,19 @@ export async function buildApp(deps: AppDeps = {}) {
   const ctx = { app, pool, auth };
   const [
     { registerStudioRoutes },
+    { registerStudioExtraRoutes },
     { registerLauncherRoutes },
     { registerAdminReleaseRoutes },
     { startStudioDispatcher },
   ] = await Promise.all([
     import("./routes/studio.js"),
+    import("./routes/studio-extra.js"),
     import("./routes/launcher.js"),
     import("./routes/admin-releases.js"),
     import("./studio/jobs.js"),
   ]);
   registerStudioRoutes(ctx);
+  registerStudioExtraRoutes(ctx);
   registerLauncherRoutes(ctx);
   registerAdminReleaseRoutes(ctx);
   const dispatcher = startStudioDispatcher(pool);

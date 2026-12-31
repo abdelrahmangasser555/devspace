@@ -1,6 +1,8 @@
 # On-demand studio render worker. Built from the monorepo root:
 #   docker build -f deploy/cluster/jobs/studio-worker.Dockerfile -t devspace/studio-worker:0.1.0 .
-# Packages: FFmpeg, DejaVu fonts, LibreOffice Impress (soffice PPTX→PDF), Chromium (marp-cli PDF).
+# Packages: FFmpeg, DejaVu fonts, LibreOffice Impress (soffice PPTX→PDF), Chromium (marp-cli / mermaid-cli PDF),
+# pandoc (MD→PDF/DOCX/HTML), libvips (sharp), tesseract-ocr (OCR flag). Optional on the host, not required to boot:
+# qpdf, d2, whisper.cpp (small ggml), rembg.
 # No DevSpace token. Run as uid 1000 with a deny-egress NetworkPolicy.
 # Runtime is compiled JS (`node dist/worker.js`); tsx is build-only.
 FROM node:22-bookworm-slim AS build
@@ -21,6 +23,10 @@ RUN apt-get update \
     fonts-dejavu-core \
     libreoffice-impress \
     chromium \
+    pandoc \
+    libvips42 \
+    tesseract-ocr \
+    tesseract-ocr-eng \
   && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

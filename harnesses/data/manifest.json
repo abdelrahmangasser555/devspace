@@ -1,0 +1,30 @@
+{
+  "id": "data",
+  "name": "Data",
+  "version": "0.1.0",
+  "minPlatformVersion": "0.1.0",
+  "requiredPermissions": [
+    "devbox.view"
+  ],
+  "features": [
+    {
+      "id": "query",
+      "name": "Query",
+      "tools": [
+        "data_inspect",
+        "data_query",
+        "data_summarise",
+        "data_chart_spec",
+        "data_export"
+      ]
+    },
+    {
+      "id": "jobs",
+      "name": "Jobs",
+      "tools": [
+        "data_job_status",
+        "data_job_cancel"
+      ]
+    }
+  ]
+}

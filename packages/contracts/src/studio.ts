@@ -1,6 +1,6 @@
-/** Studio: video, presentations, finance artefacts, jobs, and streaming. */
+/** Studio: video, presentations, finance, documents, diagrams, data, images, audio. */
 
-export const STUDIO_KINDS = ["video", "presentations", "finance"] as const;
+export const STUDIO_KINDS = ["video", "presentations", "finance", "documents", "diagrams", "data", "images", "audio"] as const;
 export type StudioKind = (typeof STUDIO_KINDS)[number];
 
 export const STUDIO_JOB_STATES = ["queued", "running", "succeeded", "failed", "cancelled"] as const;
@@ -16,6 +16,15 @@ export const STUDIO_JOB_KINDS = [
   "finance_export",
   "finance_parse",
   "document_pdf",
+  "docs_export",
+  "docs_pdf",
+  "docs_ocr",
+  "diagrams_render",
+  "data_query",
+  "data_export",
+  "images_transform",
+  "audio_process",
+  "audio_transcribe",
 ] as const;
 export type StudioJobKind = (typeof STUDIO_JOB_KINDS)[number];
 
@@ -183,3 +192,77 @@ export type StudioListArtifactsResponse = {
   nextCursor: string | null;
   total: number;
 };
+
+export type StudioDocument = StudioArtifact & { document?: unknown; markdown?: string };
+export type StudioDiagram = StudioArtifact & { source: string; engine: "mermaid" | "d2" };
+
+export type StudioCreateDocumentRequest = {
+  title: string;
+  project?: string;
+  markdown?: string;
+  document?: unknown;
+  idempotencyKey?: string;
+};
+export type StudioExportDocumentRequest = { formats: Array<"html" | "pdf" | "docx">; idempotencyKey?: string };
+export type StudioPdfOpRequest = { path?: string; paths?: string[]; pages?: number[]; title?: string; width?: number; lang?: string; idempotencyKey?: string };
+
+export type StudioCreateDiagramRequest = {
+  title: string;
+  project?: string;
+  source: string;
+  engine?: "mermaid" | "d2";
+  from?: { kind: "brain" | "project"; id?: string };
+  idempotencyKey?: string;
+};
+export type StudioRenderDiagramRequest = { formats: Array<"svg" | "png">; idempotencyKey?: string };
+
+export type StudioDataQueryRequest = {
+  path: string;
+  sql?: string;
+  limit?: number;
+  x?: string;
+  y?: string;
+  mark?: string;
+  format?: "csv" | "xlsx";
+  idempotencyKey?: string;
+};
+export type StudioVegaLiteSpec = {
+  $schema: string;
+  data: { values: unknown[] };
+  mark: string;
+  encoding: Record<string, unknown>;
+};
+
+export type StudioImageInfo = {
+  width: number;
+  height: number;
+  format: string;
+  size: number;
+  hasExif: boolean;
+  megapixels: number;
+};
+export type StudioImageTransformRequest = {
+  path: string;
+  width?: number;
+  height?: number;
+  crop?: { left: number; top: number; width: number; height: number };
+  format?: "jpeg" | "png" | "webp" | "avif";
+  quality?: number;
+  thumbnail?: boolean;
+  watermark?: string;
+  stripMeta?: boolean;
+  idempotencyKey?: string;
+};
+
+export type StudioAudioProcessRequest = {
+  path?: string;
+  paths?: string[];
+  startMs?: number;
+  endMs?: number;
+  format?: "wav" | "mp3" | "ogg" | "flac" | "srt" | "vtt";
+  points?: number;
+  lang?: string;
+  srt?: string;
+  idempotencyKey?: string;
+};
+export type StudioWaveformPeaks = { peaks: number[]; durationSec: number; sampleRate: number };

@@ -1,0 +1,41 @@
+{
+  "id": "documents",
+  "name": "Documents",
+  "version": "0.1.0",
+  "minPlatformVersion": "0.1.0",
+  "requiredPermissions": [
+    "devbox.view"
+  ],
+  "features": [
+    {
+      "id": "compose",
+      "name": "Compose",
+      "tools": [
+        "docs_create",
+        "docs_list",
+        "docs_get",
+        "docs_export"
+      ]
+    },
+    {
+      "id": "pdf",
+      "name": "PDF",
+      "tools": [
+        "docs_merge",
+        "docs_split",
+        "docs_extract_text",
+        "docs_extract_pages",
+        "docs_thumbnails",
+        "docs_ocr"
+      ]
+    },
+    {
+      "id": "jobs",
+      "name": "Jobs",
+      "tools": [
+        "docs_job_status",
+        "docs_job_cancel"
+      ]
+    }
+  ]
+}

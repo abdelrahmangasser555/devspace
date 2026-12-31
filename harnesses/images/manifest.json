@@ -1,0 +1,29 @@
+{
+  "id": "images",
+  "name": "Images",
+  "version": "0.1.0",
+  "minPlatformVersion": "0.1.0",
+  "requiredPermissions": [
+    "devbox.view"
+  ],
+  "features": [
+    {
+      "id": "transform",
+      "name": "Transform",
+      "tools": [
+        "images_info",
+        "images_transform",
+        "images_strip_meta",
+        "images_remove_bg"
+      ]
+    },
+    {
+      "id": "jobs",
+      "name": "Jobs",
+      "tools": [
+        "images_job_status",
+        "images_job_cancel"
+      ]
+    }
+  ]
+}

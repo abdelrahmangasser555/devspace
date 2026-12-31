@@ -21,6 +21,7 @@ Current development version: **0.1.0**. No DevSpace version has been tagged or p
 
 ### Added
 
+- Extra studio harnesses (documents, diagrams, data, images, audio): Pandoc/pdf-lib/docx, Mermaid, DuckDB, sharp, FFmpeg audio + optional whisper.cpp, MCP tools on ports 3109–3113, shared `studio_jobs` worker. No styled UI. See `docs/intensive-work/phase9-extra-harnesses.md`.
 - Signed platform release manifests (Ed25519), `GET /v1/releases/latest`, Tauri updater endpoint, Windows/Linux packaging, `devspace://` deep links, single-instance, and container images for laptop compose. G3 Code and Devsist open as separate native windows outside OS Dev Box. See `docs/intensive-work/phase6-packaging.md`.
 - Tauri updater endpoint is configurable (`DEVSPACE_UPDATER_ENDPOINT`) and must be HTTPS; an `http://` value disables the updater with a log instead of crashing. `unzipper` is overridden to 0.12.5 so `buffers@0.1.1` (UNKNOWN licence) is no longer in the tree.
 - Shared `@devspace/workspace` path module, `pnpm workspace:doctor`, kustomize overlays (`laptop` / `roushdy-cluster` / `vps`) with per-user PVC quotas, snapshot CronJobs, restore runbook, and simulated idle wake. See `docs/intensive-work/phase7-cluster-proxy.md`.

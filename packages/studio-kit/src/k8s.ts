@@ -22,6 +22,16 @@ function kindResources(kind: StudioJobKind): { memoryLimit: string; memoryReques
   if (kind.startsWith("slides") || kind === "document_pdf") {
     return { memoryLimit: "768Mi", memoryRequest: "256Mi", timeoutSec: Math.ceil(STUDIO_LIMITS.slidesTimeoutMs / 1000) };
   }
+  if (kind.startsWith("audio")) {
+    const timeout =
+      kind === "audio_transcribe"
+        ? STUDIO_LIMITS.transcribeTimeoutMs
+        : STUDIO_LIMITS.audioTimeoutMs;
+    return { memoryLimit: "768Mi", memoryRequest: "256Mi", timeoutSec: Math.ceil(timeout / 1000) };
+  }
+  if (kind.startsWith("docs_") || kind.startsWith("diagrams_") || kind.startsWith("data_") || kind.startsWith("images_")) {
+    return { memoryLimit: "512Mi", memoryRequest: "128Mi", timeoutSec: Math.ceil(STUDIO_LIMITS.documentTimeoutMs / 1000) };
+  }
   return { memoryLimit: "512Mi", memoryRequest: "128Mi", timeoutSec: Math.ceil(STUDIO_LIMITS.financeTimeoutMs / 1000) };
 }
 

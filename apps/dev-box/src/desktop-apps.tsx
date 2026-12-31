@@ -6,6 +6,11 @@ import {
   VideoLogo,
   PresentationsLogo,
   FinanceLogo,
+  DocumentsLogo,
+  DiagramsLogo,
+  DataLogo,
+  ImagesLogo,
+  AudioLogo,
   ConnectionsLogo,
   ExplorerLogo,
   G3CodeLogo,
@@ -60,6 +65,11 @@ const LazyBrainApp = lazy(() => import("./brain-app.js").then((m) => ({ default:
 const LazyVideoApp = lazy(() => import("./video-app.js").then((m) => ({ default: m.VideoApp })));
 const LazyPresentationsApp = lazy(() => import("./presentations-app.js").then((m) => ({ default: m.PresentationsApp })));
 const LazyFinanceApp = lazy(() => import("./finance-app.js").then((m) => ({ default: m.FinanceApp })));
+const LazyDocumentsApp = lazy(() => import("./documents-app.js").then((m) => ({ default: m.DocumentsApp })));
+const LazyDiagramsApp = lazy(() => import("./diagrams-app.js").then((m) => ({ default: m.DiagramsApp })));
+const LazyDataApp = lazy(() => import("./data-app.js").then((m) => ({ default: m.DataApp })));
+const LazyImagesApp = lazy(() => import("./images-app.js").then((m) => ({ default: m.ImagesApp })));
+const LazyAudioApp = lazy(() => import("./audio-app.js").then((m) => ({ default: m.AudioApp })));
 const LazySettingsApp = lazy(() => import("./builtin-apps.js").then((m) => ({ default: m.SettingsApp })));
 const LazyLauncherAppWindow = lazy(() => import("./launcher-app.js").then((m) => ({ default: m.LauncherAppWindow })));
 
@@ -170,6 +180,66 @@ export function devBoxApps(data: DevBoxData): DesktopShellApp[] {
       userPinnable: true,
       render: () => <Suspense fallback={<AppFallback />}><LazyFinanceApp data={data} /></Suspense>,
       info: "Run cash-basis EGP projections, compare scenarios, read Brain actuals, and open XLSX/CSV sheets or HTML reports.",
+    },
+    {
+      id: "documents",
+      name: "Docs",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "Documents & PDF tools",
+      icon: <DocumentsLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazyDocumentsApp data={data} /></Suspense>,
+      info: "Author Markdown documents, export HTML/PDF/DOCX, inspect workspace PDFs, generate page thumbnails, merge, split, and extract text.",
+    },
+    {
+      id: "diagrams",
+      name: "Diagrams",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "Mermaid & D2 diagrams",
+      icon: <DiagramsLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazyDiagramsApp data={data} /></Suspense>,
+      info: "Edit Mermaid or D2 diagrams with live syntax validation, SVG/PNG rendering, and Brain/Project generators.",
+    },
+    {
+      id: "data",
+      name: "Data",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "DuckDB SQL & charts",
+      icon: <DataLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazyDataApp data={data} /></Suspense>,
+      info: "Query CSV, XLSX, and Parquet files with DuckDB SQL, inspect schemas, and render interactive Vega-Lite charts.",
+    },
+    {
+      id: "images",
+      name: "Images",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "Inspect & transform images",
+      icon: <ImagesLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazyImagesApp data={data} /></Suspense>,
+      info: "Inspect image metadata, resize, convert formats, strip EXIF, watermark, and compare before and after.",
+    },
+    {
+      id: "audio",
+      name: "Audio",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "Waveform, trim & convert",
+      icon: <AudioLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazyAudioApp data={data} /></Suspense>,
+      info: "Probe audio files, stream via Range tickets, visualise waveforms, trim, normalise loudness, and convert formats.",
     },
     {
       id: "connections",
