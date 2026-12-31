@@ -165,7 +165,13 @@ const server = createServer(async (req, res) => {
     res.end(JSON.stringify({ open: lastOpen }));
     return;
   }
-  if (req.method === "POST" && url.pathname === "/bootstrap") {
+  if (req.method === "GET" && url.pathname === "/devspace/bootstrap") {
+    res.statusCode = 405;
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ error: "Use POST /devspace/bootstrap." }));
+    return;
+  }
+  if (req.method === "POST" && url.pathname === "/devspace/bootstrap") {
     const reqOrigin = req.headers.origin ?? (req.headers.referer ? new URL(req.headers.referer).origin : "");
     if (!isAllowedOrigin(reqOrigin)) {
       res.statusCode = 403;
@@ -183,7 +189,7 @@ const server = createServer(async (req, res) => {
       if (ct.includes("application/x-www-form-urlencoded")) {
         isForm = true;
         const params = new URLSearchParams(raw);
-        if (!ticket) ticket = (params.get("ticket") ?? "").trim();
+        if (!ticket) ticket = (params.get("code") ?? params.get("ticket") ?? "").trim();
         const openStr = params.get("open");
         if (openStr) {
           try {
@@ -195,6 +201,7 @@ const server = createServer(async (req, res) => {
       } else if (raw) {
         try {
           const parsed = JSON.parse(raw);
+          if (!ticket && typeof parsed.code === "string") ticket = parsed.code.trim();
           if (!ticket && typeof parsed.ticket === "string") ticket = parsed.ticket.trim();
           if (parsed.open) openPayload = parsed.open;
         } catch {

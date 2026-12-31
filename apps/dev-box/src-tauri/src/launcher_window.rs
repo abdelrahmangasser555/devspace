@@ -92,14 +92,14 @@ pub fn build_bootstrap_init_script(expected_origin: &str, ticket: &str) -> Strin
   var oneTimeTicket = {ticket_json};
   if (!oneTimeTicket || window.location.origin !== expectedOrigin) return;
   try {{
-    fetch(expectedOrigin + "/bootstrap", {{
+    fetch(expectedOrigin + "/devspace/bootstrap", {{
       method: "POST",
       credentials: "include",
       headers: {{
         "Content-Type": "application/json",
         "Authorization": "Bearer " + oneTimeTicket
       }},
-      body: JSON.stringify({{ ticket: oneTimeTicket }})
+      body: JSON.stringify({{ code: oneTimeTicket }})
     }}).catch(function() {{}});
   }} finally {{
     oneTimeTicket = "";
@@ -354,7 +354,7 @@ mod tests {
     fn bootstrap_script_targets_expected_origin_without_url_mutation() {
         let script = build_bootstrap_init_script("http://127.0.0.1:3773", "dsh_test_ticket");
         assert!(script.contains("http://127.0.0.1:3773"));
-        assert!(script.contains("/bootstrap"));
+        assert!(script.contains("/devspace/bootstrap"));
         assert!(script.contains("Authorization"));
         assert!(!script.contains("location.href"));
         assert!(!script.contains("history.replaceState"));
