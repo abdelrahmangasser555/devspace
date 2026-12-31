@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -20,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -34,6 +36,8 @@ const (
 	maxRequestBody     = 32 << 20
 	maxUnpackedBody    = 32 << 20
 )
+
+var unitsMetered atomic.Int64
 
 var hopHeaders = []string{
 	"Connection", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization",
@@ -62,6 +66,8 @@ type identity struct {
 	UserID    string
 	TokenID   string
 	CompanyID *string
+	Client    string
+	RequestID string
 }
 
 func New(pool *pgxpool.Pool, cliproxyURL, cliproxyKey string) http.Handler {
@@ -80,20 +86,63 @@ func New(pool *pgxpool.Pool, cliproxyURL, cliproxyKey string) http.Handler {
 		inflightUser:       map[string]int{},
 	}
 	s.mux.HandleFunc("/health", s.health)
+	s.mux.HandleFunc("/ready", s.ready)
+	s.mux.HandleFunc("/metrics", s.metrics)
 	s.mux.HandleFunc("/v1/usage", s.usage)
 	s.mux.HandleFunc("/anthropic/", s.forward("claude", "/anthropic"))
 	s.mux.HandleFunc("/codex/", s.forward("codex", "/codex"))
+	s.mux.HandleFunc("/grok/", s.forward("grok", "/grok"))
+	s.mux.HandleFunc("/openrouter/", s.openrouter)
 	s.mux.HandleFunc("/anthropic", s.forward("claude", "/anthropic"))
 	s.mux.HandleFunc("/codex", s.forward("codex", "/codex"))
+	s.mux.HandleFunc("/grok", s.forward("grok", "/grok"))
+	s.mux.HandleFunc("/openrouter", s.openrouter)
 	return s
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.Header.Get("X-Request-Id"))
+	if id == "" {
+		id = newID("req")
+	}
+	w.Header().Set("X-Request-Id", id)
+	r.Header.Set("X-Request-Id", id)
 	s.mux.ServeHTTP(w, r)
 }
 
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "service": "ai-proxy"})
+}
+
+func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	if err := s.pool.Ping(ctx); err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "service": "ai-proxy"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "service": "ai-proxy"})
+}
+
+func (s *Server) metrics(w http.ResponseWriter, _ *http.Request) {
+	s.inflightMu.Lock()
+	inflight := s.inflightTotal
+	s.inflightMu.Unlock()
+	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
+	_, _ = fmt.Fprintf(w, "# HELP devspace_ai_inflight In-flight AI proxy requests\n")
+	_, _ = fmt.Fprintf(w, "# TYPE devspace_ai_inflight gauge\n")
+	_, _ = fmt.Fprintf(w, "devspace_ai_inflight %d\n", inflight)
+	_, _ = fmt.Fprintf(w, "# HELP devspace_ai_units_total Metered usage units\n")
+	_, _ = fmt.Fprintf(w, "# TYPE devspace_ai_units_total counter\n")
+	_, _ = fmt.Fprintf(w, "devspace_ai_units_total %d\n", unitsMetered.Load())
+}
+
+func (s *Server) openrouter(w http.ResponseWriter, r *http.Request) {
+	if strings.TrimSpace(os.Getenv("AI_PROXY_OPENROUTER")) != "1" {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found."})
+		return
+	}
+	s.forward("openrouter", "/openrouter")(w, r)
 }
 
 func (s *Server) usage(w http.ResponseWriter, r *http.Request) {
@@ -128,16 +177,26 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 			writeAuthError(w, err)
 			return
 		}
-		if !s.acquireInflight(id.UserID) {
+		id.Client = clientOf(r)
+		id.RequestID = strings.TrimSpace(r.Header.Get("X-Request-Id"))
+		if ok, reason := s.acquireInflight(id.UserID); !ok {
 			// Read and drop the body so the client can finish sending and
 			// still receive the 429. Do not keep the bytes.
 			_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, maxRequestBody+1))
 			_ = r.Body.Close()
+			typ := reason
+			if typ == "" {
+				typ = "in_flight_limit"
+			}
+			msg := "Too many requests are already in progress."
+			if typ == "fair_share" {
+				msg = "This user is over their fair share of the pooled subscription."
+			}
 			writeJSON(w, http.StatusTooManyRequests, map[string]any{
 				"type": "error",
 				"error": map[string]any{
-					"type":    "in_flight_limit",
-					"message": "Too many requests are already in progress.",
+					"type":    typ,
+					"message": msg,
 				},
 			})
 			return
@@ -589,15 +648,28 @@ func envInt(name string, fallback int) int {
 	return parsed
 }
 
-func (s *Server) acquireInflight(userID string) bool {
+func (s *Server) acquireInflight(userID string) (bool, string) {
 	s.inflightMu.Lock()
 	defer s.inflightMu.Unlock()
-	if s.inflightTotal >= s.maxInflight || s.inflightUser[userID] >= s.maxInflightPerUser {
-		return false
+	if s.inflightTotal >= s.maxInflight {
+		return false, "in_flight_limit"
+	}
+	if s.inflightUser[userID] >= s.maxInflightPerUser {
+		others := false
+		for uid, n := range s.inflightUser {
+			if uid != userID && n > 0 {
+				others = true
+				break
+			}
+		}
+		if others && strings.TrimSpace(os.Getenv("AI_PROXY_FAIR_SHARE")) != "0" {
+			return false, "fair_share"
+		}
+		return false, "in_flight_limit"
 	}
 	s.inflightTotal++
 	s.inflightUser[userID]++
-	return true
+	return true, ""
 }
 
 func (s *Server) releaseInflight(userID string) {
@@ -725,6 +797,33 @@ func applyProviderOutputLimit(provider string, body []byte, remainAfterInput int
 			return body, cap, false, nil
 		}
 		return out, cap, false, nil
+	case "grok", "openrouter":
+		raw, ok := payload["max_tokens"]
+		if !ok {
+			return body, 0, true, nil
+		}
+		requested := jsonInt(raw)
+		if requested < 1 {
+			requested = 1
+		}
+		if requested > maxOutputCap {
+			requested = maxOutputCap
+		}
+		if remainAfterInput < 1 {
+			return nil, 0, false, errAllowanceExhausted
+		}
+		cap := requested
+		if cap > remainAfterInput {
+			cap = remainAfterInput
+		}
+		if cap == requested && requested == jsonInt(raw) {
+			return body, cap, false, nil
+		}
+		out, err := rewriteJSONField(payload, "max_tokens", cap)
+		if err != nil {
+			return body, cap, false, nil
+		}
+		return out, cap, false, nil
 	default:
 		return body, 0, true, nil
 	}
@@ -791,7 +890,18 @@ func (s *Server) authenticate(r *http.Request) (*identity, error) {
 	if disabled || !devboxEnabled || (twoFactorEnforced && !twoFactorEnabled) {
 		return nil, errDisabled
 	}
+	id.Client = "unknown"
 	return &id, nil
+}
+
+func clientOf(r *http.Request) string {
+	raw := strings.ToLower(strings.TrimSpace(r.Header.Get("X-DevSpace-Client")))
+	switch raw {
+	case "g3-code", "openbot", "claude-code", "codex", "grok-build":
+		return raw
+	default:
+		return "unknown"
+	}
 }
 
 func (s *Server) tokenStillAllowed(ctx context.Context, tokenID string) bool {
@@ -1080,12 +1190,23 @@ func (s *Server) settle(ctx context.Context, id *identity, provider string, rese
 		}
 	}
 
+	reqID := id.RequestID
+	if reqID == "" {
+		reqID = newID("req")
+	}
+	client := id.Client
+	if client == "" {
+		client = "unknown"
+	}
 	_, err = tx.Exec(ctx, `
-		INSERT INTO usage_records (id, user_id, company_id, token_id, provider, units, input_tokens, output_tokens, request_id, status, estimated)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-	`, newID("use"), id.UserID, id.CompanyID, id.TokenID, provider, units, inTok, outTok, newID("req"), status, estimated)
+		INSERT INTO usage_records (id, user_id, company_id, token_id, provider, units, input_tokens, output_tokens, request_id, status, estimated, client)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+	`, newID("use"), id.UserID, id.CompanyID, id.TokenID, provider, units, inTok, outTok, reqID, status, estimated, client)
 	if err != nil {
 		return err
+	}
+	if units > 0 {
+		unitsMetered.Add(units)
 	}
 	return tx.Commit(ctx)
 }
@@ -1312,6 +1433,12 @@ func allowedProxyRoute(method, cleaned, provider, prefix string) (string, bool) 
 		return "/v1/messages", true
 	case provider == "codex" && cleaned == prefix+"/v1/responses":
 		return "/v1/responses", true
+	case provider == "grok" && cleaned == prefix+"/v1/chat/completions":
+		return "/v1/chat/completions", true
+	case provider == "grok" && cleaned == prefix+"/v1/responses":
+		return "/v1/responses", true
+	case provider == "openrouter" && cleaned == prefix+"/v1/chat/completions":
+		return "/v1/chat/completions", true
 	default:
 		return "", false
 	}
@@ -1334,6 +1461,12 @@ func modelAllowed(provider, model string) bool {
 	}
 	if provider == "claude" {
 		return strings.HasPrefix(name, "claude")
+	}
+	if provider == "grok" {
+		return strings.HasPrefix(name, "grok")
+	}
+	if provider == "openrouter" {
+		return strings.HasPrefix(name, "grok") || strings.HasPrefix(name, "openrouter")
 	}
 	return strings.HasPrefix(name, "codex") ||
 		strings.HasPrefix(name, "gpt-") ||
@@ -1512,6 +1645,10 @@ func displayProvider(p string) string {
 		return "Claude"
 	case "codex":
 		return "Codex"
+	case "grok":
+		return "Grok Build"
+	case "openrouter":
+		return "OpenRouter"
 	default:
 		return p
 	}
