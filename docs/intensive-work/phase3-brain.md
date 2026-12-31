@@ -289,18 +289,18 @@ Documented only. Do **not** land these in `t3code` / `openbot` from this branch.
 
 ## Measured results
 
-Recorded after implementation on this branch. Local Postgres 16, Node, API pool `max: 10`.
+Recorded after implementation on this branch. Local Postgres 16, Node 22, API pool `max: 10`. Fixture: 10 000 users (`usr_brn_*`), 10 000 projects and 100 000 log rows on `usr_brn_00001`, plus one flood user.
 
 | Criterion | Result | Evidence |
 |---|---|---|
-| C1 scaffold snapshot | *pending* | |
-| C2 append-only | *pending* | |
-| C3 MCP tools | *pending* | |
-| C4 digest 10k / resume / idempotent | *pending* | |
-| C5 list/search p95 + EXPLAIN | *pending* | |
-| C6 flood | *pending* | |
-| C7 N+1 | *pending* | |
-| C8 RAM | *pending* | |
-| C9 link checker | *pending* | |
-| C10 authz / traversal / audit | *pending* | |
-| C11 lint / tests / perf:check | *pending* | |
+| C1 scaffold snapshot | **pass** | Kit + API tests: tree contains every `expectedUserTree()` and `expectedProjectTree("devtok")` path; `.claude/brain/AGENTS.md` equals the canonical file via symlink |
+| C2 append-only | **pass** | Second append kept the first bytes; `PUT /v1/brain/logs/2026-12-31` returned **409** `append_only` |
+| C3 MCP tools | **pass** | Harness tests register all seven tools; API bearer-token flow covered read, list, search, append, update, money, digest. `pnpm harness:check` lists them |
+| C4 digest 10k / resume / idempotent | **pass** | Crash after 400 users left status `running`. Resume wall **363.25 ms** for the rest of **10 001** users (batch 200). Second run **0.74 ms**, digest row count unchanged at 10 001. Under 30 s (`tmp/brain-digest.json`) |
+| C5 list/search p95 + EXPLAIN | **pass** | List p95 **1.55 ms**, search p95 **5.24 ms**. List: `Index Scan using idx_brain_projects_user_list`. Search: `Bitmap Index Scan on idx_brain_log_search` (GIN) plus btree on `(user_id, slug)`. No sequential scan of another user’s rows (`tmp/brain-perf.json`) |
+| C6 flood | **pass** | 80 sequential appends: first 30 **200**, then **429**. Other-user list p95 stayed under 50 ms. `pool.waitingCount` 0, `totalCount` ≤ 10. Bulk insert of 5 000 log rows on the fixture user did not block the other user |
+| C7 N+1 | **pass** | Intercepted `pool.query`: list/search/digest/money ≤ 3 statements touching `brain_*`; project detail ≤ 2 |
+| C8 RAM | **pass** | Heap delta **2.37 MiB** after 20 list+search loops on the 10 k-project fixture (`tmp/brain-ram.json`). No per-user watcher or `setInterval` |
+| C9 link checker | **pass** | Kit + API: `checkBrainLinks` returned `[]` on a scaffold plus journal and digest for that day |
+| C10 authz / traversal / audit | **pass** | Unauthenticated **401**; other user’s project **404**; `../` and NUL paths **400**; 20 KiB append **413**; control characters stripped; `brain_audit` row present |
+| C11 lint / tests / perf:check | **pass** | `pnpm lint` green. `pnpm typecheck` green (TS, Go, rustfmt, clippy on rustc 1.101.0). JS workspace tests `pnpm -r test` ~122 s; `cargo test --workspace` green. `HARNESS_CHECK_SKIP_LIVE=1 pnpm harness:check` lists 5 harnesses including brain. `pnpm perf:check` production bundles within gzip budgets (dev-box index 114 989, admin 129 107); runtime: sign-in 341 ms, Settings median 57 ms, FPS 60.4 on gaming/sketchbook/studio |
