@@ -12,6 +12,7 @@ export const LAUNCHER_STATES = [
   "crashed",
 ] as const;
 export type LauncherState = (typeof LAUNCHER_STATES)[number];
+export type LauncherInstallMode = "binary" | "repo-built" | "repo-dev" | "fixture" | "missing";
 
 export const LAUNCHER_OPEN_KINDS = ["folder", "file", "project", "chat"] as const;
 export type LauncherOpenKind = (typeof LAUNCHER_OPEN_KINDS)[number];
@@ -25,6 +26,7 @@ export const LAUNCHER_ERROR_CODES = [
   "handoff_expired",
   "handoff_consumed",
   "crashed",
+  "not_installed",
 ] as const;
 export type LauncherErrorCode = (typeof LAUNCHER_ERROR_CODES)[number];
 
@@ -59,6 +61,10 @@ export type LauncherAppStatus = {
   rssBytes: number | null;
   lastActivityAt: string | null;
   idleTimeoutMs: number;
+  installed?: boolean;
+  installMode?: LauncherInstallMode;
+  resolvedPath?: string | null;
+  installHint?: string | null;
 };
 
 export type LauncherHandoff = {
