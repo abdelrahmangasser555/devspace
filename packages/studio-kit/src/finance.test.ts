@@ -89,6 +89,11 @@ test("XLSX round-trip recalculates office cut to the minor unit", async () => {
   const sheets = await parseXlsx(bytes);
   const monthly = sheets.find((s) => s.name === "Monthly");
   assert.ok(monthly);
+  // Cached results must be present when the exported workbook is first opened.
+  assert.equal(Number(monthly.rows[2][2]), 18000);
+  assert.equal(Number(monthly.rows[2][3]), 5400);
+  assert.equal(Number(monthly.rows[2][4]), 12600);
+  assert.equal(Number(monthly.rows[2][6]), 12600 - Number(monthly.rows[2][5]));
   const recalculated = (await recalcWorkbook(sheets)).find((s) => s.name === "Monthly");
   assert.ok(recalculated);
   const month2Revenue = Number(recalculated.rows[2][2]);

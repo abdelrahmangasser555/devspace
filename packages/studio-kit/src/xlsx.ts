@@ -89,12 +89,14 @@ export async function resultsToWorkbook(results: {
       m.closingCashMinor === null ? "" : String(m.closingCashMinor / 100),
     ]);
   });
+  const formulas = extractFormulas(rows);
+  const calculated = (await recalcWorkbook([{
+    name: "Monthly",
+    rows: rows.map((row, ri) => row.map((cell) => (ri === 0 ? cell : coerce(cell)))) as CellValue[][],
+    formulas,
+  }]))[0];
   return writeXlsx([
-    {
-      name: "Monthly",
-      rows: rows.map((row, ri) => row.map((cell) => (ri === 0 ? cell : coerce(cell)))) as CellValue[][],
-      formulas: extractFormulas(rows),
-    },
+    calculated,
     { name: "Assumptions", rows: [["key", "value"], ["json", results.assumptionsJson]], formulas: [] },
   ]);
 }
