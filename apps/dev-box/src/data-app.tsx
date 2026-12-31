@@ -81,7 +81,7 @@ function VegaLiteChart({ spec }: { spec: StudioVegaLiteSpec }) {
   }
 
   const W = 680;
-  const H = 250;
+  const H = 200;
   const padL = 56;
   const padR = 20;
   const padT = 20;
@@ -120,7 +120,7 @@ function VegaLiteChart({ spec }: { spec: StudioVegaLiteSpec }) {
           viewBox={`0 0 ${W} ${H}`}
           role="img"
           aria-label={`Vega-Lite ${parsed.mark} chart of ${parsed.yLabel} by ${parsed.xLabel}`}
-          style={{ width: "100%", height: "auto", maxHeight: 250, display: "block" }}
+          style={{ width: "100%", height: "auto", maxHeight: 200, display: "block" }}
         >
           {ticks.map((val, idx) => {
             const y = yToPx(val);
