@@ -61,7 +61,8 @@ export function DevsistBlobatar(props: DevsistBlobatarProps) {
 
   const size = props.size ?? 48;
   const expression = props.busy ? thinking : angry ? mad : idle;
-  const animate: Animate = props.animate ?? "always";
+  // Small desktop icons (dock / quick-launch) animate on hover or when busy to avoid 16 idle SVG animations
+  const animate: Animate = props.animate ?? (props.busy || size > 40 ? "always" : "hover");
 
   const palette = useMemo(
     () => ({

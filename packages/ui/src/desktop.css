@@ -178,6 +178,9 @@
 .ds-backdrop[data-paused="true"] :is(.ds-sketch-pinwheel, .ds-sketch-gear, .ds-sketch-compass, .ds-sketch-steam, .ds-sketch-drift, .ds-sketch-notes, .ds-studio-band) {
   animation-play-state: paused;
 }
+.ds-desktop[data-app-open="true"] .ds-backdrop :is(.ds-pulse-bead, .ds-studio-band, .ds-sketch-drift, .ds-sketch-steam, .ds-sketch-notes) {
+  animation-play-state: paused;
+}
 @property --ds-boot-accent {
   syntax: "<color>";
   inherits: true;
@@ -623,12 +626,12 @@
   position: absolute;
   inset: -10px;
   border-radius: 26px;
-  background: radial-gradient(closest-side, rgba(var(--ds-accent-rgb, 255, 30, 60), 0.22), rgba(var(--ds-accent-rgb, 255, 30, 60), 0.06) 60%, transparent 100%);
-  filter: blur(6px);
+  background: radial-gradient(closest-side, rgba(var(--ds-accent-rgb, 255, 30, 60), 0.24), rgba(var(--ds-accent-rgb, 255, 30, 60), 0.07) 55%, transparent 100%);
   pointer-events: none;
-  animation: ds-aura 4.5s ease-in-out infinite;
+  will-change: opacity;
+  animation: ds-aura 5.5s ease-in-out infinite;
 }
-@keyframes ds-aura { 0%, 100% { opacity: 0.65; transform: scale(1); } 50% { opacity: 1; transform: scale(1.04); } }
+@keyframes ds-aura { 0%, 100% { opacity: 0.65; } 50% { opacity: 1; } }
 .ds-backdrop[data-paused="true"] ~ * .ds-companion-aura { animation-play-state: paused; }
 
 .ds-toast {
@@ -2161,18 +2164,18 @@
   animation: ds-studio-drift-a 38s ease-in-out infinite alternate;
 }
 .ds-studio-band-a {
-  top: 12%;
-  left: -15%;
-  width: 130%;
-  height: 22%;
+  top: 15%;
+  left: -8%;
+  width: 116%;
+  height: 16%;
   opacity: 0.85;
   background: linear-gradient(90deg, transparent 0%, rgba(214, 222, 232, 0.08) 50%, transparent 100%);
 }
 .ds-studio-band-b {
-  top: 52%;
-  left: -15%;
-  width: 130%;
-  height: 18%;
+  top: 54%;
+  left: -8%;
+  width: 116%;
+  height: 14%;
   opacity: 0.85;
   background: linear-gradient(90deg, transparent 0%, rgba(var(--ds-accent-rgb, 127, 209, 185), 0.12) 50%, transparent 100%);
   animation-name: ds-studio-drift-b;

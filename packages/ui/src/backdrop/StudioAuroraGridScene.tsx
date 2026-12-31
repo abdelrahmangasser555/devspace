@@ -32,7 +32,6 @@ export function StudioAuroraGridScene({ uid }: BackdropSceneProps) {
       <div className="ds-studio-bands-layer" aria-hidden="true">
         <div className="ds-studio-band ds-studio-band-a" />
         <div className="ds-studio-band ds-studio-band-b" />
-        <div className="ds-studio-band ds-studio-band-c" />
       </div>
 
       <svg

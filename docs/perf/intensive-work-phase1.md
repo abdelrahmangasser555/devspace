@@ -85,3 +85,15 @@ Additional criteria:
   - **Sketchbook:** **60.1 fps** (1× & 4×), p95 **16.7 ms**; 2s `RunTask` **783.0 ms**.
   - **Studio:** 54.9 → **60.1 fps** (1×), 50.2 → **58.9 fps** (4×); p95 33.3 → **16.8 ms** (both 1× and 4×); `Paint` dropped out of top trace events.
 - **Visual check:** Gaming turbine blades (11 chamfered faceted blades, vent slots, notched shroud) verified pixel-identical and aligned cleanly inside both shrouds; Studio diagonal bands and Sketchbook notebook verified intact.
+
+### Round 3 — Trim dock companion blur, compact Studio bands, pause secondary backdrop motion when an app is open
+- **Hypothesis:** `.ds-companion-aura` was running an animated `filter: blur(6px)` every frame across all 3 themes, Studio's 3rd overlapping vertical aurora band doubled software alpha-blending area, and small idle `DevsistBlobatar` icons defaulted to `animate="always"`.
+- **Changes:**
+  - `packages/ui/src/desktop.css`: removed `filter: blur(6px)` and scale transform from `.ds-companion-aura` (pure opacity pulse on soft radial gradient); compacted Studio's 2 primary aurora bands; paused secondary backdrop animations when `data-app-open="true"`.
+  - `packages/ui/src/backdrop/StudioAuroraGridScene.tsx`: reduced from 3 overlapping bands to 2 crisp diagonal aurora bands.
+  - `packages/ui/src/DevsistBlobatar.tsx`: defaulted small icons (`size <= 40`) to `animate="hover"` unless busy or explicitly overridden.
+- **Measured results (1× / 4× CPU):**
+  - **Gaming:** **60.1 fps** (1×) / **60.2 fps** (4×), p95 **16.8 / 16.7 ms**, max **16.8 ms**; 4× `BeginMainFrame` 265.3 → **246.5 ms**.
+  - **Sketchbook:** **60.1 fps** (1× & 4×), p95 **16.7 ms**; 1× `RunTask` 783 → **758 ms**, `BeginMainFrame` 102.6 → **92.5 ms**.
+  - **Studio:** **60.1 fps** (1×) / **60.2 fps** (4×), p95 **16.8 / 16.7 ms**, 4× max **16.8 ms** (down from 33.4 ms in Round 2, 50.1 ms baseline); 1× `RunTask` 1961.8 → **1686.5 ms** (-14%).
+- **Visual check & recordings:** Screenshots and 10s H.264 mp4 recordings saved under `/workspace/devspace-intensive-media/phase1/round3/` (gaming 1.26 MB, sketchbook 0.49 MB, studio 0.13 MB). Turbine blades and all 3 theme identities verified intact.
