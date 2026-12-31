@@ -379,7 +379,7 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
     setBusyId(slug);
     setNotice(null);
     try {
-      await data.api<{ ok: true }>(`/v1/skills/installed/${encodeURIComponent(slug)}`, "DELETE");
+      await data.api<{ ok: true }>(`/v1/skills/installed/${encodeURIComponent(slug)}`, "DELETE", {});
       setNotice({ tone: "ok", text: `Removed "${name}" from this Dev Box.` });
       await loadMine();
     } catch (error) {
