@@ -22,7 +22,7 @@ This folder does **not** include a BuildKit or image-build service, and it does 
 - `pods/openbot.yaml` and `pods/t3code.yaml` — on-demand pod templates (readiness `/health`, skills/brain/MCP env)
 - `jobs/brain-digest.yaml` — once-a-day CronJob that POSTs `/internal/brain/digest/run`
 - `jobs/studio-render.yaml` — on-demand Kata Job template for FFmpeg / deck / finance renders (no DevSpace token)
-- `jobs/studio-worker.Dockerfile` — worker image with ffmpeg, fonts-dejavu-core, libreoffice-impress (`soffice`), and Chromium for marp-cli PDF
+- `jobs/studio-worker.Dockerfile` — worker image with ffmpeg, fonts-dejavu-core, libreoffice-impress (`soffice`), and Chromium for marp-cli PDF, Chromium also renders Mermaid diagrams to SVG, and poppler-utils (`pdftoppm`) renders PDF page thumbnails
 - `jobs/studio-networkpolicy.yaml` — deny-all ingress and egress for `app: studio-render`
 - `jobs/studio-dispatch.yaml` — minute CronJob that POSTs `/internal/studio/jobs/dispatch`
 - `jobs/studio-reaper.yaml` — minute CronJob that POSTs `/internal/studio/jobs/reap`
