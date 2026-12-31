@@ -1,7 +1,7 @@
 {
   "id": "servers-ops",
   "name": "Servers Ops",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "minPlatformVersion": "0.1.0",
   "requiredPermissions": ["servers.view", "servers.health", "usage.view"],
   "features": [

@@ -45,9 +45,14 @@ async function handleHarnessRequest(
   res: http.ServerResponse,
 ): Promise<void> {
     const url = new URL(req.url ?? "/", `http://127.0.0.1:${options.port}`);
-    if (url.pathname === "/health") {
+    if (url.pathname === "/health" || url.pathname === "/ready") {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ ok: true, service: options.service }));
+      return;
+    }
+    if (url.pathname === "/metrics") {
+      res.writeHead(200, { "content-type": "text/plain; version=0.0.4" });
+      res.end(`# TYPE devspace_http_inflight gauge\ndevspace_http_inflight 0\n`);
       return;
     }
     if (url.pathname !== "/mcp") {
