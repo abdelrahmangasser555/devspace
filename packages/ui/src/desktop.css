@@ -95,39 +95,83 @@
   shape-rendering: optimizeSpeed;
   transform: translateZ(0);
 }
+.ds-scene-stage {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 160vh);
+  height: max(100%, 62.5vw);
+  aspect-ratio: 16 / 10;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  contain: layout style;
+}
+.ds-fan-rotor-slot {
+  position: absolute;
+  pointer-events: none;
+  contain: layout paint style;
+}
+.ds-fan-rotor-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  shape-rendering: optimizeSpeed;
+}
 .ds-fan-rotor {
-  transform-box: view-box;
-  transform-origin: 0 0;
+  transform-origin: 50% 50%;
   animation: ds-spin 9s linear infinite;
   will-change: transform;
 }
 .ds-fan-rotor-rev { animation-name: ds-spin-rev; animation-duration: 10.5s; }
-@keyframes ds-spin { to { transform: rotate(360deg); } }
-@keyframes ds-spin-rev { to { transform: rotate(-360deg); } }
+@keyframes ds-spin { from { transform: rotate(0deg) translateZ(0); } to { transform: rotate(360deg) translateZ(0); } }
+@keyframes ds-spin-rev { from { transform: rotate(0deg) translateZ(0); } to { transform: rotate(-360deg) translateZ(0); } }
 .ds-pulse-track {
   stroke: var(--ds-scene-line);
   stroke-opacity: 0.28;
   stroke-width: 1.2;
 }
 .ds-pulse-bead {
-  fill: var(--ds-scene-line);
-  offset-rotate: 0deg;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: var(--ds-scene-line);
   opacity: 0;
-  animation: ds-pulse-bead 5.2s linear infinite;
-  will-change: offset-distance, opacity;
+  will-change: transform, opacity;
+  contain: strict;
 }
-.ds-pulse-b { animation-delay: -1.6s; animation-duration: 6s; }
-.ds-pulse-c { animation-delay: -3.1s; animation-duration: 5.6s; }
-.ds-pulse-d { animation-delay: -2.2s; animation-duration: 6.4s; }
-.ds-pulse-e { animation-delay: -4.0s; animation-duration: 7s; }
-.ds-pulse-f { animation-delay: -1.1s; animation-duration: 6.8s; }
-.ds-pulse-g { animation-delay: -3.6s; animation-duration: 5.4s; }
-.ds-pulse-h { animation-delay: -2.7s; animation-duration: 6.2s; }
-@keyframes ds-pulse-bead {
-  0% { offset-distance: 0%; opacity: 0; }
-  6% { opacity: 1; }
-  94% { opacity: 1; }
-  100% { offset-distance: 100%; opacity: 0; }
+/* Track A: (0,214) -> (214,214) -> (262,262) -> (520,262) in 1600x1000 stage */
+.ds-pulse-a { left: 0%; top: 21.4%; animation: ds-pulse-a 5.2s linear infinite; }
+@keyframes ds-pulse-a {
+  0%   { transform: translate3d(0, 0, 0); opacity: 0; }
+  6%   { opacity: 1; }
+  40%  { transform: translate3d(13.375vw, 0, 0); opacity: 1; }
+  52%  { transform: translate3d(16.375vw, 4.8vh, 0); opacity: 1; }
+  94%  { opacity: 1; }
+  100% { transform: translate3d(32.5vw, 4.8vh, 0); opacity: 0; }
+}
+/* Track B: (1600,812) -> (1436,812) -> (1392,768) -> (1250,768) */
+.ds-pulse-b { left: 100%; top: 81.2%; animation: ds-pulse-b 6s linear infinite; animation-delay: -1.6s; }
+@keyframes ds-pulse-b {
+  0%   { transform: translate3d(0, 0, 0); opacity: 0; }
+  6%   { opacity: 1; }
+  45%  { transform: translate3d(-10.25vw, 0, 0); opacity: 1; }
+  60%  { transform: translate3d(-13vw, -4.4vh, 0); opacity: 1; }
+  94%  { opacity: 1; }
+  100% { transform: translate3d(-21.875vw, -4.4vh, 0); opacity: 0; }
+}
+/* Track C: (1600,180) -> (1390,180) -> (1344,226) -> (1164,226) */
+.ds-pulse-c { left: 100%; top: 18%; animation: ds-pulse-c 5.6s linear infinite; animation-delay: -3.1s; }
+@keyframes ds-pulse-c {
+  0%   { transform: translate3d(0, 0, 0); opacity: 0; }
+  6%   { opacity: 1; }
+  46%  { transform: translate3d(-13.125vw, 0, 0); opacity: 1; }
+  60%  { transform: translate3d(-16vw, 4.6vh, 0); opacity: 1; }
+  94%  { opacity: 1; }
+  100% { transform: translate3d(-27.25vw, 4.6vh, 0); opacity: 0; }
 }
 .ds-backdrop[data-paused="true"] .ds-fan-rotor,
 .ds-backdrop[data-paused="true"] .ds-pulse-bead,
@@ -175,7 +219,7 @@
 }
 .ds-backdrop[data-boot-live="true"] .ds-pulse-bead {
   opacity: 0;
-  animation-name: ds-boot-pulse-on, ds-pulse-bead;
+  animation-name: ds-boot-pulse-on, ds-pulse-a;
   animation-duration: 1.1s, 6.4s;
   animation-timing-function: ease, linear;
   animation-iteration-count: 1, infinite;
@@ -183,8 +227,8 @@
   animation-play-state: running;
   animation-delay: 1.6s, 1.6s;
 }
-.ds-backdrop[data-boot-live="true"] .ds-pulse-b { animation-delay: 2.05s, 2.05s; animation-duration: 1.1s, 6.8s; }
-.ds-backdrop[data-boot-live="true"] .ds-pulse-c { animation-delay: 2.5s, 2.5s; animation-duration: 1.1s, 6.2s; }
+.ds-backdrop[data-boot-live="true"] .ds-pulse-b { animation-name: ds-boot-pulse-on, ds-pulse-b; animation-delay: 2.05s, 2.05s; animation-duration: 1.1s, 6.8s; }
+.ds-backdrop[data-boot-live="true"] .ds-pulse-c { animation-name: ds-boot-pulse-on, ds-pulse-c; animation-delay: 2.5s, 2.5s; animation-duration: 1.1s, 6.2s; }
 .ds-backdrop[data-boot-live="true"] .ds-pulse-d { animation-delay: 2.95s, 2.95s; animation-duration: 1.1s, 7s; }
 .ds-backdrop[data-boot-live="true"] .ds-pulse-e { animation-delay: 3.4s, 3.4s; animation-duration: 1.1s, 7.4s; }
 .ds-backdrop[data-boot-live="true"] .ds-pulse-f { animation-delay: 3.85s, 3.85s; animation-duration: 1.1s, 6.6s; }
@@ -2101,11 +2145,62 @@
 .ds-sketch-notes { animation: ds-sketch-notes 6s ease-in-out infinite; }
 @keyframes ds-sketch-notes { 0%, 100% { opacity: 0.8; } 50% { opacity: 1; } }
 
-/* ---------- v4: studio scene motion ---------- */
-.ds-studio-band { animation: ds-studio-drift 38s ease-in-out infinite alternate; }
-.ds-studio-band-b { animation-duration: 52s; animation-direction: alternate-reverse; }
-.ds-studio-band-c { animation-duration: 64s; }
-@keyframes ds-studio-drift { from { transform: translate3d(-60px, 0, 0); } to { transform: translate3d(80px, 20px, 0); } }
+/* ---------- v4: studio scene motion (compositor-only HTML layers) ---------- */
+.ds-studio-bands-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+.ds-studio-band {
+  position: absolute;
+  pointer-events: none;
+  will-change: transform;
+  contain: strict;
+  animation: ds-studio-drift-a 38s ease-in-out infinite alternate;
+}
+.ds-studio-band-a {
+  top: 12%;
+  left: -15%;
+  width: 130%;
+  height: 22%;
+  opacity: 0.85;
+  background: linear-gradient(90deg, transparent 0%, rgba(214, 222, 232, 0.08) 50%, transparent 100%);
+}
+.ds-studio-band-b {
+  top: 52%;
+  left: -15%;
+  width: 130%;
+  height: 18%;
+  opacity: 0.85;
+  background: linear-gradient(90deg, transparent 0%, rgba(var(--ds-accent-rgb, 127, 209, 185), 0.12) 50%, transparent 100%);
+  animation-name: ds-studio-drift-b;
+  animation-duration: 52s;
+  animation-direction: alternate-reverse;
+}
+.ds-studio-band-c {
+  top: -15%;
+  left: 24%;
+  width: 20%;
+  height: 130%;
+  opacity: 0.75;
+  background: linear-gradient(180deg, transparent 0%, rgba(214, 222, 232, 0.07) 50%, transparent 100%);
+  animation-name: ds-studio-drift-c;
+  animation-duration: 64s;
+}
+@keyframes ds-studio-drift-a {
+  from { transform: translate3d(-40px, 0, 0) rotate(-4.5deg); }
+  to   { transform: translate3d(50px, 14px, 0) rotate(-4.5deg); }
+}
+@keyframes ds-studio-drift-b {
+  from { transform: translate3d(-45px, 0, 0) rotate(-6deg); }
+  to   { transform: translate3d(55px, 16px, 0) rotate(-6deg); }
+}
+@keyframes ds-studio-drift-c {
+  from { transform: translate3d(-30px, 0, 0) rotate(-18deg); }
+  to   { transform: translate3d(40px, 10px, 0) rotate(-18deg); }
+}
 
 .ds-backdrop[data-paused="true"] :is(.ds-sketch-pinwheel, .ds-sketch-gear, .ds-sketch-compass, .ds-sketch-steam, .ds-sketch-drift, .ds-sketch-notes, .ds-studio-band) { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {

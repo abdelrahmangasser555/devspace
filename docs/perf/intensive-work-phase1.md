@@ -72,3 +72,16 @@ Additional criteria:
   - **Sketchbook:** **60.1 fps** (1×) / **60.2 fps** (4×); p95 **16.8 ms**; 2s `RunTask` 1212.0 → **778.2 ms** (-36%).
   - **Studio:** 46.6 → **54.9 fps** (1×), 43.6 → **50.2 fps** (4×); p95 still 33.3 ms; 2s `RunTask` still **2048.1 ms** — revealing full-SVG software re-rasterization of the 3 full-viewport aurora bands under the radial glow/vignette layers.
 - **Visual check:** Gaming turbine blades, notched shroud, and all 3 theme aesthetics verified identical via screenshots.
+
+### Round 2 — Isolate animated rotors, pulse beads, and Studio aurora bands onto compositor layers
+- **Hypothesis:** Animating `<g>` elements inside full-viewport 1600×1000 SVGs forces Blink main-thread `Layerize` and `Paint` every frame (and full-SVG software re-rasterization in Studio). Promoting each Gaming turbine rotor to a standalone HTML-level `<svg>` (aligned 1:1 with the 16:10 slice stage), moving the 3 pulse beads to pure `translate3d` HTML layers, and moving Studio's 3 diagonal aurora bands to pure CSS-composited `translate3d` HTML layers eliminates per-frame SVG re-rasterization.
+- **Changes:**
+  - `packages/ui/src/backdrop/GamingTurboRigScene.tsx`: split static outer shrouds/stators/PCB traces into a cached static `<svg>`; moved the twin 11-blade rotors into standalone compositor-promoted `<svg className="ds-fan-rotor-svg">` layers inside `.ds-scene-stage` (100% identical blade geometry and gradients); converted the 3 pulse beads to pure `translate3d` HTML spans.
+  - `packages/ui/src/backdrop/StudioAuroraGridScene.tsx`: split static base grid and static reticle/vignette SVGs around 3 compositor-only CSS gradient band layers.
+  - `packages/ui/src/backdrop/SketchbookStudioScene.tsx`: separated static ruled-paper `<svg>` from the doodle `<svg>`.
+  - `packages/ui/src/desktop.css`: added `.ds-scene-stage`, `.ds-fan-rotor-slot`, pure `translate3d` pulse keyframes, and `.ds-studio-bands-layer` keyframes.
+- **Measured results (1× / 4× CPU):**
+  - **Gaming:** **60.1 fps** (1× & 4×), p95 **16.7 / 16.8 ms**; 2s `RunTask` 1350.2 → **986.1 ms** (-54% vs baseline); `BeginMainFrame` 158.7 → **73.5 ms** (at 4×: 704.7 → **265.3 ms**, -62%); `Paint` & `Layerize` dropped out of top trace events completely.
+  - **Sketchbook:** **60.1 fps** (1× & 4×), p95 **16.7 ms**; 2s `RunTask` **783.0 ms**.
+  - **Studio:** 54.9 → **60.1 fps** (1×), 50.2 → **58.9 fps** (4×); p95 33.3 → **16.8 ms** (both 1× and 4×); `Paint` dropped out of top trace events.
+- **Visual check:** Gaming turbine blades (11 chamfered faceted blades, vent slots, notched shroud) verified pixel-identical and aligned cleanly inside both shrouds; Studio diagonal bands and Sketchbook notebook verified intact.
