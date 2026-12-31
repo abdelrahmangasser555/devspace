@@ -142,3 +142,10 @@ Decisions #1 and #2 and the desktop UI rules stay locked as they were. The owner
 - **Decision #5 — Pooled AI subscriptions:** Use pooled AI subscriptions, starting with Claude, Codex, and Grok Build for 10 testers. Keep the same subscriptions as long as possible and scale gradually based on measured usage. Antigravity may be added later. No API credits at the start. Later, DevSpace subscriptions include a separate API quota backed by OpenRouter or a similar provider. Each user gets one or more DevSpace API keys, mainly for the apps they build, and can still use OpenRouter directly. G3 Code pooled mode currently documents only Claude and Codex, so Grok Build integration is still pending.
 - **Database:** Keep Neon for development. Start production with self-hosted Postgres on the owner's cluster to evaluate self-hosting and compare latency. The app should have caching. After the first few users, the owner may migrate production to Neon and continue scaling there. Keep the code on standard Postgres, switched through `DATABASE_URL`. Redis caching is a proposal, not a locked choice.
 - **Licence:** The owner chose to decide later. Do not add a `LICENSE` file.
+
+## Shared skills library (2026-12-31)
+
+- One canonical Agent Skills folder per user at `/workspaces/.devspace/skills/<slug>/`.
+- Cheap adapters: relative symlinks at install time, not a sync process. Cursor `.mdc` is generated because its frontmatter differs.
+- Marketplace rows are curated in git or user uploads. Nothing is public until `skills.moderate` (all-region) approves it.
+- Catalogue caching is in-process with a 30s TTL. Redis stays a proposal.

@@ -1,9 +1,11 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { fromNodeHeaders } from "better-auth/node";
+import { hashToken } from "@devspace/db";
 import type { Pool } from "pg";
 import type { Auth } from "./auth.js";
 import { can, hasAnyAdminAccess, loadEffectiveAccess, type EffectiveAccess } from "./access.js";
 import type { Permission } from "./permissions.js";
+import { readBearerToken } from "./token-check.js";
 
 export type SessionUser = {
   id: string;
@@ -54,14 +56,46 @@ export function needsTwoFactorSetup(user: SessionUser): boolean {
   return user.twoFactorEnforced && !user.twoFactorEnabled;
 }
 
+async function loadBearerSessionUser(pool: Pool, request: FastifyRequest): Promise<SessionUser | null> {
+  const header = request.headers.authorization;
+  const token = readBearerToken(Array.isArray(header) ? header[0] : header);
+  if (!token) return null;
+  const result = await pool.query(
+    `SELECT t.id AS token_id, t.revoked_at, u.id, u.email, u.name, u.disabled, u."companyId", u."regionId",
+            u."isOwner", u."twoFactorEnforced", u."twoFactorEnabled", u."devboxEnabled"
+     FROM devspace_tokens t
+     JOIN "user" u ON u.id = t.user_id
+     WHERE t.token_hash = $1`,
+    [hashToken(token)],
+  );
+  const row = result.rows[0];
+  if (!row || row.revoked_at) return null;
+  await pool.query(`UPDATE devspace_tokens SET last_used_at = now() WHERE id = $1`, [row.token_id]);
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    disabled: row.disabled,
+    companyId: row.companyId,
+    regionId: row.regionId,
+    isOwner: row.isOwner,
+    twoFactorEnforced: row.twoFactorEnforced,
+    twoFactorEnabled: row.twoFactorEnabled,
+    devboxEnabled: row.devboxEnabled,
+    sessionCreatedAt: new Date(),
+  };
+}
+
 export async function requireUser(
   auth: Auth,
   pool: Pool,
   request: FastifyRequest,
   reply: FastifyReply,
-  options?: { allowTwoFactorSetup?: boolean; requireDevbox?: boolean },
+  options?: { allowTwoFactorSetup?: boolean; requireDevbox?: boolean; allowBearer?: boolean },
 ): Promise<SessionUser | null> {
-  const user = await loadSessionUser(auth, pool, request);
+  const user =
+    (await loadSessionUser(auth, pool, request)) ??
+    (options?.allowBearer ? await loadBearerSessionUser(pool, request) : null);
   if (!user) {
     reply.code(401).send({ error: "Sign in required." });
     return null;

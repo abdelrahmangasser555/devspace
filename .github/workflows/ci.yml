@@ -100,3 +100,9 @@ jobs:
           curl -fsS http://127.0.0.1:1421/
           pnpm exec playwright install chromium
           node scripts/perf/check-desktop-perf.mjs --skip-build
+          pnpm --filter @devspace/admin-desktop exec vite preview --host 127.0.0.1 --port 1420 >/tmp/admin-preview.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:1420/ >/dev/null; then break; fi
+            sleep 1
+          done
+          DEVSPACE_WORKSPACE_ROOT=/tmp/ci-skills-ws node scripts/skills-ui-test.mjs

@@ -23,6 +23,7 @@ import { registerConnectionsInternalRoutes } from "./routes/connections-internal
 import { registerHarnessTokenRoutes } from "./routes/harness-token.js";
 import { registerDesktopRoutes } from "./routes/desktop.js";
 import { registerDevboxFsRoutes } from "./routes/devbox-fs.js";
+import { registerSkillRoutes } from "./routes/skills.js";
 import { localAppOrigins } from "./origins.js";
 
 export type AppDeps = {
@@ -65,6 +66,7 @@ export async function buildApp(deps: AppDeps = {}) {
   registerHarnessTokenRoutes({ app, pool, auth });
   registerDesktopRoutes({ app, pool, auth });
   registerDevboxFsRoutes({ app, pool, auth });
+  registerSkillRoutes({ app, pool, auth });
 
   return { app, pool, auth };
 }

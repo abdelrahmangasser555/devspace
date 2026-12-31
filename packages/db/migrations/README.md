@@ -9,5 +9,7 @@ Each file is `NNN_name.sql`. The runner applies every file that is not yet in `s
 | 010-019 | Area (a) devbox control |
 | 020-029 | Area (b) servers and observability |
 | 030-039 | Area (c) connections |
+| 040-049 | Desktop OS |
+| 050-059 | Skills library and marketplace |
 
 Do not edit a file that has been applied. Add a new file in your range. Do not depend on another area's unmerged migration.

@@ -63,3 +63,7 @@ This replaces the earlier notes that production hosting, the OpenCode fork, the 
 - **Licence:** decide later. Do not add a `LICENSE` file.
 
 The next implementation step is the native dock launcher and release manifests. See `docs/HANDOFF.md`.
+
+## Update 2026-12-31 — shared skills library
+
+Each user has one canonical skills folder on their `/workspaces` volume: `.devspace/skills/<slug>/SKILL.md`. G3 Code and Devsist see that folder through install-time relative symlinks (plus a generated Cursor `.mdc`). There is no per-user watcher. Uploads are normalised by `@devspace/skills-kit`. A curated catalogue lives in git and Postgres (`050_skills.sql`). Public marketplace rows need `skills.moderate` approval. MCP tools are `harnesses/skills` on port 3104. Criteria and measured results: `docs/intensive-work/phase2-skills.md`.

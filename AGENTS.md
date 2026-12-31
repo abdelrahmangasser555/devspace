@@ -34,12 +34,14 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `packages/ui` — shared shell UI
 - `packages/db` — Postgres schema and migrations
 - `packages/mcp-kit` — MCP auth through the API, registry, generated client configs, harness HTTP server
+- `packages/skills-kit` — canonical skill format, conversion, zip safety, workspace adapters, curated catalogue
 - `harnesses` — registry, template, and harness servers
 - `harnesses/registry.json` — the one place harnesses are registered
 - `harnesses/_template` — generator source
 - `harnesses/test-echo` — working example harness (port 3100)
 - `harnesses/admin-control` — MCP tools for admin control APIs (port 3101)
 - `harnesses/servers-ops` — MCP tools for server health, logs, and analytics (port 3102)
+- `harnesses/skills` — MCP tools for the shared skills library and marketplace (port 3104)
 - `crates/desktop-session` — shared desktop keychain, API address, and API calls
 - `crates/node-agent` — Linux node agent for metrics, heartbeats, and logs
 - `crates/installer` — SSH installer for K3s, Kata, and Longhorn
@@ -48,6 +50,7 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `scripts` — local start, checks, harness commands (`scripts/dev.mjs` on every OS, `scripts/dev.sh` on Linux)
 - `scripts/windows` — one-time Windows toolchain, WebView2, and local Postgres setup
 - `docs` — handoff (`docs/HANDOFF.md`), roadmap, decisions, architecture, parallel work
+- `docs/intensive-work` — intensive-work phase criteria and measured results
 - `docs/areas` — one docs and decisions folder per later area
 - `docs/parallel-work.md` — four later branches, ownership, merge order
 - `.agents/skills` — repo skills
@@ -96,9 +99,9 @@ Requirements: Node 22, pnpm 10 (`corepack enable`), Go 1.22+, a current stable R
 
    ```bash
    pnpm install
-   pnpm migrate        # applies 001-005, 010-016, 020-024, 030-031
+   pnpm migrate        # applies 001-005, 010-016, 020-024, 030-031, 040, 050
    pnpm create-admin   # uses ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_NAME from .env
-   pnpm seed           # optional demo users, servers, logs, quotas, and releases
+   pnpm seed           # optional demo users, servers, logs, quotas, releases, and curated skills
    ```
 
 3. Start the whole local stack with `pnpm dev`. On Windows this uses `scripts/dev.mjs` and does not need Bash. It writes `.env` if missing, checks local Postgres, migrates, creates the admin, generates MCP configs, and starts:
@@ -113,6 +116,7 @@ Requirements: Node 22, pnpm 10 (`corepack enable`), Go 1.22+, a current stable R
    | test-echo harness | http://127.0.0.1:3100/mcp | `pnpm --filter @devspace/harness-test-echo start` |
    | admin-control harness | http://127.0.0.1:3101/mcp | `pnpm --filter @devspace/harness-admin-control start` |
    | servers-ops harness | http://127.0.0.1:3102/mcp | `pnpm --filter @devspace/harness-servers-ops start` |
+   | skills harness | http://127.0.0.1:3104/mcp | `pnpm --filter @devspace/harness-skills start` |
 
    `pnpm dev` also starts every registered harness. Logs go to `tmp/logs/`. `bash scripts/start-harnesses.sh` starts only the harnesses.
 
@@ -154,7 +158,7 @@ Requirements: Node 22, pnpm 10 (`corepack enable`), Go 1.22+, a current stable R
 
 ### Ports
 
-API 3001, AI proxy 8080, mock CLIProxyAPI 8317, test-echo 3100, admin-control 3101, servers-ops 3102, MCP gateway 3200, cloud 3201, admin desktop Vite 1420, dev-box Vite 1421.
+API 3001, AI proxy 8080, mock CLIProxyAPI 8317, test-echo 3100, admin-control 3101, servers-ops 3102, skills 3104, MCP gateway 3200, cloud 3201, admin desktop Vite 1420, dev-box Vite 1421.
 
 ### Secrets and environment
 
@@ -189,6 +193,8 @@ API 3001, AI proxy 8080, mock CLIProxyAPI 8317, test-echo 3100, admin-control 31
 | 010-016 | Admin / devbox control | 010-016 |
 | 020-024 | Servers, node agent, analytics | 020-024 |
 | 030-031 | Connections and cloud files | 030-031 |
+| 040-049 | Desktop OS | 040 |
+| 050-059 | Skills library and marketplace | 050 |
 
 Never edit an applied migration. Add a new file in your area's range. See `packages/db/migrations/README.md`.
 
@@ -356,7 +362,7 @@ Development uses local Postgres or Neon. Production starts with self-hosted Post
 - `docs/api-permissions.md` — API and permission contract
 - `docs/regions-identity.md` — regions and identity
 - `docs/roadmap.md`, `docs/parallel-work.md`
-- `docs/areas/devbox-control`, `docs/areas/servers`, `docs/areas/connections`, `docs/areas/admin-desktop`, `docs/areas/dev-box`, `docs/areas/installer`, `docs/areas/cluster` — area notes and decisions
+- `docs/areas/devbox-control`, `docs/areas/servers`, `docs/areas/connections`, `docs/areas/admin-desktop`, `docs/areas/dev-box`, `docs/areas/installer`, `docs/areas/cluster`, `docs/areas/skills` — area notes and decisions
 - `apps/mcp-gateway/README.md`, `apps/cloud/README.md`, `deploy/README.md`, `deploy/cluster/README.md`, `crates/installer/README.md`
 - Business architecture: https://github.com/abdelrahmangasser555/business/blob/main/devspace/architecture.md
 - Interactive sketchbook: https://evoked-prana-y86f.here.now/

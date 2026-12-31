@@ -26,6 +26,9 @@ const tools = [
   "set_devbox_defaults",
   "list_region_migrations",
   "migrate_user_region",
+  "list_pending_skills",
+  "approve_skill",
+  "reject_skill",
 ];
 
 for (const tool of tools) {

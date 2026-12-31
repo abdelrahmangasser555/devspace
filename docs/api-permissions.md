@@ -37,6 +37,7 @@ Each permission is granted for one region or for every region (`regionId: null`)
 | `defaults.manage` | Change default setup. Global defaults need an all-region grant. A region admin may change that region's defaults. |
 | `quotas.view` | See provider quota scaffolding |
 | `quotas.manage` | Set provider quota scaffolding |
+| `skills.moderate` | Approve or reject uploaded skills for the public catalogue. Requires an all-region grant. |
 
 The owner holds every permission in every region. Nobody except the owner can change the owner. A caller cannot put a permission or region on a role, or assign a role, unless they already hold that same grant.
 
@@ -131,6 +132,9 @@ Assigning or removing a role writes the membership change and the history row in
 | GET | `/v1/admin/permissions` | any admin access |
 | GET | `/v1/admin/regions` | any admin access, filtered to regions the caller can act in |
 | POST | `/v1/admin/owner/transfer` | owner, recent sign-in |
+| GET | `/v1/admin/skills/pending` | `skills.moderate`, all regions |
+| POST | `/v1/admin/skills/:id/approve` | `skills.moderate`, all regions |
+| POST | `/v1/admin/skills/:id/reject` | `skills.moderate`, all regions |
 
 `POST /v1/admin/users` returns the setup link once when password sign-in is allowed. No email is sent in this stage.
 
@@ -152,7 +156,7 @@ History filters: `actorUserId`, `targetUserId`, `regionId`, `action`, `from`, `t
 
 ## Developer session
 
-These still need a session, completed 2FA, and `devboxEnabled`:
+These still need a session (or a DevSpace bearer token), completed 2FA, and `devboxEnabled`:
 
 | Method | Path |
 |---|---|
@@ -160,6 +164,14 @@ These still need a session, completed 2FA, and `devboxEnabled`:
 | POST | `/v1/tokens` |
 | POST | `/v1/tokens/:id/revoke` |
 | GET | `/v1/usage-summary` |
+| GET | `/v1/skills/catalogue` |
+| GET | `/v1/skills/catalogue/:id` |
+| POST | `/v1/skills/catalogue/:id/install` |
+| GET | `/v1/skills/installed` |
+| DELETE | `/v1/skills/installed/:slug` |
+| POST | `/v1/skills/installed/:slug/update` |
+| POST | `/v1/skills/upload` |
+| POST | `/v1/skills/:id/publish` |
 
 ## Disable behaviour
 

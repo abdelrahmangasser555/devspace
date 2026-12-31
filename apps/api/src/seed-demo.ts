@@ -277,5 +277,8 @@ export async function seedDemoData(
     }
   }
 
+  const { seedCuratedSkills } = await import("./skills/seed.js");
+  await seedCuratedSkills(pool);
+
   return { users: logins };
 }

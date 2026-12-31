@@ -2,6 +2,7 @@ import { createConnectionsClient } from "./connections.js";
 import { createDevboxClient } from "./devbox.js";
 import { createIdentityClient } from "./identity.js";
 import { createServersClient } from "./servers.js";
+import { createSkillsClient } from "./skills.js";
 import type { ApiTransport } from "./http.js";
 
 export type { ApiTransport } from "./http.js";
@@ -10,6 +11,7 @@ export { createIdentityClient } from "./identity.js";
 export { createDevboxClient } from "./devbox.js";
 export { createServersClient } from "./servers.js";
 export { createConnectionsClient } from "./connections.js";
+export { createSkillsClient } from "./skills.js";
 
 export function createApiClient(transport: ApiTransport) {
   return {
@@ -17,6 +19,7 @@ export function createApiClient(transport: ApiTransport) {
     ...createDevboxClient(transport),
     ...createServersClient(transport),
     ...createConnectionsClient(transport),
+    ...createSkillsClient(transport),
   };
 }
 

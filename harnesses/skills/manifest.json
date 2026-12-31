@@ -1,0 +1,19 @@
+{
+  "id": "skills",
+  "name": "Skills",
+  "version": "0.1.0",
+  "minPlatformVersion": "0.1.0",
+  "requiredPermissions": ["devbox.view"],
+  "features": [
+    {
+      "id": "library",
+      "name": "Library",
+      "tools": ["skills_list", "skills_search", "skills_get", "skills_read"]
+    },
+    {
+      "id": "install",
+      "name": "Install",
+      "tools": ["skills_install", "skills_uninstall"]
+    }
+  ]
+}

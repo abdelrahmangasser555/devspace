@@ -1,11 +1,11 @@
 import http from "node:http";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { requireDevspaceAuth } from "./index.js";
+import { readBearer, requireDevspaceAuth } from "./index.js";
 
 export { McpServer, StreamableHTTPServerTransport };
 
-export type HarnessToolRegistrar = (server: McpServer, userId: string) => void;
+export type HarnessToolRegistrar = (server: McpServer, userId: string, token?: string) => void;
 
 export function createHarnessMcpServer(name: string, version: string): McpServer {
   return new McpServer({ name, version });
@@ -75,7 +75,7 @@ async function handleHarnessRequest(
     }
 
     const server = new McpServer({ name: options.name, version: options.version });
-    options.register(server, identity.userId);
+    options.register(server, identity.userId, readBearer(req) ?? "");
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on("close", () => {
       void transport.close();

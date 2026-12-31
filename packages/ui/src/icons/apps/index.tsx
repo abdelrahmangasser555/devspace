@@ -50,6 +50,9 @@ export const OpenBotLogo = DevsistLogo;
 export function ExplorerLogo(props: AppLogoProps) {
   return <ThemedLogo id="explorer" logo={props} />;
 }
+export function SkillsLogo(props: AppLogoProps) {
+  return <ThemedLogo id="skills" logo={props} />;
+}
 export function ConnectionsLogo(props: AppLogoProps) {
   return <ThemedLogo id="connections" logo={props} />;
 }
@@ -77,6 +80,7 @@ export const APP_LOGOS = {
   devsist: DevsistLogo,
   openbot: DevsistLogo,
   explorer: ExplorerLogo,
+  skills: SkillsLogo,
   connections: ConnectionsLogo,
   usage: UsageLogo,
   settings: SettingsLogo,
