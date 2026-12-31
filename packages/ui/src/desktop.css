@@ -3878,3 +3878,32 @@ html, body, #root, .ds-boot-root, .ds-desktop, .ds-stage, .ds-app, .ds-app-surfa
 .ds-devsist-blob-wrap[data-idle="true"] * {
   animation-play-state: paused !important;
 }
+
+/* ---------- UI Polish Round 3: Sketchbook Segmented & Lazy App Loading ---------- */
+[data-theme="sketchbook"] .ds-seg {
+  background: rgba(232, 224, 206, 0.9);
+  border: 1.5px solid rgba(30, 27, 24, 0.38);
+}
+[data-theme="sketchbook"] .ds-seg-item {
+  color: var(--ds-text-2);
+}
+[data-theme="sketchbook"] .ds-seg-item.is-selected {
+  color: var(--ds-text);
+  font-weight: 600;
+}
+[data-theme="sketchbook"] .ds-seg-thumb {
+  background: #FFFDF8;
+  border: 1.4px solid rgba(30, 27, 24, 0.55);
+  box-shadow: 1px 2px 0 rgba(30, 27, 24, 0.12);
+}
+.ds-app-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 180px;
+  padding: var(--ds-space-6, 24px);
+  font-family: var(--ds-font-mono);
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+  color: var(--ds-text-2);
+}

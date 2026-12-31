@@ -74,4 +74,27 @@ Every criterion below must pass before merging `intensive-work-02b-ui-polish` in
 
 ## 3. Round-by-Round Log
 
-*(Updated after each polish round.)*
+### Round 1 — Contrast, Typography Floor, Dock Overflow, Micro Charts
+- Added WCAG AA primary button tokens (`--ds-btn-primary-bg`, `--ds-btn-primary-fg`) and raised `--ds-text-3` contrast across **Gaming**, **Sketchbook ("Comfy")**, and **Studio** (`packages/ui/src/theme/*.ts`).
+- Introduced shared 4px spacing scale tokens (`--ds-space-1` through `--ds-space-6`) in `packages/ui/src/desktop.css`.
+- Fixed Sketchbook `.ds-dock::after` negative inset (`-6px` → `2px`), eliminating the +6px horizontal dock overflow on every Sketchbook screen.
+- Raised all sub-11px UI font sizes across desktop widgets, top bar, Usage, Skills, and chart ticks to ≥ 11px (12px+ for pills/labels).
+- Upgraded `RadialMeterChart` with compact ring geometry (`size <= 116`) so desktop widget centre text (`65% / POOL`) never collides with inner rings, and enhanced `MicroSparkline` with a dashed baseline, soft area fill, endpoint marker, and accessible label.
+- **Measured result**: axe WCAG AA violations **18 → 0**, small text (< 11px) **110 → 0**, horizontal overflow **1 → 0** across all 33 screen/theme/viewport combinations.
+- Media: `/workspace/devspace-intensive-media/ui-polish/round1/` (+ MP4s: gaming 1.33 MB, sketchbook 0.99 MB, studio 0.62 MB).
+
+### Round 2 — Analytics Experience & Icon Consistency
+- Added `en-GB` number formatting (`toLocaleString("en-GB")`), explicit units (`u`, `u/day`, `days`, `UTC+2`, `req/day`), and compact Y-axis tick formatting (`yTickUnit`) across `UsageApp` and `packages/ui/src/charts/index.tsx`.
+- Replaced the `"dotted"` placeholder on the Requests chart with real request totals and bucket units (`180 total · req/day`).
+- Fixed `ActivityRhythmChart` clipping (`outerRadius="62%"`, `height={208}`, explicit margins) so all 24 hours (`00`–`23`) render cleanly in all 3 themes.
+- Added responsive grid classes (`.ds-usage-grid`, `.ds-usage-subgrid`) and clean loading/empty state messages (`.ds-chart-empty`).
+- Standardised icons across `builtin-apps.tsx`, `skills-app.tsx`, and `skills-moderation.tsx` onto the fixed scale (`12`, `16`, `24`).
+- Media: `/workspace/devspace-intensive-media/ui-polish/round2/` (+ MP4s: gaming 1.39 MB, sketchbook 1.06 MB, studio 0.72 MB).
+
+### Round 3 — Chart Margin Fix, Tokenised Spacing, Sketchbook Polish & CI Gate
+- Fixed negative left chart margin (`-14` → `4`) in `packages/ui/src/charts/index.tsx` so `3.4ku` / `1.6ku` Y-axis ticks render completely unclipped.
+- Polished Sketchbook ("Comfy") Segmented control to warm drafting-paper tones and improved Sketchbook admin `is-ok` / `is-danger` pill contrast.
+- Adopted spacing tokens and dock-clearance bottom padding across `skills-app.css`, `skills-moderation.css`, and `.ds-app-loading`.
+- Added automated WCAG AA + min-font + overflow CI gate (`scripts/ui-a11y-test.mjs`, `pnpm test:ui-a11y`, wired into `.github/workflows/ci.yml`).
+- **Measured result**: **0** axe violations, **0** text nodes < 11px, **0** horizontal overflow across all 33 captures and all 21 CI a11y checks.
+- Media (final): `/workspace/devspace-intensive-media/ui-polish/round3/` (+ MP4s: gaming 1.33 MB, sketchbook 1.06 MB, studio 0.65 MB).

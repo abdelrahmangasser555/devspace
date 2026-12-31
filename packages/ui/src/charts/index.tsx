@@ -135,11 +135,11 @@ export function GlowingLineChart(props: CartesianProps & { glow?: boolean }) {
   return (
     <ChartFrame height={props.height}>
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={props.data} margin={{ top: 10, right: 8, bottom: 0, left: props.showYAxis ? -14 : 0 }}>
+        <LineChart data={props.data} margin={{ top: 10, right: 12, bottom: 0, left: props.showYAxis ? 4 : 0 }}>
           <CartesianGrid vertical={false} stroke="var(--ds-line)" strokeDasharray="3 3" />
           <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tick={axisTick} dy={6} minTickGap={16} />
           {props.showYAxis ? (
-            <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={52} tickFormatter={(v: number) => formatYTick(v, props.yTickUnit)} />
+            <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={48} tickFormatter={(v: number) => formatYTick(v, props.yTickUnit)} />
           ) : null}
           <Tooltip
             cursor={{ stroke: "var(--ds-line-strong)", strokeDasharray: "3 3" }}
@@ -170,10 +170,10 @@ export function DottedLineChart(props: CartesianProps) {
   return (
     <ChartFrame height={props.height}>
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={props.data} margin={{ top: 10, right: 8, bottom: 0, left: props.showYAxis ? -14 : 0 }}>
+        <LineChart data={props.data} margin={{ top: 10, right: 12, bottom: 0, left: props.showYAxis ? 4 : 0 }}>
           <CartesianGrid vertical={false} stroke="var(--ds-line)" strokeDasharray="3 3" />
           <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tick={axisTick} dy={6} minTickGap={16} />
-          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={52} tickFormatter={(v: number) => formatYTick(v, props.yTickUnit)} /> : null}
+          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={48} tickFormatter={(v: number) => formatYTick(v, props.yTickUnit)} /> : null}
           <Tooltip
             cursor={{ stroke: "var(--ds-line-strong)", strokeDasharray: "3 3" }}
             content={<EvilTooltip series={props.series} unit={props.unit} />}
@@ -204,7 +204,7 @@ export function GradientAreaChart(props: CartesianProps) {
   return (
     <ChartFrame height={props.height}>
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={props.data} margin={{ top: 10, right: 8, bottom: 0, left: props.showYAxis ? -14 : 0 }}>
+        <AreaChart data={props.data} margin={{ top: 10, right: 12, bottom: 0, left: props.showYAxis ? 4 : 0 }}>
           <defs>
             {props.series.map((series, index) => (
               <linearGradient key={series.key} id={`${uid}-area-${index}`} x1="0" y1="0" x2="0" y2="1">
@@ -215,7 +215,7 @@ export function GradientAreaChart(props: CartesianProps) {
           </defs>
           <CartesianGrid vertical={false} stroke="var(--ds-line)" strokeDasharray="3 3" />
           <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tick={axisTick} dy={6} minTickGap={16} />
-          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={52} tickFormatter={(v: number) => formatYTick(v, props.yTickUnit)} /> : null}
+          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={48} tickFormatter={(v: number) => formatYTick(v, props.yTickUnit)} /> : null}
           <Tooltip
             cursor={{ stroke: "var(--ds-line-strong)", strokeDasharray: "3 3" }}
             content={<EvilTooltip series={props.series} unit={props.unit} />}
@@ -246,7 +246,7 @@ export function ClippedAreaChart(props: CartesianProps) {
   return (
     <ChartFrame height={props.height}>
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={props.data} margin={{ top: 10, right: 8, bottom: 0, left: props.showYAxis ? -14 : 0 }}>
+        <AreaChart data={props.data} margin={{ top: 10, right: 12, bottom: 0, left: props.showYAxis ? 4 : 0 }}>
           <defs>
             <pattern id={`${uid}-dots`} width="6" height="6" patternUnits="userSpaceOnUse">
               <circle cx="1.5" cy="1.5" r="1.1" fill="var(--ds-accent)" fillOpacity="0.75" />
@@ -265,7 +265,7 @@ export function ClippedAreaChart(props: CartesianProps) {
           </defs>
           <CartesianGrid vertical={false} stroke="var(--ds-line)" strokeDasharray="3 3" />
           <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tick={axisTick} dy={6} minTickGap={16} />
-          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={52} tickFormatter={(v: number) => formatYTick(v, props.yTickUnit)} /> : null}
+          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={48} tickFormatter={(v: number) => formatYTick(v, props.yTickUnit)} /> : null}
           <Tooltip
             cursor={{ stroke: "var(--ds-line-strong)", strokeDasharray: "3 3" }}
             content={<EvilTooltip series={props.series} unit={props.unit} />}
@@ -308,7 +308,7 @@ export function GlowingBarChart(props: CartesianProps & { layout?: "vertical" | 
       <ResponsiveContainer width="100%" height="100%">
         <BarChart
           data={props.data}
-          margin={{ top: 10, right: 8, bottom: 0, left: props.showYAxis ? -14 : 0 }}
+          margin={{ top: 10, right: 12, bottom: 0, left: props.showYAxis ? 4 : 0 }}
           barCategoryGap="28%"
         >
           <defs>
@@ -321,7 +321,7 @@ export function GlowingBarChart(props: CartesianProps & { layout?: "vertical" | 
           </defs>
           <CartesianGrid vertical={false} stroke="var(--ds-line)" strokeDasharray="3 3" />
           <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tick={axisTick} dy={6} minTickGap={8} />
-          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={52} tickFormatter={(v: number) => formatYTick(v, props.yTickUnit)} /> : null}
+          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={48} tickFormatter={(v: number) => formatYTick(v, props.yTickUnit)} /> : null}
           <Tooltip cursor={{ fill: "var(--ds-surface-soft)" }} content={<EvilTooltip series={props.series} unit={props.unit} />} />
           {props.series.map((series, index) => (
             <Bar

@@ -744,3 +744,20 @@
   color: #071611;
   font-weight: 600;
 }
+
+/* ---------- UI Polish Round 3: Tokenised spacing & dock clearance ---------- */
+.ds-skills {
+  gap: var(--ds-space-3, 12px);
+  padding-bottom: var(--ds-space-6, 24px);
+}
+.ds-skills-shelf {
+  margin-bottom: var(--ds-space-4, 16px);
+}
+.ds-skill-row {
+  padding: var(--ds-space-3, 12px) var(--ds-space-4, 16px);
+  gap: var(--ds-space-3, 12px);
+}
+.ds-skills-drawer {
+  padding: var(--ds-space-5, 20px);
+  gap: var(--ds-space-4, 16px);
+}
