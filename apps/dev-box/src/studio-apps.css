@@ -1012,3 +1012,11 @@
   justify-content: center;
   min-height: 220px;
 }
+/* Phase 10 polish: Images/Audio empty state fills the remaining window height. */
+.ds-sp > .ds-sp-empty:last-child {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+}
