@@ -163,6 +163,33 @@ try {
     await page.getByRole("radio", { name: /^Journal$/i }).click();
     await page.waitForTimeout(400);
     await checkScreen(page, `${themeId}-1440-brain-journal`, failures);
+
+    // Settings (Appearance + Comfort & A11y), Explorer, Finance, Command Palette
+    await page.getByRole("button", { name: /^Open Settings$/i }).first().click();
+    await page.locator(".ds-settings").waitFor({ state: "visible", timeout: 10_000 });
+    await page.waitForTimeout(300);
+    await checkScreen(page, `${themeId}-1440-settings`, failures);
+    await page.getByRole("button", { name: /Comfort & A11y/i }).click();
+    await page.waitForTimeout(250);
+    await checkScreen(page, `${themeId}-1440-settings-a11y`, failures);
+
+    await page.getByRole("button", { name: /^Open Explorer$/i }).first().click();
+    await page.locator(".ds-fs").waitFor({ state: "visible", timeout: 10_000 });
+    await page.waitForTimeout(300);
+    await checkScreen(page, `${themeId}-1440-explorer`, failures);
+
+    await page.getByRole("button", { name: /^Open Finance$/i }).first().click();
+    await page.locator(".ds-sp").first().waitFor({ state: "visible", timeout: 10_000 });
+    await page.waitForTimeout(300);
+    await checkScreen(page, `${themeId}-1440-finance`, failures);
+
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
+    await page.keyboard.press("Control+k");
+    await page.locator(".ds-cmdk").waitFor({ state: "visible", timeout: 10_000 });
+    await page.waitForTimeout(250);
+    await checkScreen(page, `${themeId}-1440-cmdk`, failures);
+    await page.keyboard.press("Escape");
     await ctx.close();
 
     // Dev Box at 1280x720 (Usage & Skills)

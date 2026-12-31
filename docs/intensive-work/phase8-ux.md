@@ -58,3 +58,35 @@ Media: `/workspace/devspace-intensive-media/ux/round0/`.
 | 6 | **Interactive Theme-Aware Charts** | Usage, Brain Money, and Finance charts have consistent theme tokens, `en-GB` units, interactive hover/focus tooltips, legends, and zero clipping at 1024–1920px. |
 | 7 | **Performance & Memory** | Desktop ~60 fps in all 3 themes, main entry JS bundle <= baseline (+0–3 kB max, well under 185 kB), **0** idle API requests, and **no memory/DOM leaks** across 10× open/close of every app. |
 | 8 | **All Quality Gates Green** | `lint`, `typecheck`, `test`, `test:skills-ui`, `test:brain-ui`, `test:studio-ui`, `test:launcher-ui`, `test:ui-a11y`, `test:ux`, and `perf:check` all pass; `test:ux` wired into CI. |
+
+---
+
+## 3. Round-by-Round Results
+
+### Round 1 — Foundations, Command Palette, Window Modes, Comfort/A11y, Toasts & Tour
+- Fixed Studio Explorer `.ds-btn-primary` WCAG AA contrast (`#0A0F14` on `#7FD1B9`, 11.5:1).
+- Fixed `.ds-dock` `+3px` horizontal overflow in Gaming & Studio.
+- Fixed `en-GB` copy & formatting: `accent colour` in Settings, `1 item` / `N items` and 24-hour `en-GB` dates in Explorer and Top Status Bar.
+- Added translucent `.ds-settings-panel` in Settings for clear readability over live backdrops.
+- Built lazy-loaded **Command Palette (`Ctrl+K` / `⌘K`)** (`2.00 kB` gzip) with live search across Apps, Actions, Explorer files, Skills, Brain, and Studio artefacts, plus compact top-bar `Search Ctrl K` trigger.
+- Built **Window Layout Management** (`Alt+M` & header button cycling `standard → wide → maximized`), persisted per app in `windowLayoutByApp`.
+- Built **Comfort & Accessibility Modes**: Reduced Motion (`system | on | off`), High-Contrast mode (`data-contrast="high"`), Large Text scale (`data-text-scale="large"`), global `:focus-visible` rings, and Keyboard Shortcuts reference in Settings.
+- Built **Unified Toast Provider** (`aria-live="polite"`, max 3 stacked, dismissible) and lazy-loaded 4-step **Welcome Tour** (`1.43 kB` gzip).
+- **Measured result**: 36/36 screens with **0** axe violations (down from 1), **0** horizontal overflows (down from 2), **0** small text, **60.4 / 60.4 / 60.4 fps**, **0** idle API requests.
+
+### Round 2 — Interactive Theme-Aware Charts & Automated UX / A11y Gates
+- Added interactive hover & keyboard-focus readouts (`en-GB` currency formatting) and active column/point highlights to Finance (`PnlChart`, `CashFlowChart` with soft area fill) and Brain Money (`MoneyCashflowChart`), using accessible `role="group"` SVG semantics.
+- Extended `pnpm test:ui-a11y` from 33 → **48** checks across all 3 themes (adding Settings, Comfort & A11y, Explorer, Finance, and Command Palette).
+- Added `pnpm test:ux` (`scripts/ux-test.mjs`, wired into `.github/workflows/ci.yml`) covering Command Palette, `Alt+M` window modes & persistence, Reduced Motion, High Contrast, Large Text, Welcome Tour, Toast notifications, keyboard Tab focus, 10× open/close DOM leak check (`1271 → 1278`, delta `+7`), and 5s idle API check (`0` requests).
+- Captured final showcase screenshots and MP4 videos per theme in `/workspace/devspace-intensive-media/ux/round2/`.
+
+### Final Measured Numbers
+| Metric | Round 0 Baseline | Final (Round 2) |
+|---|---|---|
+| Desktop FPS (Gaming / Comfy / Studio) | 59.6 / 60.4 / 60.4 fps | **60.4 / 60.4 / 60.4 fps** |
+| Dev Box main entry JS (gzip) | 122.29 kB | **126.48 kB** (budget 185 kB) |
+| Lazy chunks added | — | CommandPalette **2.00 kB**, OnboardingTour **1.43 kB** |
+| Idle API requests (5s) | 0 | **0** |
+| 10× open/close DOM node delta | — | **+7 nodes** (1271 → 1278, no leak) |
+| Automated `test:ui-a11y` checks | 33 (baseline audit had 1 axe, 2 overflows) | **48/48 passed (0 axe, 0 small text, 0 overflows)** |
+| Automated `test:ux` checks | — | **16/16 passed** |
