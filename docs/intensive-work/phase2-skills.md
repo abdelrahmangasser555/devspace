@@ -179,3 +179,19 @@ Recorded 2026-12-31 on this branch, local Postgres 16, Node 24. API pool `max: 1
 | C8 lint / tests / perf:check | **pass** | `pnpm lint` passed; `pnpm typecheck` passed (TS, Go, `cargo fmt`/`clippy`); API 76/76, skills-kit 14, db, harnesses, api-client; `cargo test --workspace` passed; `pnpm perf:check` (bundle + runtime FPS) passed |
 | C9 authz | **pass** | 401 without session; 404 on another user’s private skill; pending uploads absent from the public list |
 | C10 catalogue size | **pass** | 12 curated skills seeded from `packages/skills-kit/catalogue/`, `origin = curated`, `status = approved`, `visibility = public` |
+
+---
+
+## UI pass criteria (defined before UI code)
+
+Language: en-GB. Applies to the Skills app in `apps/dev-box` and skill moderation in `apps/admin-desktop`.
+
+| # | Criterion | How it is proved | Budget / gate |
+|---|---|---|---|
+| U1 | All flows work end-to-end against the real local API | Playwright UI test suite runs against live `@devspace/api`, `@devspace/dev-box` preview, and `@devspace/admin-desktop` preview: browse/search/filter Marketplace, inspect rendered `SKILL.md`, install (verifying canonical folder and G3 Code / Devsist / Cursor symlinks on disk), update, uninstall; upload each supported format (SKILL.md, Cursor `.mdc`, AGENTS.md, Codex prompt, JSON, YAML, zip) with pre-save preview of parsed metadata and generated formats; reject an invalid upload with clear error; publish draft → admin approves in `apps/admin-desktop` → appears in public Marketplace; admin reject with reason sets status to rejected | Every flow passes deterministically in Playwright against local Postgres + real workspace root |
+| U2 | Empty, loading, and error states are explicitly designed | Visual inspection across screenshots and Playwright assertions for no-search-results empty state, empty My skills state, empty pending moderation queue, shimmer loading state, and inline API/validation error banners with retry | All states legible and themed; zero raw stack traces or blank panels |
+| U3 | Keyboard accessible | Tab navigation through top segmented switcher, search input (`/` shortcut), category pills, skill rows (`Enter`/`Space` to open drawer), drawer actions, and `Escape` to close the detail drawer without closing the desktop window unexpectedly; visible `:focus-visible` outlines and proper ARIA roles (`tablist`/`dialog`/`alert`) | Full Marketplace → Detail → Install → Close flow operable by keyboard alone |
+| U4 | App opens fast | Playwright timing from clicking the Skills dock tile to the Marketplace shelf rows becoming visible (lazy chunk loaded + catalogue rendered) | **< 800 ms** median in local preview |
+| U5 | Zero bundle-budget or FPS regression | `pnpm perf:check` runs with `scripts/perf/budgets.json` unchanged (no budget loosening). Skills app is lazy-loaded so the initial `index-` entry chunk stays under its 122 kB gzip budget, total JS stays under 360 kB gzip, and all 3 themes hold FPS targets | `pnpm perf:check` exits 0 with original budgets |
+| U6 | Bespoke OS-desktop design across all 3 themes | Screenshots and 10–20 s MP4 recordings captured after each round in Gaming, Sketchbook ("Comfy"), and Studio. No sidebars, no generic card grids; bespoke Skills dock SVG logo in `logo-system.tsx`, Animate UI icons, `motion/react` transitions, existing `--ds-*` theme tokens | All 3 themes visually verified with high contrast, crisp layout, and no clipping at 1440×900 |
+| U7 | CI integration | Playwright UI test script wired into CI / repo test scripts, plus `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm perf:check` all green | All 4 gates exit 0 |
