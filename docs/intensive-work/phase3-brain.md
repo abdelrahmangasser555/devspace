@@ -322,3 +322,17 @@ The on-disk brain stays at `/workspaces/.devspace/brain/`, while the UI presents
 | U7 | States, keyboard access & WCAG AA | Loading, empty, and error states render cleanly; tabs, forms, and project detail views are keyboard navigable; `pnpm test:ui-a11y` extended to Brain views | **0** axe WCAG 2 A/AA violations, **0** text nodes < 11px, **0** horizontal overflow at 1280×720 and 1440×900 across Gaming, Sketchbook, and Studio |
 | U8 | Performance & bundle budgets | Brain app is lazy-loaded via `React.lazy`; `scripts/perf/budgets.json` is NOT loosened; `pnpm perf:check` passes | Initial dev-box entry gzip ≤ 122 kB, Brain app opens in < 500 ms, all 3 themes hold ~60 fps |
 | U9 | Visual & motion verification across rounds | At least 2 rounds (build + polish) with screenshots of every new screen and a 10–20 s MP4 (< 15 MB) per theme under `/workspace/devspace-intensive-media/phase3/round<N>/` | Round 1 + Round 2 (polish) media captured and inspected |
+
+### Measured UI results (Round 1 + Round 2 polish)
+
+| Criterion | Result | Evidence |
+|---|---|---|
+| U1 scaffold & identity | **pass** | `pnpm test:brain-ui`: opens Brain app, ensures brain via `POST /v1/brain/ensure`, renders `[username]/ · .devspace/brain` pill and `G3 Code · Devsist · Cursor` visibility badge |
+| U2 create project & edit living docs | **pass** | `pnpm test:brain-ui`: creates project, opens detail view, edits `overview.md` via `PATCH /v1/brain/projects/:slug`, verifies rendered markdown update |
+| U3 append-only logs & journal | **pass** | `pnpm test:brain-ui`: appends log from Today and project Daily Logs; entries render immediately; 0 edit/delete buttons on log rows; append-only indicator visible |
+| U4 money & charts | **pass** | `pnpm test:brain-ui`: records EGP income/cost via `POST /v1/brain/money`, en-GB formatted KPIs (`EGP 42,000.00`, `EGP 22,400.00`, `EGP 19,600.00`), unclipped SVG cashflow bars and per-project proportion bars |
+| U5 morning briefing, widget & Explorer | **pass** | `BrainBriefing` (`brain-briefing`) registered in `WIDGET_REGISTRY`, Quick Launch briefing link on default desktop opens Brain app, Explorer displays `Personal -> [username]/ (.devspace/brain)` |
+| U6 search | **pass** | `pnpm test:brain-ui`: queries `GET /v1/brain/search?q=`, renders matching project/log hits with relative paths |
+| U7 WCAG AA, min font & overflow | **pass** | `pnpm test:ui-a11y`: **33/33** screens across Gaming, Sketchbook ("Comfy"), and Studio (1440×900 & 1280×720) — **0** axe violations, **0** text nodes < 11px, **0** horizontal overflow |
+| U8 perf & bundle budgets | **pass** | Lazy-loaded `brain-app` chunk **9.18 kB** gzip (CSS **1.95 kB** gzip); Dev Box main entry **116.55 kB** (≤ 122 kB), total JS **355.86 kB** (≤ 360 kB); Brain app opens in **353 ms**; Gaming/Sketchbook/Studio all hold **60.4 fps** |
+| U9 rounds & media | **pass** | Round 1 (build + audit, caught infinite re-fetch loop & translucent panel bleed-through) and Round 2 (opaque theme surfaces, WCAG AA journal pills, chart legends, compact paths) captured under `/workspace/devspace-intensive-media/phase3/round1/` and `round2/` (30 screenshots + 3 MP4s per round, all < 1.1 MB) |

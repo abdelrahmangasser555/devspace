@@ -62,7 +62,7 @@ async function checkScreen(page, label, failures) {
       }
     }
     const overflows = [];
-    for (const el of document.querySelectorAll(".ds-window, .ds-window-body, .ds-usage, .ds-skills, .ds-skills-drawer, .ds-admin-skills, .ds-topbar, .ds-dock")) {
+    for (const el of document.querySelectorAll(".ds-window, .ds-window-body, .ds-usage, .ds-skills, .ds-skills-drawer, .ds-admin-skills, .ds-brain, .ds-brain-band, .ds-brain-list, .ds-topbar, .ds-dock")) {
       if (!isVisible(el)) continue;
       const diff = Math.round(el.scrollWidth - el.clientWidth);
       if (diff > 2) overflows.push(`.${typeof el.className === "string" ? el.className : ""} (+${diff}px)`);
@@ -149,6 +149,20 @@ try {
     await page.getByRole("radio", { name: /^Upload$/i }).click();
     await page.waitForTimeout(300);
     await checkScreen(page, `${themeId}-1440-skills-upload`, failures);
+
+    // Brain app (Today, Money, Journal)
+    await page.locator('.ds-dock button[aria-label$="/"]').first().click();
+    await page.locator('[data-testid="brain-app"]').waitFor({ state: "visible", timeout: 15_000 });
+    await page.waitForTimeout(500);
+    await checkScreen(page, `${themeId}-1440-brain-today`, failures);
+
+    await page.getByRole("radio", { name: /^Money$/i }).click();
+    await page.waitForTimeout(400);
+    await checkScreen(page, `${themeId}-1440-brain-money`, failures);
+
+    await page.getByRole("radio", { name: /^Journal$/i }).click();
+    await page.waitForTimeout(400);
+    await checkScreen(page, `${themeId}-1440-brain-journal`, failures);
     await ctx.close();
 
     // Dev Box at 1280x720 (Usage & Skills)
@@ -161,6 +175,11 @@ try {
     await p720.locator(".ds-usage").waitFor({ state: "visible", timeout: 10_000 });
     await p720.waitForTimeout(400);
     await checkScreen(p720, `${themeId}-1280-usage`, failures);
+
+    await p720.locator('.ds-dock button[aria-label$="/"]').first().click();
+    await p720.locator('[data-testid="brain-app"]').waitFor({ state: "visible", timeout: 15_000 });
+    await p720.waitForTimeout(500);
+    await checkScreen(p720, `${themeId}-1280-brain-today`, failures);
     await ctx720.close();
 
     // Admin Desktop Skills Moderation at 1440x900
