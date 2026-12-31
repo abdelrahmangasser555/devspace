@@ -49,7 +49,7 @@ export async function convertWithSoffice(options: {
     "--norestore",
     "--nolockcheck",
     "--nodefault",
-    `--env:UserInstallation=${pathToFileURL(profileDir).href}`,
+    `-env:UserInstallation=${pathToFileURL(profileDir).href}`,
     "--convert-to",
     format,
     "--outdir",
@@ -59,7 +59,14 @@ export async function convertWithSoffice(options: {
   const result = await spawnArgv(bin, args, {
     timeoutMs: options.timeoutMs ?? 90_000,
     cwd: options.workDir,
-    env: { HOME: options.workDir, SAL_USE_VCLPLUGIN: "svp" },
+    isolateEnv: true,
+    env: {
+      HOME: options.workDir,
+      SAL_USE_VCLPLUGIN: "svp",
+      ...(process.platform === "win32"
+        ? { SystemRoot: process.env.SystemRoot, TEMP: options.workDir, TMP: options.workDir, USERPROFILE: options.workDir }
+        : {}),
+    },
   });
   if (result.timedOut) throw new StudioError("timeout", "LibreOffice timed out.", 504);
   if (result.code !== 0) {

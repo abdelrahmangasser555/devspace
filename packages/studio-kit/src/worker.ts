@@ -16,6 +16,8 @@ import { parseTimeline } from "./timeline.js";
 import { writeAtomic } from "./paths.js";
 import { StudioError } from "./errors.js";
 import { convertWithSoffice } from "./soffice.js";
+import { inspectOfficeZip } from "./zip-guard.js";
+import { STUDIO_LIMITS } from "./limits.js";
 
 export type WorkerJob = {
   kind: string;
@@ -120,13 +122,32 @@ export async function runWorkerJob(job: WorkerJob): Promise<{ outputPath: string
   }
   if (job.kind === "document_pdf" || job.kind === "slides_import_pptx") {
     const file = String(job.payload.file);
-    const converted = await convertWithSoffice({
-      inputPath: file,
-      outputDir: job.outputDir,
-      workDir: job.workDir,
-      format: "pdf",
-    });
-    return { outputPath: converted.outputPath, summary: { engine: "soffice", format: "pdf" } };
+    const ext = path.extname(file).toLowerCase();
+    const allowed = job.kind === "slides_import_pptx" ? [".pptx"] : [".pptx", ".docx", ".xlsx"];
+    if (!allowed.includes(ext)) {
+      throw new StudioError("unsupported_conversion", "This document type cannot be converted.", 400);
+    }
+    const info = await fs.stat(file);
+    if (!info.isFile()) throw new StudioError("invalid_zip", "The document is not a file.");
+    if (info.size > STUDIO_LIMITS.maxZipBytes) throw new StudioError("too_large", "The document is too large.", 413);
+    const bytes = await fs.readFile(file);
+    inspectOfficeZip(bytes, { kind: ext === ".xlsx" ? "xlsx" : "pptx" });
+    const inputDir = await fs.mkdtemp(path.join(job.workDir, "office-input-"));
+    const checkedInput = path.join(inputDir, "document" + ext);
+    try {
+      await fs.writeFile(checkedInput, bytes);
+      const converted = await convertWithSoffice({
+        inputPath: checkedInput,
+        outputDir: job.outputDir,
+        workDir: job.workDir,
+        format: "pdf",
+      });
+      const outputPath = path.join(job.outputDir, path.basename(file, path.extname(file)) + ".pdf");
+      if (converted.outputPath !== outputPath) await fs.rename(converted.outputPath, outputPath);
+      return { outputPath, summary: { engine: "soffice", format: "pdf" } };
+    } finally {
+      await fs.rm(inputDir, { recursive: true, force: true });
+    }
   }
   if (job.kind === "synthetic_clip") {
     const file = path.join(job.outputDir, String(job.payload.name ?? "clip.mp4"));

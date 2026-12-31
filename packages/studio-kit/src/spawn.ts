@@ -38,7 +38,7 @@ function tryVersion(bin: string, flag: string): Promise<boolean> {
 export function spawnArgv(
   file: string,
   args: string[],
-  options: { cwd?: string; timeoutMs: number; stdin?: Buffer; env?: NodeJS.ProcessEnv },
+  options: { cwd?: string; timeoutMs: number; stdin?: Buffer; env?: NodeJS.ProcessEnv; isolateEnv?: boolean },
 ): Promise<SpawnResult> & { child: ChildProcess | null } {
   let child: ChildProcess | null = null;
   const promise = new Promise<SpawnResult>((resolve, reject) => {
@@ -46,7 +46,7 @@ export function spawnArgv(
       cwd: options.cwd,
       shell: false,
       stdio: ["pipe", "pipe", "pipe"],
-      env: { ...process.env, ...options.env, PATH: process.env.PATH },
+      env: { ...(options.isolateEnv ? {} : process.env), ...options.env, PATH: process.env.PATH },
       detached: process.platform !== "win32",
     });
     const stdout: Buffer[] = [];
