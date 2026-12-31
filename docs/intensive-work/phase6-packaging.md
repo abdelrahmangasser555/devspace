@@ -101,4 +101,59 @@ Never commit private keys or `.key` files.
 
 ## Measured results
 
-_Filled after implementation._
+Recorded on `intensive-work-06-packaging` after implementation (2026-12-31). Toolchain: Node 22 / pnpm 10.15.0, rustc 1.101.0, Postgres 16 local. Docker was **not** installed in this environment.
+
+| # | Result | Numbers |
+|---|---|---|
+| C1 | `pnpm release:manifest --channel stable` writes an unsigned envelope whose `platformVersion` is `0.1.0` | Matches `package.json` / `PLATFORM_VERSION`. Includes Dev Box, Admin, 13 image ids (api, ai-proxy, mcp-gateway, cloud, studio-worker, 8 harnesses), G3 Code + Devsist pins from `docs/releases/compatibility.json`. |
+| C2 | `@devspace/release` tests sign, verify, refuse empty signature (`unsigned`), and refuse a flipped body (`tampered`) | 8 tests, 0 failed. |
+| C3 | `GET /v1/releases/latest` is public; admin publish verifies Ed25519 | 404 when empty; unsigned/tampered **400**; valid publish **200**; public GET **200**; duplicate **409**; no session **401**; member without `releases.manage` **403**. |
+| C4 | `pnpm version:check` | **0.1.0**, 39 synchronized values. Image tags and desktop `version` fields use the same platform version. |
+| C5 | `cargo test -p devspace-desktop-session` | **14 passed**, including empty signature, tampered body, wrong key, and unsigned Tauri updater JSON. |
+| C6 | `cargo check` + `clippy --workspace --all-targets -- -D warnings` clean. Linux `tauri build --bundles deb,appimage` produced bundles then exited 1 (no `TAURI_SIGNING_PRIVATE_KEY`) | Deb **6.91 MiB** (`7.0M` on disk), sha256 `6db709ff4b6eff073c63059db1e60020a45c1d866c9637c0de29fa3867066095`. AppImage **81.49 MiB**, sha256 `8a6e8b9f077c553d638c4f63b9f2faa12a2bfb6f04b6a9e7fea1ff6b7a0642bc`. Release ELF **22 MiB**. Updater endpoints are **HTTPS only** (GitHub Releases); the plugin refuses `http://` laptop URLs. Windows job is in `.github/workflows/release.yml`. |
+| C7 | Packaged Tauri: `externalOpensOutside` + native windows `g3-code` / `openbot` (loopback-only). Browser preview still uses the overlay | Deep link scheme `devspace://`. Single-instance plugin installed. |
+| C8 | `.github/workflows/release.yml` on `v*` tags, matrix `ubuntu-latest` / `windows-latest`, pnpm + Rust cache, SBOM, licence `--strict` | `pnpm release:licenses --strict` exits **1** because `buffers@0.1.1` is in the tree with license `Unknown`. The report flags it. macOS job is `continue-on-error`. |
+| C9 | Dockerfiles + `deploy/compose.yml` present, non-root, ai-proxy distroless | **Image sizes not measured** (Docker not installed). Budgets remain as in the table above. |
+| C10 | Packaged Dev Box idle RSS under Xvfb (software EGL, no GPU) | **164468 KiB (161 MiB)** RSS after ~9 s. VSZ 74623632 KiB (WebKit mapping). |
+| C11 | This file plus `docs/install/linux.md` and `docs/install/windows.md` | Laptop compose now; Roushdy cluster later. |
+| C12 | Existing gates | `pnpm lint` green. `pnpm typecheck` green (Go proxy tests + clippy). `pnpm test` green (workspace + `cargo test --workspace`). UI/perf gates: see below. |
+
+### UI / perf gates
+
+Not re-run in this pass (`test:skills-ui`, `test:brain-ui`, `test:studio-ui`, `test:launcher-ui`, `test:ui-a11y`, `perf:check`). Desktop UI files were only wired (`externalOpensOutside`, deep-link, native window helpers); Playwright flows were not exercised here.
+
+### How to build / install
+
+```bash
+# Manifest (unsigned unless DEVSPACE_RELEASE_PRIVATE_KEY is set)
+pnpm release:manifest --channel stable
+pnpm release:verify   # needs a signature + DEVSPACE_RELEASE_PUBLIC_KEY or docs/releases/ed25519.pub
+
+# Linux desktop packages (from a machine with WebKit)
+pnpm --filter @devspace/dev-box exec tauri build --bundles deb,appimage
+pnpm --filter @devspace/admin-desktop exec tauri build --bundles deb,appimage
+
+# Laptop API
+docker compose -f deploy/compose.yml up --build
+```
+
+Install guides: `docs/install/linux.md`, `docs/install/windows.md`.
+
+### Secrets needed (names only)
+
+- `DEVSPACE_RELEASE_PRIVATE_KEY`
+- `DEVSPACE_RELEASE_PUBLIC_KEY` (API publish/verify; public half may also live in `docs/releases/ed25519.pub`)
+- `TAURI_SIGNING_PRIVATE_KEY`
+- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (optional)
+- `GITHUB_TOKEN` / `GHCR_TOKEN`
+
+The committed `docs/releases/ed25519.pub` and Tauri `plugins.updater.pubkey` values are **placeholders**. Production must generate new pairs in CI. Never commit private keys.
+
+### Not met / follow-ups
+
+- Docker image size numbers (no Docker daemon here).
+- Windows NSIS/MSI artefacts (job defined; not built on this Linux host).
+- Updater `.sig` artefacts (need `TAURI_SIGNING_PRIVATE_KEY`).
+- macOS unsigned bundle (optional job).
+- Playwright UI and perf gates not re-run in this pass.
+- `pnpm release:licenses --strict` will fail CI until `buffers@0.1.1` is removed or licensed.

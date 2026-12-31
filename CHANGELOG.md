@@ -19,6 +19,7 @@ Current development version: **0.1.0**. No DevSpace version has been tagged or p
 
 ### Added
 
+- Signed platform release manifests (Ed25519), `GET /v1/releases/latest`, Tauri updater endpoint, Windows/Linux packaging, `devspace://` deep links, single-instance, and container images for laptop compose. G3 Code and Devsist open as separate native windows outside OS Dev Box. See `docs/intensive-work/phase6-packaging.md`.
 - Native G3 Code and Devsist launcher API: per-user start/stop/status/health/logs/SSE, idle stop, crash backoff, short-lived SSO handoff tickets, RWX `/workspaces` pod mounts, and a typed client. See `docs/intensive-work/phase5-launcher.md`.
 - Studio harnesses (video, presentations, finance): FFmpeg timelines, Marp Core/CLI decks, cash-basis finance models, ExcelJS + IronCalc workbooks, a shared on-demand render job runner, Range streaming, MCP tools on ports 3106–3108, and Kata Job manifests. Players in OS Dev Box. See `docs/intensive-work/phase4-harnesses.md` and `docs/intensive-work/phase4c-oss-engines.md`.
 - Per-user personal brain: markdown knowledge base under `/workspaces/.devspace/brain`, rebuildable Postgres index, append-only daily logs, MCP tools (`harnesses/brain` on port 3105), and one cluster-level daily digest job.

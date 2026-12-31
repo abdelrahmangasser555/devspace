@@ -14,6 +14,10 @@ The developer dashboard keeps API, auth, and business logic out of React so a la
 - Token list, create, and revoke use the existing `/v1/tokens` routes. The secret is returned once.
 - Dashboard screens stay stubs until the owner approves a design.
 
+## Native windows outside the Dev Box (2026-12-31)
+
+Packaged Tauri sets `externalOpensOutside`. G3 Code and Devsist are additional `WebviewWindow`s (`g3-code`, `openbot`) on loopback origins only. `devspace://` deep links focus the existing single instance.
+
 ## Desktop UI rules (owner, 2026-12-26)
 
 The owner locked the desktop UI rules for both desktop apps. See "Desktop UI rules" in `apps/dev-box/AGENTS.md` and the root `AGENTS.md`. Screens still need approved mockups before they are built.

@@ -37,6 +37,7 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `packages/skills-kit` — canonical skill format, conversion, zip safety, workspace adapters, curated catalogue
 - `packages/brain-kit` — personal-brain layout, append-only daily logs, adapters, digest markdown, link checker
 - `packages/studio-kit` — video timelines, presentation decks, finance models, zip guards, and the on-demand render worker CLI
+- `packages/release` — platform release manifest schema, Ed25519 sign/verify, Tauri updater payload
 - `harnesses` — registry, template, and harness servers
 - `harnesses/registry.json` — the one place harnesses are registered
 - `harnesses/_template` — generator source
@@ -84,7 +85,7 @@ Current state (2026-12-27): Shared OS desktop shell (`packages/ui`), 3 curated t
 - OpenBot [PR #2](https://github.com/abdelrahmangasser555/openbot/pull/2) is merged into `openbot` `devspace` (`8729a15`). [OpenBot PR #3](https://github.com/abdelrahmangasser555/openbot/pull/3) (sync and versioning skills) is merged into `openbot` `devspace` (`ac0c2bf`).
 - The G3 Code fork is synced with upstream `pingdotgg/t3code:main` at `e161081`. [G3 Code PR #1](https://github.com/abdelrahmangasser555/t3code/pull/1) is merged into `t3code` `devspace` (`27e0f24`).
 - DevSpace is at development version `0.1.0`; no platform release has been published.
-- Architecture decisions #3, #4, and #5, the production database start, and the licence deferral were locked on 2026-12-27. See `docs/HANDOFF.md`. The next implementation step is the native dock launcher and release manifests.
+- Architecture decisions #3, #4, and #5, the production database start, and the licence deferral were locked on 2026-12-27. See `docs/HANDOFF.md`. Release manifests and packaging are on `intensive-work-06-packaging`.
 
 `main` is protected: a branch must be up to date with `main` and pass the `lint-types-test` check before it can merge, and force pushes and deletion are blocked.
 
@@ -208,6 +209,7 @@ API 3001, AI proxy 8080, mock CLIProxyAPI 8317, test-echo 3100, admin-control 31
 | 060-069 | Personal brain | 060 |
 | 070-079 | Studio (video, presentations, finance) | 070 |
 | 080-089 | Native G3 Code / Devsist launcher | 080 |
+| 090-099 | Platform release manifests | 090 |
 
 Never edit an applied migration. Add a new file in your area's range. See `packages/db/migrations/README.md`.
 
@@ -346,6 +348,10 @@ Development uses local Postgres or Neon. Production starts with self-hosted Post
 - `pnpm dev-box:web` — Dev Box Vite preview
 - `pnpm admin:dev` — run the admin desktop app
 - `pnpm dev-box:dev` — run the native Dev Box app
+- `pnpm release:manifest` — write a versioned platform release manifest (signs when `DEVSPACE_RELEASE_PRIVATE_KEY` is set)
+- `pnpm release:verify` — verify a signed platform manifest
+- `pnpm release:licenses` — licence report; `--strict` fails on unknown licences
+- `pnpm release:sbom` — CycloneDX SBOM (placeholder if cdxgen is missing)
 <!-- /commands -->
 
 ## Skills
@@ -370,6 +376,8 @@ Development uses local Postgres or Neon. Production starts with self-hosted Post
 - `docs/HANDOFF.md` — full agent handoff, locked decisions, runbook, and ordered pending roadmap
 - `CHANGELOG.md` — unreleased changes and release history
 - `docs/releases/compatibility.json` — compatible G3 Code and Devsist versions for this DevSpace version
+- `docs/intensive-work/phase6-packaging.md` — release manifests, Tauri bundles, container images
+- `docs/install/linux.md`, `docs/install/windows.md` — laptop and later Roushdy install
 - `docs/cli-mcp.md` — connecting Claude Code, Codex, Cursor, and Devsist (openbot)
 - `docs/cli-connect.md`, `docs/cursor-proxy-test.md` — CLI and proxy checks
 - `docs/api-permissions.md` — API and permission contract

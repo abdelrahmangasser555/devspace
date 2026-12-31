@@ -159,6 +159,13 @@ Decisions #1 and #2 and the desktop UI rules stay locked as they were. The owner
 - One cluster-level digest job in the API, triggered by CronJob / HTTP, batched and resumable. No `setInterval`, no per-user process, no LLM in the API.
 - Cheap adapters: relative symlinks plus one Cursor rule, same as skills.
 
+## Platform packaging (2026-12-31)
+
+- One signed platform manifest per channel (`stable` / `beta`), Ed25519 over canonical JSON. Tauri artefact signatures stay minisign.
+- G3 Code and Devsist launch **outside** the Dev Box as separate native windows. The browser overlay remains for headless launcher-ui tests only.
+- Image tags are `ghcr.io/abdelrahmangasser555/devspace-<name>:<platformVersion>`. Cluster templates keep `:devspace` for local development.
+- macOS bundles are optional and unsigned.
+
 ## Native G3 Code / Devsist launcher (2026-12-31)
 
 - One supervisor in `apps/api`, not a per-user daemon. Idle stop is a `setTimeout` on the running session only.
