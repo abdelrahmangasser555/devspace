@@ -1,6 +1,10 @@
 # On-demand Kata Job template for studio renders. The API fills
 # metadata.name, nodeSelector, subPaths, image, and activeDeadlineSeconds.
 # No DevSpace token. Deny-egress NetworkPolicy is studio-networkpolicy.yaml.
+#
+# Worker image (deploy/cluster/jobs/studio-worker.Dockerfile) must include:
+#   ffmpeg, fonts-dejavu-core, libreoffice-impress (soffice --headless PPTX→PDF),
+#   chromium (marp-cli PDF). Missing soffice returns unsupported_conversion.
 apiVersion: batch/v1
 kind: Job
 metadata:

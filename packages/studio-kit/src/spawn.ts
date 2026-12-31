@@ -9,10 +9,28 @@ export type SpawnResult = {
 };
 
 export function commandAvailable(bin: string): Promise<boolean> {
+  return tryVersion(bin, "-version").then((ok) => (ok ? true : tryVersion(bin, "--version")));
+}
+
+function tryVersion(bin: string, flag: string): Promise<boolean> {
   return new Promise((resolve) => {
-    const child = spawn(bin, ["-version"], { stdio: "ignore", shell: false });
-    child.once("error", () => resolve(false));
-    child.once("exit", (code) => resolve(code === 0 || code === 1));
+    const child = spawn(bin, [flag], { stdio: "ignore", shell: false });
+    const timer = setTimeout(() => {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        // gone
+      }
+      resolve(false);
+    }, 5_000);
+    child.once("error", () => {
+      clearTimeout(timer);
+      resolve(false);
+    });
+    child.once("exit", (code) => {
+      clearTimeout(timer);
+      resolve(code === 0 || code === 1);
+    });
   });
 }
 
@@ -20,7 +38,7 @@ export function commandAvailable(bin: string): Promise<boolean> {
 export function spawnArgv(
   file: string,
   args: string[],
-  options: { cwd?: string; timeoutMs: number; stdin?: Buffer; env?: NodeJS.ProcessEnv },
+  options: { cwd?: string; timeoutMs: number; stdin?: Buffer; env?: NodeJS.ProcessEnv; isolateEnv?: boolean },
 ): Promise<SpawnResult> & { child: ChildProcess | null } {
   let child: ChildProcess | null = null;
   const promise = new Promise<SpawnResult>((resolve, reject) => {
@@ -28,7 +46,7 @@ export function spawnArgv(
       cwd: options.cwd,
       shell: false,
       stdio: ["pipe", "pipe", "pipe"],
-      env: { ...process.env, ...options.env, PATH: process.env.PATH },
+      env: { ...(options.isolateEnv ? {} : process.env), ...options.env, PATH: process.env.PATH },
       detached: process.platform !== "win32",
     });
     const stdout: Buffer[] = [];

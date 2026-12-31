@@ -265,7 +265,7 @@ export function registerStudioRoutes({ app, pool, auth }: AppContext) {
         };
       }
       inspectOfficeZip(buf, { kind: "xlsx" });
-      const sheets = parseXlsx(buf);
+      const sheets = await parseXlsx(buf);
       const sheet = sheets.find((s) => s.name === q.sheet) ?? sheets[0];
       if (!sheet) return reply.code(404).send({ error: "Sheet not found." });
       const take = Math.min(q.limit ?? 50, 100);
@@ -962,7 +962,7 @@ export function registerStudioRoutes({ app, pool, auth }: AppContext) {
         return { rows: parsed.rows.slice(0, 50), duplicates: [], errors: [] };
       }
       inspectOfficeZip(buf, { kind: "xlsx" });
-      const sheets = parseXlsx(buf);
+      const sheets = await parseXlsx(buf);
       return { rows: sheets[0]?.rows.slice(0, 50) ?? [], duplicates: [], errors: [] };
     } catch (err) {
       return studioError(reply, err);

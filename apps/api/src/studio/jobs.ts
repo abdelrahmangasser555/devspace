@@ -225,7 +225,7 @@ async function runLocalWorker(args: {
     jobFile,
     JSON.stringify({ kind: args.kind, workDir: args.workDir, outputDir: args.outputDir, payload: args.payload }),
   );
-  const workerPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../packages/studio-kit/src/worker.ts");
+  const workerPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../packages/studio-kit/src/worker.ts");
   const spawned = spawnArgv(process.execPath, [...process.execArgv, workerPath, jobFile], {
     timeoutMs: args.timeoutMs,
     cwd: args.workDir,

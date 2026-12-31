@@ -46,7 +46,7 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `harnesses/skills` — MCP tools for the shared skills library and marketplace (port 3104)
 - `harnesses/brain` — MCP tools for the per-user personal brain (port 3105)
 - `harnesses/video` — MCP tools for FFmpeg timelines and on-demand video renders (port 3106)
-- `harnesses/presentations` — MCP tools for Marpit HTML, PDF, and PPTX decks (port 3107)
+- `harnesses/presentations` — MCP tools for Marp Core HTML, PDF, and PPTX decks (port 3107)
 - `harnesses/finance` — MCP tools for cash-basis models, scenarios, and XLSX export (port 3108)
 - `crates/desktop-session` — shared desktop keychain, API address, and API calls
 - `crates/node-agent` — Linux node agent for metrics, heartbeats, and logs

@@ -8,9 +8,11 @@ import { countPptxSlides, pptxHasNotes, renderDeckPptx } from "./pptx.js";
 test("C2 sample deck exports HTML, PDF and PPTX with 12 slides", async () => {
   const deck = sampleDeck();
   assert.equal(deck.slides.length, 12);
+  const started = Date.now();
   const html = renderDeckHtml(deck);
   assert.equal(html.slideCount, 12);
-  assert.match(html.html, /<section\b/i);
+  assert.equal(html.engine, "marp-core");
+  assert.equal((html.html.match(/<section\b/gi) ?? []).length, 12);
   assert.doesNotMatch(html.html, /<script/i);
 
   const pdf = await renderDeckPdf(deck);
@@ -21,6 +23,7 @@ test("C2 sample deck exports HTML, PDF and PPTX with 12 slides", async () => {
   assert.equal(pptx.slideCount, 12);
   assert.equal(countPptxSlides(pptx.bytes), 12);
   assert.equal(pptxHasNotes(pptx.bytes), true);
+  console.log(`slides golden wallMs=${Date.now() - started} pdfEngine=${pdf.engine}`);
 });
 
 test("markdown import splits on --- and strips scripts", () => {

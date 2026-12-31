@@ -64,36 +64,45 @@ test("invoice totals, discounts and tax", () => {
   assert.equal(totals.totalMinor, 324_000);
 });
 
-test("formula engine SUM/IF and circular detection", () => {
+test("formula engine SUM/IF and circular detection", async () => {
   const sheet = new Map([
     [cellKey(0, 0), { value: 10 }],
     [cellKey(0, 1), { value: 20 }],
     [cellKey(0, 2), { formula: "=SUM(A1:A2)" }],
     [cellKey(1, 0), { formula: "=IF(A3>0, A3, 0)" }],
   ]);
-  const values = evaluateSheet(sheet);
+  const values = await evaluateSheet(sheet);
   assert.equal(values.get("A3"), 30);
   assert.equal(values.get("B1"), 30);
   const loop = new Map([
     ["A1", { formula: "=A2" }],
     ["A2", { formula: "=A1" }],
   ]);
-  assert.throws(() => evaluateSheet(loop));
+  await assert.rejects(() => evaluateSheet(loop));
 });
 
-test("XLSX round-trip recalculates office cut to the minor unit", () => {
+test("XLSX round-trip recalculates office cut to the minor unit", async () => {
   const assumptions = roushdyAssumptions(0, 0);
   const results = runProjection(assumptions);
-  const bytes = resultsToWorkbook({ title: "Roushdy", assumptionsJson: JSON.stringify(assumptions), results });
-  const sheets = parseXlsx(bytes);
+  const started = Date.now();
+  const bytes = await resultsToWorkbook({ title: "Roushdy", assumptionsJson: JSON.stringify(assumptions), results });
+  const sheets = await parseXlsx(bytes);
   const monthly = sheets.find((s) => s.name === "Monthly");
   assert.ok(monthly);
-  const recalculated = recalcWorkbook(sheets).find((s) => s.name === "Monthly");
+  // Cached results must be present when the exported workbook is first opened.
+  assert.equal(monthly.rows[1][3], 0);
+  assert.equal(monthly.rows[1][4], 0);
+  assert.equal(Number(monthly.rows[2][2]), 18000);
+  assert.equal(Number(monthly.rows[2][3]), 5400);
+  assert.equal(Number(monthly.rows[2][4]), 12600);
+  assert.equal(Number(monthly.rows[2][6]), 12600 - Number(monthly.rows[2][5]));
+  const recalculated = (await recalcWorkbook(sheets)).find((s) => s.name === "Monthly");
   assert.ok(recalculated);
   const month2Revenue = Number(recalculated.rows[2][2]);
   const month2Cut = Number(recalculated.rows[2][3]);
   assert.equal(month2Revenue, 18000);
   assert.equal(Math.round(month2Cut * 100), 540_000);
+  console.log(`finance xlsx round-trip wallMs=${Date.now() - started}`);
 });
 
 test("CSV formula injection is neutralised", () => {

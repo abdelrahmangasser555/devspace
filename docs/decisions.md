@@ -146,9 +146,9 @@ Decisions #1 and #2 and the desktop UI rules stay locked as they were. The owner
 ## Studio harnesses (2026-12-31)
 
 - Shared on-demand jobs, not a per-user render daemon. RAM on the Roushdy nodes is the first bottleneck.
-- FFmpeg JSON timeline for video. FilmCraft is optional behind a flag. Remotion is not used (company licence).
-- Marpit HTML, pdf-lib PDF (Playwright optional), PptxGenJS PPTX.
-- TypeScript cash-basis finance model plus bounded spreadsheet formulas. IronCalc WASM optional. HyperFormula is not used.
+- FFmpeg JSON timeline for video. FilmCraft is optional behind a flag. Remotion is not used (company licence). editly and fluent-ffmpeg were evaluated and not adopted (JS/shader layers, concat graphs, extra RAM).
+- Marp Core HTML, marp-cli PDF when Chromium is present (`pdf-lib` fallback), PptxGenJS editable PPTX. LibreOffice `soffice` converts external PPTX→PDF when installed.
+- TypeScript cash-basis finance model (integer minor units). ExcelJS for XLSX. IronCalc WASM for spreadsheet formulas, enabled by default (dynamic import). `financial` for NPV/IRR/PMT. HyperFormula is not used.
 - Players open artefacts the harness did not make. Streaming is a separate Range endpoint, not Explorer's 8 MiB preview.
 
 ## Personal brain (2026-12-31)

@@ -72,6 +72,11 @@ spec:
           imagePullPolicy: IfNotPresent
           command: ["node", "/app/worker.mjs"]
           args: ["/job/job.json"]
+          env:
+            - name: DEVSPACE_STUDIO_CHROME
+              value: /usr/bin/chromium
+            - name: HOME
+              value: /tmp
           resources:
             requests:
               cpu: "250m"

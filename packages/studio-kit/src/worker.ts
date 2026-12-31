@@ -8,12 +8,16 @@ import { parseDeck } from "./deck.js";
 import { renderDeckHtml } from "./html.js";
 import { renderDeckPdf } from "./pdf.js";
 import { renderDeckPptx } from "./pptx.js";
-import { compileTimeline, generateSyntheticClip, runFfmpeg, runFfprobe, summariseProbe } from "./ffmpeg.js";
+import { compileWithVideoEngine } from "./video-engine.js";
+import { generateSyntheticClip, runFfmpeg, runFfprobe, summariseProbe } from "./ffmpeg.js";
 import { parseAssumptions, runProjection } from "./finance-model.js";
 import { resultsToWorkbook, parseXlsx, parseCsv } from "./xlsx.js";
 import { parseTimeline } from "./timeline.js";
 import { writeAtomic } from "./paths.js";
 import { StudioError } from "./errors.js";
+import { convertWithSoffice } from "./soffice.js";
+import { inspectOfficeZip } from "./zip-guard.js";
+import { STUDIO_LIMITS } from "./limits.js";
 
 export type WorkerJob = {
   kind: string;
@@ -37,7 +41,7 @@ export async function runWorkerJob(job: WorkerJob): Promise<{ outputPath: string
     const inputs = (job.payload.inputs as Array<{ id: string; absPath: string }>) ?? [];
     const format = (job.payload.format as "mp4" | "webm" | "gif") ?? "mp4";
     const outputPath = path.join(job.outputDir, `render.${format === "gif" ? "gif" : format}`);
-    const plan = await compileTimeline({
+    const plan = await compileWithVideoEngine({
       timeline,
       workDir: job.workDir,
       outputPath,
@@ -59,12 +63,14 @@ export async function runWorkerJob(job: WorkerJob): Promise<{ outputPath: string
       last = path.join(job.outputDir, "deck.html");
       await writeAtomic(last, html.html);
       summary.htmlSlides = html.slideCount;
+      summary.htmlEngine = html.engine;
     }
     if (formats.includes("pdf")) {
       const pdf = await renderDeckPdf(deck);
       last = path.join(job.outputDir, "deck.pdf");
       await writeAtomic(last, Buffer.from(pdf.bytes));
       summary.pdfPages = pdf.pageCount;
+      summary.pdfEngine = pdf.engine;
     }
     if (formats.includes("pptx")) {
       const pptx = await renderDeckPptx(deck);
@@ -81,7 +87,10 @@ export async function runWorkerJob(job: WorkerJob): Promise<{ outputPath: string
     let last = job.outputDir;
     if (formats.includes("xlsx")) {
       last = path.join(job.outputDir, "report.xlsx");
-      await writeAtomic(last, resultsToWorkbook({ title: "Finance", assumptionsJson: JSON.stringify(assumptions), results }));
+      await writeAtomic(
+        last,
+        await resultsToWorkbook({ title: "Finance", assumptionsJson: JSON.stringify(assumptions), results }),
+      );
     }
     if (formats.includes("md")) {
       last = path.join(job.outputDir, "report.md");
@@ -106,10 +115,39 @@ export async function runWorkerJob(job: WorkerJob): Promise<{ outputPath: string
       await writeAtomic(out, JSON.stringify(parsed));
       return { outputPath: out, summary: { rows: parsed.rows.length } };
     }
-    const sheets = parseXlsx(buf);
+    const sheets = await parseXlsx(buf);
     const out = path.join(job.outputDir, "parsed.json");
     await writeAtomic(out, JSON.stringify({ sheets: sheets.map((s) => ({ name: s.name, rows: s.rows.length })) }));
     return { outputPath: out, summary: { sheets: sheets.length } };
+  }
+  if (job.kind === "document_pdf" || job.kind === "slides_import_pptx") {
+    const file = String(job.payload.file);
+    const ext = path.extname(file).toLowerCase();
+    const allowed = job.kind === "slides_import_pptx" ? [".pptx"] : [".pptx", ".docx", ".xlsx"];
+    if (!allowed.includes(ext)) {
+      throw new StudioError("unsupported_conversion", "This document type cannot be converted.", 400);
+    }
+    const info = await fs.stat(file);
+    if (!info.isFile()) throw new StudioError("invalid_zip", "The document is not a file.");
+    if (info.size > STUDIO_LIMITS.maxZipBytes) throw new StudioError("too_large", "The document is too large.", 413);
+    const bytes = await fs.readFile(file);
+    inspectOfficeZip(bytes, { kind: ext === ".xlsx" ? "xlsx" : "pptx" });
+    const inputDir = await fs.mkdtemp(path.join(job.workDir, "office-input-"));
+    const checkedInput = path.join(inputDir, "document" + ext);
+    try {
+      await fs.writeFile(checkedInput, bytes);
+      const converted = await convertWithSoffice({
+        inputPath: checkedInput,
+        outputDir: job.outputDir,
+        workDir: job.workDir,
+        format: "pdf",
+      });
+      const outputPath = path.join(job.outputDir, path.basename(file, path.extname(file)) + ".pdf");
+      if (converted.outputPath !== outputPath) await fs.rename(converted.outputPath, outputPath);
+      return { outputPath, summary: { engine: "soffice", format: "pdf" } };
+    } finally {
+      await fs.rm(inputDir, { recursive: true, force: true });
+    }
   }
   if (job.kind === "synthetic_clip") {
     const file = path.join(job.outputDir, String(job.payload.name ?? "clip.mp4"));
