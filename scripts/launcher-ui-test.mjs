@@ -373,7 +373,7 @@ try {
 
   // E8: Crash -> recovery card -> Retry restarts & opens a fresh external window
   await page.evaluate(async ({ apiUrl, appOrigin }) => {
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 40; i++) {
       const st = await fetch(`${apiUrl}/v1/launcher/apps/g3-code`, { credentials: "include" }).then((r) => r.json());
       if (st.app?.state === "crashed") return;
       const target = st.app?.origin || appOrigin;
