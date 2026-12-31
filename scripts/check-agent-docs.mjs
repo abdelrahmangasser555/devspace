@@ -99,6 +99,7 @@ const areas = [
   "dev-box",
   "installer",
   "cluster",
+  "skills",
 ];
 for (const area of areas) {
   for (const file of ["README.md", "decisions.md"]) {

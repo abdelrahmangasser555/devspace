@@ -123,7 +123,7 @@ Shapes are in `packages/contracts/src/skills.ts`. Summary:
 
 | Method | Path | Auth | Response |
 |---|---|---|---|
-| GET | `/v1/skills/catalogue?q=&category=&cursor=&limit=` | user | `{ skills, nextCursor }` public approved only |
+| GET | `/v1/skills/catalogue?q=&category=&cursor=&limit=` | user | `{ skills, nextCursor, total }` public approved only |
 | GET | `/v1/skills/catalogue/:id` | user | `{ skill }` (public approved, or own private/pending) |
 | POST | `/v1/skills/catalogue/:id/install` | user | `{ install, skill, adapters }` |
 | DELETE | `/v1/skills/installed/:slug` | user | `{ ok: true }` |
@@ -131,7 +131,7 @@ Shapes are in `packages/contracts/src/skills.ts`. Summary:
 | GET | `/v1/skills/installed` | user | `{ skills }` installed for the caller |
 | POST | `/v1/skills/upload` | user | `{ skill }` private draft |
 | POST | `/v1/skills/:id/publish` | user | `{ skill }` pending |
-| GET | `/v1/admin/skills/pending` | `skills.moderate` | `{ skills, nextCursor }` |
+| GET | `/v1/admin/skills/pending` | `skills.moderate` | `{ skills, nextCursor, total }` |
 | POST | `/v1/admin/skills/:id/approve` | `skills.moderate` | `{ skill }` |
 | POST | `/v1/admin/skills/:id/reject` | `skills.moderate` | `{ skill }` |
 
@@ -164,18 +164,18 @@ Documented only. Do **not** land these in `t3code` / `openbot` from this branch.
 
 ## Measured results
 
-Filled in after the implementation rounds.
+Recorded 2026-12-31 on this branch, local Postgres 16, Node 24. API pool `max: 10`. Fixture: 10 000 public catalogue rows and 100 000 installs.
 
 | Criterion | Result | Evidence |
 |---|---|---|
-| C1 round-trip | _pending_ | |
-| C2 same skill | _pending_ | |
-| C3 list/search p95 | _pending_ | |
-| C3 EXPLAIN | _pending_ | |
-| C4 zip-slip / symlink / oversize | _pending_ | |
-| C5 flood | _pending_ | |
-| C6 N+1 | _pending_ | |
-| C7 RAM | _pending_ | |
-| C8 lint / tests / perf:check | _pending_ | |
-| C9 authz | _pending_ | |
-| C10 catalogue size | _pending_ | |
+| C1 round-trip | **pass** | `packages/skills-kit` `every target format round-trips…` (14 unit tests) |
+| C2 same skill | **pass** | `apps/api` `C2 G3 Code and Devsist resolve the same installed skill bytes` — `.claude/skills/<slug>/SKILL.md` and `.agents/skills/<slug>/SKILL.md` are symlinks to the same canonical file |
+| C3 list/search p95 | **pass** | list p95 **1.82 ms**, search p95 **1.85 ms** (40 samples, cache cleared, query + serialization, no HTTP) |
+| C3 EXPLAIN | **pass** | list: `Index Scan using idx_skills_catalogue_public_list`. Search at 10k rows: planner seq-scans the catalogue (not `skill_installs`) because ~1 hit. Isolated tsquery: `Bitmap Index Scan on idx_skills_catalogue_search` |
+| C4 zip-slip / symlink / oversize | **pass** | `C4 upload rejects zip-slip, symlink, oversized, and disallowed files` — HTTP 400, `upload_rejected` audit rows |
+| C5 flood | **pass** | 80 uploads: 20 × 200 then **429**; other-user list p95 still under C3; `pool.waitingCount === 0`, `totalCount ≤ 10` |
+| C6 N+1 | **pass** | list/search/installed ≤ 3 `skills_*` queries; detail ≤ 2; installed is a single join |
+| C7 RAM | **pass** | heap increase **0.16 MiB** after filling the 64-entry catalogue cache. No watchers or intervals |
+| C8 lint / tests / perf:check | **pass** | `pnpm lint` passed; `pnpm typecheck` passed (TS, Go, `cargo fmt`/`clippy`); API 76/76, skills-kit 14, db, harnesses, api-client; `cargo test --workspace` passed; `pnpm perf:check` (bundle + runtime FPS) passed |
+| C9 authz | **pass** | 401 without session; 404 on another user’s private skill; pending uploads absent from the public list |
+| C10 catalogue size | **pass** | 12 curated skills seeded from `packages/skills-kit/catalogue/`, `origin = curated`, `status = approved`, `visibility = public` |

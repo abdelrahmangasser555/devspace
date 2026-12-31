@@ -18,6 +18,7 @@ Current development version: **0.1.0**. No DevSpace version has been tagged or p
 
 ### Added
 
+- Shared skills library and marketplace backend: canonical per-user `/workspaces/.devspace/skills` folder, format conversion in `@devspace/skills-kit`, catalogue/install/upload/admin-approval APIs, and a `skills` MCP harness on port 3104.
 - Explorer image and video previews, a projects-and-recents rail, and an opaque Explorer surface.
 - Admin user expansion with identity first and tabbed observability for sessions, quotas, apps, servers, audit, tokens, mail, and roles.
 - Usage activity rhythm chart for day-by-hour intensity.

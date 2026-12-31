@@ -1,6 +1,6 @@
 # DevSpace — Agent Handoff & Operations Guide
 
-> **Last updated:** 2026-12-27  
+> **Last updated:** 2026-12-31  
 > **Purpose:** Single turnkey reference for any coding agent picking up DevSpace. Covers product naming, locked architecture decisions, remaining open items, every repository and current pull-request state, exact run/test commands, what is already verified, and the ordered pending roadmap.
 
 ---
@@ -156,7 +156,8 @@ Roughly **50%+ of the v1 foundation** is built and verified:
   - Both desktop canvas widgets AND live scaled Widgets drawer previews render the active theme's distinct UI, with snap-to-grid drag, resize, and animated trash-can removal.
 - **Real OS Explorer:** Backed by real API filesystem routes (`apps/api/src/routes/desktop.ts`), supporting navigation, editing, and preview.
 - **RBAC, Identity & Admin Control:** Email/password + 2FA, region-scoped roles, User Management pods with live PowerBarMeter quota sliders, Device X-Ray telemetry, Logs, and Releases screens.
-- **Go `ai-proxy` & MCP Gateway:** Working Go proxy with rate limits/usage tracking, custom MCP gateway (`apps/mcp-gateway`), and 3 registered harnesses (`test-echo`, `admin-control`, `servers-ops`).
+- **Go `ai-proxy` & MCP Gateway:** Working Go proxy with rate limits/usage tracking, custom MCP gateway (`apps/mcp-gateway`), and 4 registered harnesses (`test-echo`, `admin-control`, `servers-ops`, `skills`).
+- **Shared skills library (backend only, branch `intensive-work-02-skills`):** Canonical per-user `/workspaces/.devspace/skills`, format conversion, catalogue/install/upload/admin-approval APIs, no marketplace UI. Criteria: `docs/intensive-work/phase2-skills.md`.
 - **Merged Work (verified 2026-12-27):** DevSpace PR #14 and PR #15 are on `main` (`9dcf1a9`). G3 Code PR #1 is on `t3code` `devspace` (`27e0f24`). OpenBot PR #2 and PR #3 are on `openbot` `devspace` (`ac0c2bf`). t3code and openbot had no open pull requests at verification. DevSpace PR #16 records these architecture decisions and is not merged.
 - **Versioning Process:** The `versioning` skill and `scripts/version.mjs` manage one synchronized platform version. Admin Releases accepts the forks' `<upstream>-devspace.<N>` versions. No platform or fork release has been published yet.
 - **Both Forks Verified End-to-End:** Joint E2E test verified real **OS Dev Box + Devsist + G3 Code** sharing one workspace: Devsist edited `README.md` directly (immediately visible in Explorer) and dispatched 2 parallel coding threads to G3 Code in separate git worktrees, while G3 Code kept DevSpace pooled provider settings locked.
@@ -167,7 +168,7 @@ Roughly **50%+ of the v1 foundation** is built and verified:
 
 Architecture decisions #3, #4, and #5, the production database start, and the licence deferral were locked on 2026-12-27. The remaining pull requests listed in earlier handoff snapshots are merged: [G3 Code PR #1](https://github.com/abdelrahmangasser555/t3code/pull/1), [OpenBot PR #3](https://github.com/abdelrahmangasser555/openbot/pull/3), and [DevSpace PR #15](https://github.com/abdelrahmangasser555/devspace/pull/15). A separate process is creating the [Final Arch sketch](https://evoked-prana-y86f.here.now/#sketch=devspace-final-arch) and updating the private business repo. Do not edit the business repo, the forks, or the sketchbook from this work.
 
-The next implementation step is the native dock launcher and release manifests:
+The skills marketplace UI is not in this programme (backend is on `intensive-work-02-skills`). The next implementation step is the native dock launcher and release manifests:
 
 1. **Native External Dock Launcher & Release Manifest Integration (`apps/dev-box` + `crates/dev-box-core`):**
    - Wire OS Dev Box's dock & Quick Launch buttons (`g3-code`, `openbot`/Devsist) to spawn G3 Code and Devsist in separate managed native Tauri windows.
