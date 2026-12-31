@@ -174,6 +174,13 @@ Decisions #1 and #2 and the desktop UI rules stay locked as they were. The owner
 - Marketplace rows are curated in git or user uploads. Nothing is public until `skills.moderate` (all-region) approves it.
 - Catalogue caching is in-process with a 30s TTL. Redis stays a proposal.
 
+## Compiled Node runtime (2026-12-31)
+
+- Production `start` is `node dist/index.js` with V8 heap caps. `dev` stays on tsx.
+- esbuild bundles workspace TypeScript (`scripts/build-node.mjs`, `--splitting`). `pg` and ExcelJS/Marp/IronCalc/pptxgenjs/pdf-lib stay external.
+- Studio, launcher, and admin-releases register via `import()` in `buildApp` so the idle graph does not statically pull those modules. Heavy engines load only in the worker process.
+- Dockerfiles, `deploy/compose.yaml`, and `deploy/cluster/control-plane/` run the compiled entry; they do not invoke tsx.
+
 ## Cluster storage, Grok proxy, architecture (2026-12-31)
 
 - One path module (`@devspace/workspace`) maps `userId` to `$DEVSPACE_WORKSPACE_ROOT/<safeUserId>/workspaces`. Kits keep domain-specific `resolveInside` errors but import `LAYOUT` from that module.

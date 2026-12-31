@@ -8,3 +8,4 @@
 - Pod env holds `DEVSPACE_TOKEN` from a secret. Provider API keys are not listed.
 - Overlays: laptop = `local-path` (no Longhorn, no snapshots); Roushdy = Longhorn RWX 2 replicas, 40 Gi, snapshot CronJob; VPS = Longhorn RWX 1 replica, 20 Gi.
 - Per-user PVC quota is a `ResourceQuota` / `LimitRange` plus `user_workspaces.quota_bytes`. Doctor never deletes project folders.
+- Control-plane Node services (API, MCP gateway, harnesses) run compiled JS with V8 heap caps. Manifests: `deploy/cluster/control-plane/`. Studio worker CMD is `node /app/dist/worker.js`, not tsx.

@@ -13,7 +13,6 @@ import { registerOwnerRoutes } from "./routes/owner.js";
 import { registerDevboxRoutes } from "./routes/devbox.js";
 import { registerAdminAccessRoutes } from "./routes/admin-access.js";
 import { registerAdminFeatureRoutes } from "./routes/admin-features.js";
-import { registerAdminReleaseRoutes } from "./routes/admin-releases.js";
 import { registerAdminDefaultRoutes } from "./routes/admin-defaults.js";
 import { registerAdminRegionRoutes } from "./routes/admin-region.js";
 import { registerServerRoutes } from "./routes/servers.js";
@@ -25,12 +24,8 @@ import { registerDesktopRoutes } from "./routes/desktop.js";
 import { registerDevboxFsRoutes } from "./routes/devbox-fs.js";
 import { registerSkillRoutes } from "./routes/skills.js";
 import { registerBrainRoutes } from "./routes/brain.js";
-import { registerStudioRoutes } from "./routes/studio.js";
-import { registerLauncherRoutes } from "./routes/launcher.js";
 import { registerWorkspaceRoutes } from "./routes/workspace.js";
 import { registerObservability } from "./observability.js";
-import { startStudioDispatcher } from "./studio/jobs.js";
-import { stopLauncherSupervisor } from "./launcher/supervisor.js";
 import { localAppOrigins } from "./origins.js";
 
 export type AppDeps = {
@@ -72,7 +67,6 @@ export async function buildApp(deps: AppDeps = {}) {
   registerDevboxRoutes({ app, pool, auth });
   registerAdminAccessRoutes({ app, pool, auth });
   registerAdminFeatureRoutes({ app, pool, auth });
-  registerAdminReleaseRoutes({ app, pool, auth });
   registerAdminDefaultRoutes({ app, pool, auth });
   registerAdminRegionRoutes({ app, pool, auth });
   registerServerRoutes({ app, pool, auth });
@@ -84,12 +78,27 @@ export async function buildApp(deps: AppDeps = {}) {
   registerDevboxFsRoutes({ app, pool, auth });
   registerSkillRoutes({ app, pool, auth });
   registerBrainRoutes({ app, pool, auth });
-  registerStudioRoutes({ app, pool, auth });
-  registerLauncherRoutes({ app, pool, auth });
   registerWorkspaceRoutes({ app, pool, auth });
+
+  const ctx = { app, pool, auth };
+  const [
+    { registerStudioRoutes },
+    { registerLauncherRoutes },
+    { registerAdminReleaseRoutes },
+    { startStudioDispatcher },
+  ] = await Promise.all([
+    import("./routes/studio.js"),
+    import("./routes/launcher.js"),
+    import("./routes/admin-releases.js"),
+    import("./studio/jobs.js"),
+  ]);
+  registerStudioRoutes(ctx);
+  registerLauncherRoutes(ctx);
+  registerAdminReleaseRoutes(ctx);
   const dispatcher = startStudioDispatcher(pool);
   app.addHook("onClose", async () => {
     dispatcher.stop();
+    const { stopLauncherSupervisor } = await import("./launcher/supervisor.js");
     stopLauncherSupervisor();
     if (!deps.pool) await pool.end();
   });

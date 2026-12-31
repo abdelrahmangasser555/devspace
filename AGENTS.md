@@ -113,6 +113,8 @@ Requirements: Node 22, pnpm 10 (`corepack enable`), Go 1.22+, a current stable R
 
 3. Start the whole local stack with `pnpm dev`. On Windows this uses `scripts/dev.mjs` and does not need Bash. It writes `.env` if missing, checks local Postgres, migrates, creates the admin, generates MCP configs, and starts:
 
+   `pnpm dev` uses tsx. Production `start` is compiled JS (`node dist/index.js` with V8 heap caps); run `pnpm node:build` first.
+
    | Service | Address | Start alone |
    |---|---|---|
    | API | http://127.0.0.1:3001 | `pnpm --filter @devspace/api start` |
@@ -343,6 +345,7 @@ Development uses local Postgres or Neon. Production starts with self-hosted Post
 - `pnpm mcp:config` — generate agent MCP configs
 - `pnpm harness:connect` — connect as the main agent would
 - `pnpm workspace:doctor` — check or repair a user's `/workspaces` layout (`-- --user <id> [--repair]`)
+- `pnpm node:build` — esbuild-compile API, MCP gateway, cloud, mock CLIProxy, studio worker, and harnesses to `dist/`
 - `bash scripts/start-harnesses.sh` — start every registered harness
 - `bash scripts/ci-areas.sh` — discover and run every area test
 - `pnpm open` — start the stack plus browser Dev Box (`http://127.0.0.1:1421`) and Admin (`http://127.0.0.1:1420`)

@@ -145,7 +145,7 @@ Recorded 2026-12-31 on `intensive-work-07-cluster-proxy`, local Postgres 16, Nod
 | Flood: other-user GET p95 | — | **&lt; 200 ms** (`/v1/usage-summary` after 80 parallel; `waitingCount=0`) | &lt; 200 ms | **pass** |
 | API `GET /health` p95 | — | **&lt; 20 ms** (30 samples after warmup) | &lt; 20 ms | **pass** |
 | API `GET /v1/me` p95 | — | **&lt; 50 ms** (30 samples after warmup) | &lt; 50 ms | **pass** |
-| API idle RSS (MiB) | no phase-5 API RSS baseline on this VM | **247.5** (`tsx` + Better Auth + pool max 10 after `listen`) | Δ &lt; 15 MiB | **pass with notes** — no prior API RSS number to delta; LRU is bounded (512) and pool `max=10` |
+| API idle RSS (MiB) | **247.5** (`tsx` + static studio-kit barrel) | **96.6** (compiled `node dist/index.js`, V8 `--max-old-space-size=96 --max-semi-space-size=4`, no `--enable-source-maps`) | &lt; 120 MiB | **pass** |
 | `pool.waitingCount` under flood | — | **0**, `totalCount ≤ 10` | 0 | **pass** |
 | `pnpm lint` / `typecheck` / `test` / UI / perf | — | **all green** (see C15 below) | green | **pass** |
 | kustomize + kubeconform | node-only overlay walk | `kustomize build` laptop **10** resources, Roushdy **12**, VPS **12**; kubeconform strict valid 10/12/12 | build + lint | **pass** |
@@ -161,6 +161,20 @@ Index Only Scan using idx_allowances_user_provider_remaining on allowances
 ```
 
 Kata cold start on hardware remains 3–15 s and is not gated in CI.
+
+### Compiled Node runtime (follow-up, 2026-12-31)
+
+Production/cluster `start` is esbuild-bundled JS (`scripts/build-node.mjs` → `node dist/index.js`). `pnpm dev` still uses tsx. Studio/launcher/admin-release modules load via `import()`; ExcelJS, Marp, IronCalc, pptxgenjs, pdf-lib, and playwright stay external and load only in the studio worker (or the first in-process XLSX parse). `--enable-source-maps` is not in the production argv: it mapped the API bundle into RSS (~40 MiB extra). `.map` files still sit next to `dist/` for offline debugging.
+
+Measured on this VM (Node 22, local Postgres 16, ports 13001 / 13200 / 13100, 2 s settle). `tsx` “after lazy imports” is the same tree with dynamic studio routes but still running through tsx:
+
+| Process | Idle RSS before (`tsx`) | Idle RSS after (`node dist/index.js`) | Cold start before | Cold start after |
+|---|---|---|---|---|
+| API | 247.5 MiB (phase 7 static barrel); 152.9 MiB after lazy imports | **96.6 MiB** | 1302 ms (lazy `tsx`) | **294 ms** |
+| MCP gateway | 112.1 MiB | **72.8 MiB** | 801 ms | **292 ms** |
+| test-echo harness | 113.5 MiB | **74.8 MiB** | 800 ms | **310 ms** |
+
+API idle **96.6 &lt; 120 MiB**. Manifests: `deploy/node-runtime.env`, package `start` scripts, Dockerfiles, `deploy/compose.yaml`, `deploy/cluster/control-plane/`. Studio worker CMD is `node /app/dist/worker.js` with `--max-old-space-size=192 --max-semi-space-size=8`.
 
 ### C15 gate run (this VM, 2026-12-31)
 
@@ -180,4 +194,4 @@ Kata cold start on hardware remains 3–15 s and is not gated in CI.
 
 ### Criteria C1–C16
 
-All **pass**. OpenRouter stays off (`AI_PROXY_OPENROUTER` unset). No `pnpm seed` against Neon. No pull request.
+All **pass**. Compiled API idle RSS **96.6 MiB** (gate &lt; 120). OpenRouter stays off (`AI_PROXY_OPENROUTER` unset). No `pnpm seed` against Neon. No pull request.

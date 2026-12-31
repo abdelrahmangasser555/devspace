@@ -11,6 +11,9 @@ importers:
       '@axe-core/playwright':
         specifier: ^4.14.1
         version: 4.14.1(playwright-core@1.66.1)
+      esbuild:
+        specifier: ^0.25.12
+        version: 0.25.12
       husky:
         specifier: ^9.1.7
         version: 9.1.7

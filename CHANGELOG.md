@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 ## [Unreleased]
 
 ### Performance
+
+- Production Node services (API, MCP gateway, cloud, mock CLIProxy, harnesses, studio worker) run compiled esbuild output (`node dist/index.js`) with V8 heap caps. `pnpm dev` still uses tsx. Studio/launcher/admin-release routes and ExcelJS/Marp/IronCalc load off the idle graph. Target API idle RSS &lt; 120 MiB.
 - Desktop backdrop: removed SVG `feGaussianBlur` filters from Gaming, Studio, and Sketchbook scenes; circuit pulses now use composited `offset-path` beads instead of animating `stroke-dashoffset`.
 - Backdrop motion pauses only when the tab is hidden/minimized, the user pauses the backdrop, or reduced motion is preferred — not on window blur or built-in app overlays; dropped full-backdrop CSS blur when apps are open.
 - Split Apache ECharts into a separate bundle (admin-only); dev-box production builds no longer ship ECharts. Added Vite `manualChunks` for Recharts and Motion.

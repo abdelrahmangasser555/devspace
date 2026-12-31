@@ -1,4 +1,6 @@
 import http from "node:http";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { harnessUrl, loadRegistry, repoRootFrom } from "@devspace/mcp-kit";
 import type { GatewayConnectionSecret, GatewaySessionResponse } from "@devspace/contracts";
 import { callMcpTool, listMcpTools, type JsonRpc, type McpTool } from "./mcp-http.js";
@@ -316,9 +318,17 @@ export async function buildGateway(options: GatewayOptions = {}) {
   };
 }
 
-const invoked = /mcp-gateway/.test(process.argv[1] ?? "");
-const shouldStart = process.env.MCP_GATEWAY_START === "1" || process.env.npm_lifecycle_event === "start";
-if (invoked && shouldStart) {
+function isDirectRun(): boolean {
+  const entry = process.argv[1];
+  if (!entry || process.env.NODE_ENV === "test" || process.env.MCP_GATEWAY_START === "0") return false;
+  try {
+    return import.meta.url === pathToFileURL(path.resolve(entry)).href;
+  } catch {
+    return /mcp-gateway/.test(entry) && !/\.test\.[cm]?[jt]s$/.test(entry);
+  }
+}
+
+if (isDirectRun()) {
   gatewaySecret({});
   const port = Number(process.env.MCP_GATEWAY_PORT ?? 3200);
   const gateway = await buildGateway();

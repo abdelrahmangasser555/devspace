@@ -105,8 +105,9 @@ cp .env.example .env
 pnpm install
 pnpm migrate        # applies packages/db/migrations/*
 pnpm create-admin   # creates initial owner from .env
-pnpm dev            # starts API (3001), ai-proxy (8080), mock-cliproxy (8317),
-                    # mcp-gateway (3200), cloud (3201), and all harnesses (3100-3105)
+pnpm dev            # tsx: API (3001), ai-proxy (8080), mock-cliproxy (8317),
+                    # mcp-gateway (3200), cloud (3201), and all harnesses (3100-3108)
+pnpm node:build     # esbuild dist/ for production start (`node dist/index.js`)
 ```
 
 ### Running OS Dev Box & Admin Desktop
@@ -157,7 +158,7 @@ Roughly **50%+ of the v1 foundation** is built and verified:
 - **Real OS Explorer:** Backed by real API filesystem routes (`apps/api/src/routes/desktop.ts`), supporting navigation, editing, and preview.
 - **RBAC, Identity & Admin Control:** Email/password + 2FA, region-scoped roles, User Management pods with live PowerBarMeter quota sliders, Device X-Ray telemetry, Logs, and Releases screens.
 - **Go `ai-proxy` & MCP Gateway:** Working Go proxy with rate limits/usage tracking, Grok Build (`/grok/`), fair-share, custom MCP gateway (`apps/mcp-gateway`), and registered harnesses (`test-echo`, `admin-control`, `servers-ops`, `skills` on 3104, `brain` on 3105, `video` on 3106, `presentations` on 3107, `finance` on 3108).
-- **Cluster storage (branch `intensive-work-07-cluster-proxy`):** One `@devspace/workspace` layout, kustomize overlays (laptop / Roushdy / VPS), doctor, simulated idle wake, `/ready`+`/metrics`, in-process LRU, and usage-by-client indexes. Criteria: `docs/intensive-work/phase7-cluster-proxy.md`.
+- **Cluster storage (branch `intensive-work-07-cluster-proxy`):** One `@devspace/workspace` layout, kustomize overlays (laptop / Roushdy / VPS), doctor, simulated idle wake, `/ready`+`/metrics`, in-process LRU, usage-by-client indexes, and compiled Node production runtime (`node dist/index.js`, no tsx). Criteria: `docs/intensive-work/phase7-cluster-proxy.md`.
 - **Shared skills library (backend only, branch `intensive-work-02-skills`):** Canonical per-user `/workspaces/.devspace/skills`, format conversion, catalogue/install/upload/admin-approval APIs, no marketplace UI. Criteria: `docs/intensive-work/phase2-skills.md`.
 - **Personal brain (backend only, branch `intensive-work-03-brain`):** Per-user markdown knowledge base at `/workspaces/.devspace/brain`, rebuildable Postgres index (`060_brain.sql`), append-only daily logs, MCP tools, and one cluster-level digest CronJob. No styled UI. Criteria: `docs/intensive-work/phase3-brain.md`.
 - **Studio harnesses (backend only, branch `intensive-work-04-harnesses`):** Video (FFmpeg JSON timeline), presentations (Marpit/pdf-lib/PptxGenJS), finance (cash-basis model + XLSX), shared on-demand jobs, Range streaming, Kata Job + deny-egress NetworkPolicy. Styled players on `intensive-work-04b-players`. OSS engines on `intensive-work-04c-oss-engines` (Marp Core/CLI, ExcelJS, IronCalc). Criteria: `docs/intensive-work/phase4-harnesses.md`, `phase4-players.md`, `phase4c-oss-engines.md`.

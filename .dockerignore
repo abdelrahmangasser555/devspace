@@ -1,0 +1,17 @@
+.git
+**/.git
+**/node_modules
+**/dist
+tmp
+target
+**/*.tsbuildinfo
+apps/*/src-tauri/target
+apps/*/src-tauri/gen
+crates/*/target
+playwright-report
+test-results
+coverage
+.env
+.env.local
+.dev
+*.log

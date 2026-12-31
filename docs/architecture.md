@@ -64,13 +64,17 @@ This replaces the earlier notes that production hosting, the OpenCode fork, the 
 
 The next implementation step is the native dock launcher and release manifests. See `docs/HANDOFF.md`.
 
+## Update 2026-12-31 — compiled Node runtime (no tsx in production)
+
+Production and cluster run the API, MCP gateway, cloud, mock CLIProxy, and harnesses as esbuild-bundled JS (`node dist/index.js`). `pnpm dev` still uses tsx. Studio/launcher/admin-release route modules are dynamically imported; ExcelJS, Marp, and IronCalc stay external and load only in the studio worker (or the first in-process XLSX parse). V8 flags (`--max-old-space-size`, `--max-semi-space-size`) are in `deploy/node-runtime.env`, package `start` scripts, Dockerfiles, `deploy/compose.yaml`, and `deploy/cluster/control-plane/`. Target API idle RSS **&lt; 120 MiB**. Numbers: `docs/intensive-work/phase7-cluster-proxy.md`.
+
 ## Update 2026-12-31 — cluster storage, Grok proxy, architecture
 
 `@devspace/workspace` is the only `userId` → host root mapper. Host layout is `$DEVSPACE_WORKSPACE_ROOT/<safeUserId>/workspaces`; virtual paths are `/workspaces/<projects>` plus `/workspaces/.devspace/{skills,brain,studio,launcher}`. Kustomize overlays: laptop (`local-path`), Roushdy (Longhorn RWX, 2 replicas), VPS (Longhorn RWX, 1 replica). Idle sleep still deletes the on-demand pod; wake is measured in CI via `simulateWake` (&lt; 500 ms). `apps/ai-proxy` now forwards Grok Build at `/grok/` and a feature-flagged OpenRouter adapter at `/openrouter/` (`AI_PROXY_OPENROUTER=1`). Fair-share is an in-flight gate, not account pooling. Postgres pool default `max=10` with stats; hot reads use an in-process LRU (`REDIS_URL` optional). Criteria: `docs/intensive-work/phase7-cluster-proxy.md`.
 
 ## Update 2026-12-31 — studio harnesses (video, presentations, finance)
 
-Three MCP harnesses (`video` 3106, `presentations` 3107, `finance` 3108) share one on-demand job runner. Cheap JSON edits run in the API. Heavy work (FFmpeg, PDF/PPTX, XLSX) is a `studio_jobs` row drained with `setImmediate` plus a cluster CronJob — no idle renderer process. `STUDIO_EXECUTOR=local` spawns `packages/studio-kit/src/worker.ts` (same CLI the Kata Job would run). `inline` is for tests. `k8s` is fail-closed in the API process; manifests live in `deploy/cluster/jobs/`. Players stream any workspace file through `POST /v1/studio/stream-ticket` and Range `GET /v1/studio/stream/:ticket` (Explorer previews stay capped at 8 MiB). Criteria: `docs/intensive-work/phase4-harnesses.md` and `docs/intensive-work/phase4c-oss-engines.md`. Remotion is not used.
+Three MCP harnesses (`video` 3106, `presentations` 3107, `finance` 3108) share one on-demand job runner. Cheap JSON edits run in the API. Heavy work (FFmpeg, PDF/PPTX, XLSX) is a `studio_jobs` row drained with `setImmediate` plus a cluster CronJob — no idle renderer process. `STUDIO_EXECUTOR=local` spawns `packages/studio-kit/dist/worker.js` when compiled (same CLI the Kata Job would run; tsx `src/worker.ts` only if dist is missing). `inline` is for tests. `k8s` is fail-closed in the API process; manifests live in `deploy/cluster/jobs/`. Players stream any workspace file through `POST /v1/studio/stream-ticket` and Range `GET /v1/studio/stream/:ticket` (Explorer previews stay capped at 8 MiB). Criteria: `docs/intensive-work/phase4-harnesses.md` and `docs/intensive-work/phase4c-oss-engines.md`. Remotion is not used.
 
 ## Update 2026-12-31 — studio OSS engines
 
