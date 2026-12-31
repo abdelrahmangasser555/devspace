@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { MicroSparkline, RadialMeterChart } from "../charts/index.js";
+import { MicroSparkline, RadialMeterChart } from "../charts/micro.js";
 import { DevsistLogo, G3CodeLogo } from "../icons/apps/index.js";
 import { useDesktopTheme } from "../theme/DesktopThemeProvider.js";
 import type { DesktopWidgetInstance } from "../config/types.js";
