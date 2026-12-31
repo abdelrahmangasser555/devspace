@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { compileTimeline, ffmpegArgvLooksSafe, generateSyntheticClip, runFfmpeg, runFfprobe, summariseProbe } from "./ffmpeg.js";
+import { compileTimeline, ffmpegArgvLooksSafe, generateSyntheticClip, runFfprobe, summariseProbe } from "./ffmpeg.js";
 import { emptyTimeline, parseTimeline } from "./timeline.js";
-import { commandAvailable } from "./spawn.js";
+import { commandAvailable, spawnArgv } from "./spawn.js";
 
 test("timeline parser rejects remote URLs and concat playlists", () => {
   const base = emptyTimeline("16:9");
@@ -50,15 +51,29 @@ test("C1 golden: two clips plus a title render with expected duration and stream
   assert.equal(ffmpegArgvLooksSafe(plan.argv), true);
   assert.ok(!plan.argv.some((a) => a.includes("rm -rf")));
   const started = Date.now();
-  const rssBefore = process.memoryUsage().rss;
-  await runFfmpeg(plan.argv, 60_000, dir);
+  const spawned = spawnArgv("ffmpeg", plan.argv, { timeoutMs: 60_000, cwd: dir });
+  let peakRss = 0;
+  const pid = spawned.child?.pid;
+  const sampler = setInterval(() => {
+    if (!pid) return;
+    try {
+      const status = readFileSync(`/proc/${pid}/status`, "utf8");
+      const match = status.match(/VmHWM:\s+(\d+)\s+kB/);
+      if (match) peakRss = Math.max(peakRss, Number(match[1]) * 1024);
+    } catch {
+      // process already exited
+    }
+  }, 15);
+  const result = await spawned;
+  clearInterval(sampler);
+  assert.equal(result.timedOut, false);
+  assert.equal(result.code, 0, result.stderr);
   const wallMs = Date.now() - started;
-  const rssAfter = process.memoryUsage().rss;
   const probe = summariseProbe(await runFfprobe(out));
   const frame = 1 / 30;
   assert.ok(probe.hasVideo && probe.hasAudio);
   assert.ok(Math.abs(probe.durationSec - 4) <= frame + 0.15, `duration ${probe.durationSec}`);
   assert.ok(wallMs < 60_000, `wall ${wallMs}ms`);
-  assert.ok(rssAfter - rssBefore < 768 * 1024 * 1024, `rss delta ${rssAfter - rssBefore}`);
-  console.log(`video golden wallMs=${wallMs} duration=${probe.durationSec} rssDelta=${rssAfter - rssBefore}`);
+  assert.ok(peakRss < 256 * 1024 * 1024, `ffmpeg peak RSS ${peakRss}`);
+  console.log(`video golden wallMs=${wallMs} duration=${probe.durationSec} ffmpegPeakRss=${peakRss}`);
 });

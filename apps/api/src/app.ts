@@ -25,6 +25,8 @@ import { registerDesktopRoutes } from "./routes/desktop.js";
 import { registerDevboxFsRoutes } from "./routes/devbox-fs.js";
 import { registerSkillRoutes } from "./routes/skills.js";
 import { registerBrainRoutes } from "./routes/brain.js";
+import { registerStudioRoutes } from "./routes/studio.js";
+import { startStudioDispatcher } from "./studio/jobs.js";
 import { localAppOrigins } from "./origins.js";
 
 export type AppDeps = {
@@ -69,6 +71,11 @@ export async function buildApp(deps: AppDeps = {}) {
   registerDevboxFsRoutes({ app, pool, auth });
   registerSkillRoutes({ app, pool, auth });
   registerBrainRoutes({ app, pool, auth });
+  registerStudioRoutes({ app, pool, auth });
+  const dispatcher = startStudioDispatcher(pool);
+  app.addHook("onClose", async () => {
+    dispatcher.stop();
+  });
 
   return { app, pool, auth };
 }
