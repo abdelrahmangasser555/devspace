@@ -642,6 +642,7 @@
 }
 @keyframes ds-aura { 0%, 100% { opacity: 0.65; } 50% { opacity: 1; } }
 .ds-backdrop[data-paused="true"] ~ * .ds-companion-aura { animation-play-state: paused; }
+.ds-backdrop[data-paused="true"] ~ * .ds-wg-pulse { animation-play-state: paused; }
 
 .ds-toast {
   position: absolute;
@@ -4717,3 +4718,26 @@ html, body, #root, .ds-boot-root, .ds-desktop, .ds-stage, .ds-app, .ds-app-surfa
 [data-theme="gaming"][data-contrast="high"] .ds-app {
   --ds-surface-soft: #05060a;
 }
+
+/* Phase 10 polish: smoothness.
+   Keep the animated turbine backdrop on its own compositor layer so an open app
+   does not force the full backdrop to be re-rastered and re-blended every frame.
+   Settings and the command palette drop the live backdrop-filter blur (it was
+   re-blurring the moving turbines on every frame) and use opaque surfaces. */
+.ds-backdrop { will-change: transform; }
+.ds-settings-panel,
+.ds-settings-body.ds-settings-panel {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(11, 13, 18, 0.96);
+}
+[data-theme="sketchbook"] .ds-settings-panel,
+[data-theme="sketchbook"] .ds-settings-body.ds-settings-panel { background: rgba(255, 253, 246, 0.96); }
+[data-contrast="high"] .ds-settings-panel { background: #05060a; }
+[data-theme="sketchbook"][data-contrast="high"] .ds-settings-panel { background: #fffdf6; }
+.ds-cmdk-backdrop {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(4, 6, 10, 0.78);
+}
+[data-theme="sketchbook"] .ds-cmdk-backdrop { background: rgba(30, 27, 24, 0.5); }
