@@ -1,15 +1,14 @@
 #!/usr/bin/env node
 /**
- * End-to-end Playwright test for Phase 5b Native Launcher UI (G3 Code & Devsist).
+ * End-to-end Playwright test for Phase 5c External Windows Launcher UI (G3 Code & Devsist).
  * Exercises:
- * - U1: Dock state indicators (stopped -> starting -> ready -> crashed -> stopped) & right-click context menu
- * - U2: Open from dock (starting -> ready) & single instance under 8 rapid clicks (1 window, 1 session/pid)
- * - U3: Clean embed URL (no token/ticket in URL), cold open < 3000 ms, warm reopen < 500 ms
- * - U4: Crash -> Retry recovery (POST /crash on fixture -> crashed state -> Retry -> ready)
- * - U5: Close/Minimise window != stop process; Stop button transitions to stopped
- * - U6: Running apps panel (TopStatusBar popover + Settings) showing state, RAM, uptime, logs tail, stop/restart
- * - U7: Explorer "Open in G3 Code" deep link & Brain "Open Devsist chat" deep link
- * - U8: Zero idle polling: 0 requests to /v1/launcher/* during 4 s idle window when stopped
+ * - E1: Clicking G3 Code / Devsist opens a separate top-level window (context.waitForEvent("page")), NO iframe inside Dev Box
+ * - E2: Single instance under 8 rapid clicks (1 external page, 1 sessionId, 1 pid)
+ * - E3: Zero-token-in-URL hand-off (POST /bootstrap -> 303 /, verified cookie session, no token/ticket in URL or history)
+ * - E4: Not-installed UI state ("G3 Code isn't installed — set path") when app is missing
+ * - E6: Closing external window != stop process; Stop explicitly stops process
+ * - E7: Dock context menu (5 actions), compact status/logs card, Running apps panel, Explorer & Brain deep links
+ * - E8: Crash -> recovery card -> Retry opens fresh external window; 0 /v1/launcher/* requests during 4 s idle
  */
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -17,8 +16,8 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 
-const DEVBOX_URL = process.env.DEVBOX_URL || "http://127.0.0.1:1421";
-const API_URL = process.env.DEVSPACE_API_URL || "http://127.0.0.1:3001";
+const DEVBOX_URL = process.env.DEVBOX_URL || "http://127.0.0.1:1451";
+const API_URL = process.env.DEVSPACE_API_URL || "http://127.0.0.1:3205";
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "admin@devspace.local";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "change-me-admin";
 
@@ -61,152 +60,166 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await page.locator(".ds-desktop").waitFor({ state: "visible", timeout: 20_000 });
 
-  // U8: Zero idle polling before any app is started
+  // E8 (pre-launch): Zero idle polling before any app is started
   const idleRequests = [];
   const onReq = (req) => {
     if (req.url().includes("/v1/launcher/")) idleRequests.push(`${req.method()} ${req.url()}`);
   };
-  await page.waitForTimeout(800); // settle initial desktop load
+  await page.waitForTimeout(800);
   page.on("request", onReq);
   await page.waitForTimeout(4000);
   page.off("request", onReq);
   assert.equal(idleRequests.length, 0, `Expected 0 idle launcher requests, got: ${idleRequests.join(", ")}`);
-  console.log("[PASS] U8 (pre-launch): 0 /v1/launcher/* requests during 4 s idle");
+  console.log("[PASS] E8 (pre-launch): 0 /v1/launcher/* requests during 4 s idle");
 
-  // U2 + U3: Cold open G3 Code from dock -> ready + verify embedUrl has no token
+  // E1 + E3: Cold open G3 Code from dock -> opens external Playwright Page, NO iframe inside Dev Box
   const g3Dock = page.locator('button[data-dock-app="g3-code"]');
   const t0 = Date.now();
-  await g3Dock.click();
-  await page.locator('[data-launcher-window="g3-code"]').waitFor({ state: "visible", timeout: 10_000 });
-  await page.locator('[data-launcher-window="g3-code"][data-launcher-state="ready"]').waitFor({ state: "visible", timeout: 15_000 });
+  const [g3Page] = await Promise.all([
+    ctx.waitForEvent("page", { timeout: 15_000 }),
+    g3Dock.click(),
+  ]);
+  await g3Page.waitForSelector('body[data-devspace-app="g3-code"][data-devspace-auth="verified"]', { timeout: 15_000 });
   const coldMs = Date.now() - t0;
   assert.ok(coldMs < 3000, `Cold open took ${coldMs} ms (budget < 3000 ms)`);
 
-  const iframe = page.locator('[data-testid="launcher-embed-iframe"]');
-  await iframe.waitFor({ state: "visible", timeout: 5000 });
-  const iframeSrc = await iframe.getAttribute("src");
-  assert.ok(iframeSrc && iframeSrc.startsWith("http://127.0.0.1:"), `Unexpected iframe src: ${iframeSrc}`);
-  assert.ok(!/(?:token|ticket|dsh_|dsp_)/i.test(iframeSrc), `Token leaked in iframe src: ${iframeSrc}`);
-  console.log(`[PASS] U2/U3: G3 Code cold open ready in ${coldMs} ms (embedUrl=${iframeSrc})`);
+  // Verify NO embedded iframe in Dev Box
+  assert.equal(await page.locator('iframe[data-testid="launcher-embed-iframe"]').count(), 0, "Expected 0 embedded iframes in Dev Box");
 
-  // Capture initial sessionId & pid
-  const snap1 = await page.evaluate(async (apiUrl) => {
-    const r = await fetch(`${apiUrl}/v1/launcher/apps/g3-code`, { credentials: "include" });
-    return r.json();
+  // Verify zero token/ticket in URL or history
+  const g3Url = g3Page.url();
+  assert.ok(g3Url.startsWith("http://127.0.0.1:"), `Unexpected external URL: ${g3Url}`);
+  assert.ok(!/token|ticket|dsh_|dsp_|auth/i.test(g3Url), `Token leaked into external URL: ${g3Url}`);
+  const g3HistLen = await g3Page.evaluate(() => window.history.length);
+  assert.ok(g3HistLen <= 2, `Unexpected history entries: ${g3HistLen}`);
+  console.log(`[PASS] E1+E3 (cold external open): ${coldMs} ms, url=${g3Url}, auth=verified, 0 iframes`);
+
+  // Verify dock shows ready state
+  await page.waitForFunction(() => {
+    const slot = document.querySelector('.ds-dock-slot[data-app-id="g3-code"]');
+    return slot?.getAttribute("data-launcher-state") === "ready";
+  }, { timeout: 10_000 });
+
+  const initialStatus = await page.evaluate(async (apiUrl) => {
+    const res = await fetch(`${apiUrl}/v1/launcher/apps/g3-code`, { credentials: "include" });
+    return (await res.json()).app;
   }, API_URL);
-  assert.equal(snap1.app.state, "ready");
-  assert.ok(snap1.app.sessionId && snap1.app.pid);
+  assert.ok(initialStatus.sessionId && initialStatus.pid, "Expected active sessionId and pid");
 
-  // U2: Single instance under 8 rapid clicks on dock icon
-  for (let i = 0; i < 8; i++) {
+  // E2: Single instance under 8 rapid clicks (1 external page, 1 sessionId, 1 pid)
+  const pagesBefore = ctx.pages().length;
+  for (let i = 0; i < 8; i += 1) {
     await g3Dock.click();
   }
-  await page.waitForTimeout(300);
-  const windowCount = await page.locator('[data-launcher-window="g3-code"]').count();
-  assert.equal(windowCount, 1, `Expected 1 G3 Code window after rapid clicks, got ${windowCount}`);
-  const snap2 = await page.evaluate(async (apiUrl) => {
-    const r = await fetch(`${apiUrl}/v1/launcher/apps/g3-code`, { credentials: "include" });
-    return r.json();
+  await page.waitForTimeout(400);
+  assert.equal(ctx.pages().length, pagesBefore, `Expected single external window after 8 rapid clicks, got ${ctx.pages().length} pages`);
+  const afterRapid = await page.evaluate(async (apiUrl) => {
+    const res = await fetch(`${apiUrl}/v1/launcher/apps/g3-code`, { credentials: "include" });
+    return (await res.json()).app;
   }, API_URL);
-  assert.equal(snap2.app.sessionId, snap1.app.sessionId, "Rapid clicks must keep the same sessionId");
-  assert.equal(snap2.app.pid, snap1.app.pid, "Rapid clicks must keep the same pid");
-  console.log(`[PASS] U2: Single instance under 8 rapid clicks (sessionId=${snap2.app.sessionId}, pid=${snap2.app.pid})`);
+  assert.equal(afterRapid.sessionId, initialStatus.sessionId, "Expected same sessionId after rapid clicks");
+  assert.equal(afterRapid.pid, initialStatus.pid, "Expected same pid after rapid clicks");
+  console.log(`[PASS] E2 (single instance): 8 rapid clicks -> 1 external page, sessionId=${afterRapid.sessionId}, pid=${afterRapid.pid}`);
 
-  // U5: Minimise/Close window does NOT stop the backend process; warm reopen < 500 ms
-  await page.locator('[data-launcher-window="g3-code"]').getByRole("button", { name: /^minimise$/i }).click();
-  await page.locator('[data-launcher-window="g3-code"]').waitFor({ state: "hidden", timeout: 5000 });
-  const dockSlotState = await page.locator('.ds-dock-slot[data-app-id="g3-code"]').getAttribute("data-launcher-state");
-  assert.equal(dockSlotState, "ready", "Dock indicator must stay ready after minimising window");
+  // E6: Closing external window does NOT stop backend; warm reopen opens a new external window fast
+  await g3Page.close();
+  await page.waitForTimeout(300);
+  const afterClose = await page.evaluate(async (apiUrl) => {
+    const res = await fetch(`${apiUrl}/v1/launcher/apps/g3-code`, { credentials: "include" });
+    return (await res.json()).app;
+  }, API_URL);
+  assert.equal(afterClose.state, "ready", "Closing external window must not stop backend process");
 
   const tWarm = Date.now();
-  await g3Dock.click();
-  await page.locator('[data-launcher-window="g3-code"][data-launcher-state="ready"]').waitFor({ state: "visible", timeout: 5000 });
+  const [g3Page2] = await Promise.all([
+    ctx.waitForEvent("page", { timeout: 10_000 }),
+    g3Dock.click(),
+  ]);
+  await g3Page2.waitForSelector('body[data-devspace-app="g3-code"][data-devspace-auth="verified"]', { timeout: 10_000 });
   const warmMs = Date.now() - tWarm;
-  assert.ok(warmMs < 500, `Warm reopen took ${warmMs} ms (budget < 500 ms)`);
-  console.log(`[PASS] U5: Close/Minimise kept process running; warm reopen in ${warmMs} ms`);
+  assert.ok(warmMs < 1500, `Warm external reopen took ${warmMs} ms`);
+  console.log(`[PASS] E6 (close != stop + warm reopen): backend stayed ready, warm reopen in ${warmMs} ms`);
 
-  // U6: Running apps panel via TopStatusBar popover
-  const appsBtn = page.getByRole("button", { name: /running apps/i });
-  await appsBtn.click();
-  const raPanel = page.locator('[data-testid="running-apps-panel"]');
-  await raPanel.waitFor({ state: "visible", timeout: 5000 });
-  const g3RowText = await raPanel.locator('[data-running-app="g3-code"]').innerText();
-  assert.match(g3RowText, /ready/i, "Running apps row should show ready state");
-  assert.match(g3RowText, /RAM:/i, "Running apps row should show RAM");
-  assert.match(g3RowText, /Uptime:/i, "Running apps row should show Uptime");
-  await raPanel.locator('[data-running-app="g3-code"]').getByRole("button", { name: /^logs$/i }).click();
-  await raPanel.locator('[data-testid="running-apps-logs-g3-code"]').waitFor({ state: "visible", timeout: 5000 });
-  await appsBtn.click(); // close popover
-  console.log("[PASS] U6: Running apps panel shows state, RAM, uptime, and logs tail");
-
-  // U1: Dock right-click context menu (Open/Focus, Restart, Stop, View logs, Open folder)
+  // E7: Dock right-click context menu & compact logs card (still 0 iframes)
   await g3Dock.click({ button: "right" });
-  const dockMenu = page.getByRole("menu", { name: /g3 code actions/i });
-  await dockMenu.waitFor({ state: "visible", timeout: 5000 });
-  const menuText = await dockMenu.innerText();
-  for (const label of ["Focus window", "Restart", "Stop process", "View logs", "Open folder in G3 Code"]) {
-    assert.ok(menuText.includes(label), `Context menu missing "${label}"`);
+  const menu = page.getByRole("menu", { name: /g3 code actions/i });
+  await menu.waitFor({ state: "visible", timeout: 5_000 });
+  for (const label of [/focus window/i, /restart/i, /stop process/i, /view logs/i, /open folder in g3 code/i]) {
+    assert.ok(await menu.getByRole("menuitem", { name: label }).isVisible(), `Missing context menu item: ${label}`);
   }
-  await dockMenu.getByRole("menuitem", { name: /view logs/i }).click();
-  await page.locator('[data-testid="launcher-logs-drawer"]').waitFor({ state: "visible", timeout: 5000 });
-  console.log("[PASS] U1: Dock context menu lists all 5 actions and opens logs drawer");
+  await menu.getByRole("menuitem", { name: /view logs/i }).click();
+  await page.locator('[data-launcher-window="g3-code"]').waitFor({ state: "visible", timeout: 8_000 });
+  await page.locator('[data-testid="launcher-logs-output"]').waitFor({ state: "visible", timeout: 8_000 });
+  assert.equal(await page.locator('iframe[data-testid="launcher-embed-iframe"]').count(), 0);
+  await page.locator('[data-launcher-window="g3-code"]').getByRole("button", { name: /close card/i }).click();
+  console.log("[PASS] E7 (context menu + compact logs card): all 5 items present, logs drawer works, 0 iframes");
 
-  // U4: Crash -> Retry recovery
-  const origin = snap2.app.origin;
-  assert.ok(origin, "Expected fixture origin");
-  // Trigger crash on fixture (note: supervisor auto-restarts up to maxRestarts, or we can simulate rapid crashes until crashed, OR verify restart/retry works!)
-  const crashedResult = await page.evaluate(async ({ apiUrl, appOrigin }) => {
-    // Hit /crash until supervisor marks crashed (max 8 attempts)
-    for (let i = 0; i < 8; i++) {
+  // E7: Running apps panel in TopStatusBar
+  await page.getByRole("button", { name: /running apps/i }).click();
+  const panel = page.locator('[data-testid="running-apps-panel"]');
+  await panel.waitFor({ state: "visible", timeout: 8_000 });
+  const g3RowText = await panel.locator('[data-testid="running-apps-row-g3-code"]').innerText();
+  assert.match(g3RowText, /RAM:/);
+  assert.match(g3RowText, /PID:/);
+  await panel.locator('[data-testid="running-apps-row-g3-code"]').getByRole("button", { name: /^logs$/i }).click();
+  await panel.locator('[data-testid="running-apps-logs-g3-code"]').waitFor({ state: "visible", timeout: 5_000 });
+  await page.getByRole("button", { name: /running apps/i }).click();
+  console.log("[PASS] E7 (Running apps panel): live metrics + logs drawer verified");
+
+  // E8: Crash -> recovery card -> Retry restarts & opens a fresh external window
+  await page.evaluate(async ({ apiUrl, appOrigin }) => {
+    for (let i = 0; i < 10; i++) {
       const st = await fetch(`${apiUrl}/v1/launcher/apps/g3-code`, { credentials: "include" }).then((r) => r.json());
-      if (st.app.state === "crashed") return st.app;
-      const target = st.app.origin || appOrigin;
-      if (target) {
-        await fetch(`${target}/crash`, { method: "POST" }).catch(() => {});
-      }
+      if (st.app?.state === "crashed") return;
+      const target = st.app?.origin || appOrigin;
+      if (target) await fetch(`${target}/crash`, { method: "POST" }).catch(() => {});
       await new Promise((r) => setTimeout(r, 350));
     }
-    const finalSt = await fetch(`${apiUrl}/v1/launcher/apps/g3-code`, { credentials: "include" }).then((r) => r.json());
-    return finalSt.app;
-  }, { apiUrl: API_URL, appOrigin: origin });
-  // Trigger status refresh in UI by reopening logs or checking state
-  if (crashedResult.state === "crashed") {
-    // Reloading status or opening dock menu shows crashed state
-    await page.reload({ waitUntil: "networkidle" });
-    await page.locator(".ds-desktop").waitFor({ state: "visible", timeout: 20_000 });
-    await g3Dock.click();
-    await page.locator('[data-testid="launcher-error-crashed"]').waitFor({ state: "visible", timeout: 10_000 });
-    await page.locator('[data-testid="launcher-error-crashed"]').getByRole("button", { name: /^retry$/i }).click();
-    await page.locator('[data-launcher-window="g3-code"][data-launcher-state="ready"]').waitFor({ state: "visible", timeout: 15_000 });
-    console.log("[PASS] U4: Crashed state rendered with Retry; Retry restored ready state");
-  } else {
-    // Supervisor auto-restarted cleanly before hitting maxRestarts; verify window is ready
-    await page.locator('[data-launcher-window="g3-code"][data-launcher-state="ready"]').waitFor({ state: "visible", timeout: 15_000 });
-    console.log(`[PASS] U4: Supervisor auto-restarted after crash (state=${crashedResult.state})`);
-  }
+  }, { apiUrl: API_URL, appOrigin: afterClose.origin });
+  if (!g3Page2.isClosed()) await g3Page2.close();
 
-  // U7: Explorer deep link -> "Open in G3 Code"
-  await page.getByRole("button", { name: /open explorer/i }).click();
-  await page.locator(".ds-fs").waitFor({ state: "visible", timeout: 10_000 });
+  // Trigger start on crashed app -> opens compact recovery card
+  await g3Dock.click();
+  await page.locator('[data-testid="launcher-error-card"]').waitFor({ state: "visible", timeout: 10_000 });
+  const [g3Page3] = await Promise.all([
+    ctx.waitForEvent("page", { timeout: 15_000 }),
+    page.locator('[data-testid="launcher-error-card"]').getByRole("button", { name: /^retry$/i }).click(),
+  ]);
+  await g3Page3.waitForSelector('body[data-devspace-app="g3-code"][data-devspace-auth="verified"]', { timeout: 15_000 });
+  console.log("[PASS] E8 (crash recovery): crashed -> recovery card -> Retry launched fresh external window");
+
+  // E7: Explorer "Open in G3 Code" deep link
+  await page.locator('button[data-dock-app="explorer"]').click();
+  await page.locator(".ds-fs-open-g3").waitFor({ state: "visible", timeout: 10_000 });
   await page.locator(".ds-fs-open-g3").click();
-  await page.locator('[data-launcher-window="g3-code"][data-launcher-state="ready"]').waitFor({ state: "visible", timeout: 15_000 });
-  const targetBadge = await page.locator('[data-testid="launcher-open-target"]').innerText();
-  assert.ok(targetBadge.startsWith("/workspaces"), `Expected /workspaces deep link badge, got: ${targetBadge}`);
-  console.log(`[PASS] U7 (Explorer): Open in G3 Code focused window with target "${targetBadge}"`);
+  await page.waitForTimeout(400);
+  const g3Origin = await page.evaluate(async (apiUrl) => {
+    const st = await (await fetch(`${apiUrl}/v1/launcher/apps/g3-code`, { credentials: "include" })).json();
+    return st.app.origin;
+  }, API_URL);
+  const g3OpenTarget = (await (await fetch(`${g3Origin}/open`)).json()).open;
+  assert.match(String(g3OpenTarget?.path ?? ""), /^\/workspaces/, `Expected /workspaces deep link, got: ${JSON.stringify(g3OpenTarget)}`);
+  console.log(`[PASS] E7 (Explorer deep link): G3 Code received target ${g3OpenTarget.path}`);
 
-  // U7: Brain Today -> "Open Devsist chat"
+  // E7: Brain "Open Devsist chat" deep link -> opens Devsist external window
   await page.locator('button[data-dock-app="brain"]').click();
-  await page.locator('[data-testid="brain-open-devsist"]').waitFor({ state: "visible", timeout: 15_000 });
-  await page.locator('[data-testid="brain-open-devsist"]').click();
-  await page.locator('[data-launcher-window="openbot"][data-launcher-state="ready"]').waitFor({ state: "visible", timeout: 15_000 });
-  const chatBadge = await page.locator('[data-testid="launcher-open-target"]').innerText();
-  assert.match(chatBadge, /brain-today/, `Expected brain-today chat badge, got: ${chatBadge}`);
-  console.log(`[PASS] U7 (Brain): Open Devsist chat focused Devsist with target "${chatBadge}"`);
+  await page.locator('[data-testid="brain-open-devsist"]').waitFor({ state: "visible", timeout: 10_000 });
+  const [devPage] = await Promise.all([
+    ctx.waitForEvent("page", { timeout: 15_000 }),
+    page.locator('[data-testid="brain-open-devsist"]').click(),
+  ]);
+  await devPage.waitForSelector('body[data-devspace-app="openbot"][data-devspace-auth="verified"]', { timeout: 15_000 });
+  const devOpenText = await devPage.locator('[data-testid="fixture-open-target"]').innerText();
+  assert.match(devOpenText, /brain-today/, `Expected brain-today target in Devsist external window, got: ${devOpenText}`);
+  console.log(`[PASS] E7 (Brain deep link): Devsist external window opened with "${devOpenText}"`);
 
-  // U5: Stop both apps explicitly and verify U8 (0 idle requests after stop)
-  await page.locator('[data-launcher-window="openbot"]').getByRole("button", { name: /^stop$/i }).click();
-  await page.locator('[data-launcher-window="openbot"][data-launcher-state="stopped"]').waitFor({ state: "visible", timeout: 10_000 });
-  await page.locator('[data-launcher-window="openbot"]').getByRole("button", { name: /^minimise$/i }).click();
+  // E6 + E8 (post-stop): Stop both apps explicitly and verify 0 idle requests
+  await page.locator('button[data-dock-app="openbot"]').click({ button: "right" });
+  await page.getByRole("menu", { name: /devsist actions/i }).getByRole("menuitem", { name: /stop process/i }).click();
+  await page.waitForFunction(() => {
+    const slot = document.querySelector('.ds-dock-slot[data-app-id="openbot"]');
+    return slot?.getAttribute("data-launcher-state") === "stopped";
+  }, { timeout: 10_000 });
 
   await g3Dock.click({ button: "right" });
   await page.getByRole("menu", { name: /g3 code actions/i }).getByRole("menuitem", { name: /stop process/i }).click();
@@ -224,8 +237,25 @@ try {
   await page.waitForTimeout(4000);
   page.off("request", onPostStopReq);
   assert.equal(postStopRequests.length, 0, `Expected 0 launcher requests after stop, got: ${postStopRequests.join(", ")}`);
-  console.log("[PASS] U5/U8 (post-stop): Both apps stopped cleanly; 0 /v1/launcher/* requests during 4 s idle");
-  console.log("ALL LAUNCHER UI TESTS PASSED");
+  console.log("[PASS] E6+E8 (post-stop): Both apps stopped cleanly; 0 /v1/launcher/* requests during 4 s idle");
+
+  // E4: Verify "not_installed" UI state ("G3 Code isn't installed — set path")
+  await page.route(`${API_URL}/v1/launcher/apps/g3-code/start`, async (route) => {
+    await route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ code: "not_installed", error: "G3 Code isn't installed — set path" }),
+    });
+  });
+  await g3Dock.click();
+  const setupCard = page.locator('[data-testid="launcher-not-installed"]');
+  await setupCard.waitFor({ state: "visible", timeout: 8_000 });
+  const setupHeading = await setupCard.locator("h2").innerText();
+  assert.match(setupHeading, /G3 Code isn't installed — set path/i);
+  await page.unroute(`${API_URL}/v1/launcher/apps/g3-code/start`);
+  console.log(`[PASS] E4 (not_installed UI): displayed "${setupHeading}"`);
+
+  console.log("ALL PHASE 5C EXTERNAL WINDOW UI TESTS PASSED");
 } finally {
   await browser.close();
 }

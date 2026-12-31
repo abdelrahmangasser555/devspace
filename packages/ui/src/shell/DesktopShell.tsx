@@ -52,6 +52,8 @@ export type DesktopAppRenderContext = {
 };
 
 export type DesktopShellApp = DesktopAppDefinition & {
+  /** When true, clicking the dock icon or Quick Launch launches outside Dev Box via onLaunchExternal instead of opening an in-shell window. */
+  launchExternally?: boolean;
   render?: (context: DesktopAppRenderContext) => ReactNode;
   info?: ReactNode;
   actions?: (context: DesktopAppRenderContext) => ReactNode;
@@ -216,9 +218,16 @@ function DesktopShellInner(
   );
 
   const openAppById = useCallback((id: string) => {
+    const fullApp = props.apps.find((a) => a.id === id);
+    const resolved = props.config.availableApps.find((a) => a.id === id);
+    if (fullApp?.launchExternally && resolved) {
+      playHaptic("windowOpen");
+      props.onLaunchExternal?.(resolved);
+      return;
+    }
     playHaptic("windowOpen");
     setOpenAppId(id);
-  }, []);
+  }, [props]);
 
   const replayTour = useCallback(() => {
     setOpenAppId(null);
@@ -278,6 +287,11 @@ function DesktopShellInner(
       setLaunched((current) => (current.includes(app.id) ? current : [...current, app.id]));
       props.onLaunchExternal?.(app);
       toastApi.info(`Launching ${app.name}${app.version ? ` · ${app.version}` : ""}`);
+      return;
+    }
+    if (app.kind === "external" && fullApp?.launchExternally) {
+      playHaptic("windowOpen");
+      props.onLaunchExternal?.(app);
       return;
     }
     if (app.kind === "external" && fullApp?.render) {

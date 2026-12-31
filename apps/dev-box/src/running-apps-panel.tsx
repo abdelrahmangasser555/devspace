@@ -4,9 +4,9 @@ import { LAUNCHER_APP_IDS, launcherAppName, type LauncherAppId, type LauncherMet
 import {
   getLauncherSnapshot,
   launcherClient,
+  openExternalLauncherWindow,
   refreshLauncherList,
   requestOpenLauncherApp,
-  restartLauncherAppAction,
   stopLauncherAppAction,
   subscribeLauncherStore,
 } from "./launcher-bridge.js";
@@ -20,15 +20,14 @@ function formatBytes(bytes: number | null | undefined): string {
 }
 
 function formatUptime(startedAtMs: number | null, lastActivityAt: string | null, running: boolean): string {
-  if (!running) return "Idle";
-  const ref = startedAtMs ?? (lastActivityAt ? Date.parse(lastActivityAt) : NaN);
-  if (!Number.isFinite(ref)) return "Active";
-  const secs = Math.max(0, Math.floor((Date.now() - ref) / 1000));
-  if (secs < 60) return `${secs}s`;
-  const mins = Math.floor(secs / 60);
-  if (mins < 60) return `${mins}m ${secs % 60}s`;
-  const hrs = Math.floor(mins / 60);
-  return `${hrs}h ${mins % 60}m`;
+  if (!running) return "—";
+  const base = startedAtMs ?? (lastActivityAt ? Date.parse(lastActivityAt) : NaN);
+  if (!Number.isFinite(base)) return "Active";
+  const sec = Math.max(0, Math.floor((Date.now() - base) / 1000));
+  if (sec < 60) return `${sec}s`;
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m ${sec % 60}s`;
+  return `${Math.floor(min / 60)}h ${min % 60}m`;
 }
 
 export function RunningAppsPanel(props: { compact?: boolean }) {
@@ -36,22 +35,35 @@ export function RunningAppsPanel(props: { compact?: boolean }) {
   const [metrics, setMetrics] = useState<Partial<Record<LauncherAppId, LauncherMetricsResponse>>>({});
   const [logsFor, setLogsFor] = useState<LauncherAppId | null>(null);
   const [logLines, setLogLines] = useState<string[]>([]);
-  const [refreshing, setRefreshing] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   const loadAll = useCallback(async () => {
-    setRefreshing(true);
+    setBusy(true);
     try {
-      await refreshLauncherList();
-      const [m1, m2] = await Promise.allSettled([
-        launcherClient().getLauncherMetrics("g3-code"),
-        launcherClient().getLauncherMetrics("openbot"),
-      ]);
-      const next: Partial<Record<LauncherAppId, LauncherMetricsResponse>> = {};
-      if (m1.status === "fulfilled") next["g3-code"] = m1.value;
-      if (m2.status === "fulfilled") next.openbot = m2.value;
-      setMetrics(next);
+      const apps = await refreshLauncherList();
+      const runningIds = apps
+        .filter((a) => a.state === "ready" || a.state === "starting" || a.state === "unhealthy")
+        .map((a) => a.id);
+      if (runningIds.length > 0) {
+        const entries = await Promise.all(
+          runningIds.map(async (id) => {
+            try {
+              return [id, await launcherClient().getLauncherMetrics(id)] as const;
+            } catch {
+              return [id, null] as const;
+            }
+          }),
+        );
+        const next: Partial<Record<LauncherAppId, LauncherMetricsResponse>> = {};
+        for (const [id, m] of entries) {
+          if (m) next[id] = m;
+        }
+        setMetrics(next);
+      } else {
+        setMetrics({});
+      }
     } finally {
-      setRefreshing(false);
+      setBusy(false);
     }
   }, []);
 
@@ -65,42 +77,51 @@ export function RunningAppsPanel(props: { compact?: boolean }) {
       return;
     }
     setLogsFor(appId);
-    setLogLines(["Loading logs…"]);
     try {
-      const res = await launcherClient().getLauncherLogs(appId, 60);
+      const res = await launcherClient().getLauncherLogs(appId, 80);
       setLogLines(res.lines.length ? res.lines : ["No log lines recorded yet."]);
     } catch {
-      setLogLines(["Could not load logs."]);
+      setLogLines(["Unable to load logs."]);
     }
   }
 
   return (
-    <div className="ds-ra" data-testid="running-apps-panel">
+    <div className={`ds-ra ${props.compact ? "is-compact" : ""}`} data-testid="running-apps-panel">
       <div className="ds-ra-head">
-        <span className="ds-ra-sub">On-demand runtimes (0 B when stopped)</span>
-        <button type="button" className="ds-ln-btn" onClick={() => void loadAll()} disabled={refreshing}>
-          {refreshing ? "Refreshing…" : "Refresh"}
+        <div className="ds-ra-title">Running apps</div>
+        <button type="button" className="ds-ln-btn" disabled={busy} onClick={() => void loadAll()}>
+          {busy ? "Refreshing…" : "Refresh"}
         </button>
       </div>
       <div className="ds-ra-list">
         {LAUNCHER_APP_IDS.map((id) => {
           const entry = snapshot[id];
           const app = entry.status;
+          const installed = app?.installed !== false && entry.error?.code !== "not_installed";
           const state = app?.state ?? "stopped";
-          const m = metrics[id];
-          const rss = m?.rssBytes ?? app?.rssBytes ?? 0;
-          const pid = m?.pid ?? app?.pid ?? null;
           const isRunning = state === "ready" || state === "starting" || state === "unhealthy";
+          const metric = metrics[id];
+          const rss = metric?.rssBytes ?? app?.rssBytes ?? null;
+          const pid = metric?.pid ?? app?.pid ?? null;
+
           return (
-            <div className="ds-ra-row" key={id} data-running-app={id}>
+            <div key={id} className="ds-ra-row" data-testid={`running-apps-row-${id}`}>
               <div className="ds-ra-row-top">
-                <div className="ds-ra-id">
-                  {id === "g3-code" ? <G3CodeLogo size={22} /> : <DevsistLogo size={22} />}
-                  <span className="ds-ra-name">{launcherAppName(id)}</span>
+                <div className="ds-ra-app">
+                  <span aria-hidden="true">
+                    {id === "g3-code" ? <G3CodeLogo size={24} /> : <DevsistLogo size={24} />}
+                  </span>
+                  <strong>{launcherAppName(id)}</strong>
                 </div>
-                <span className={`ds-ln-state is-${state}`}>
+                <span className={`ds-ln-state is-${!installed ? "crashed" : state}`}>
                   <span className="ds-ln-state-dot" aria-hidden="true" />
-                  {state}
+                  {!installed
+                    ? "Not installed"
+                    : state === "ready"
+                      ? entry.windowOpen
+                        ? "External window"
+                        : "Running"
+                      : state}
                 </span>
               </div>
               <div className="ds-ra-metrics">
@@ -110,21 +131,34 @@ export function RunningAppsPanel(props: { compact?: boolean }) {
                 {app?.version ? <span>{/^\d/.test(app.version) ? `v${app.version}` : app.version}</span> : null}
               </div>
               <div className="ds-ra-actions">
-                <button
-                  type="button"
-                  className="ds-ln-btn is-primary"
-                  onClick={() => {
-                    playHaptic("windowOpen");
-                    requestOpenLauncherApp({ appId: id });
-                  }}
-                >
-                  {isRunning ? "Focus" : "Open"}
-                </button>
+                {!installed ? (
+                  <button
+                    type="button"
+                    className="ds-ln-btn is-primary"
+                    onClick={() => {
+                      playHaptic("click");
+                      requestOpenLauncherApp({ appId: id, showCard: true });
+                    }}
+                  >
+                    Set path
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="ds-ln-btn is-primary"
+                    onClick={() => {
+                      playHaptic("windowOpen");
+                      void openExternalLauncherWindow(id).then(() => void loadAll());
+                    }}
+                  >
+                    {isRunning ? (entry.windowOpen ? "Focus" : "Open window") : "Open"}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="ds-ln-btn"
-                  disabled={!isRunning}
-                  onClick={() => void restartLauncherAppAction(id).then(() => void loadAll())}
+                  disabled={!installed || !isRunning}
+                  onClick={() => void openExternalLauncherWindow(id, { restart: true }).then(() => void loadAll())}
                 >
                   Restart
                 </button>
@@ -149,7 +183,6 @@ export function RunningAppsPanel(props: { compact?: boolean }) {
           );
         })}
       </div>
-      {props.compact ? null : null}
     </div>
   );
 }
