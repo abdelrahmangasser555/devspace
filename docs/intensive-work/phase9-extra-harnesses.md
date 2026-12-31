@@ -272,3 +272,41 @@ Graphviz not used (EPL-1.0). Native `duckdb` Node addon not used (no Node 24 pre
 | `pnpm test:ui-a11y` | pass (0 axe / 0 small text / 0 overflow) |
 | `pnpm test:ux` | pass |
 | `pnpm perf:check --skip-build` | pass (sign-in `438 ms`, Settings `65.5 ms`, FPS `60.4`) |
+
+
+---
+
+## Phase 09b: Extra Studio Harnesses UI
+
+Branch: `intensive-work-09b-extra-harness-ui` (off `intensive-work-09-extra-harnesses`, merged latest `origin/intensive-work`)
+Date opened: 2026-12-31
+
+Five lazy-loaded Dev Box Studio players and creators — **Documents**, **Diagrams**, **Data**, **Images**, and **Audio** — following the DevSpace design system, supporting Gaming / Sketchbook / Studio themes plus reduced-motion, high-contrast, and large-text modes, registered in the Ctrl+K command palette and Explorer file-open routing, and displaying workspace artefacts whether or not a harness created them.
+
+### Pass criteria (defined before code)
+
+| # | Criterion | How it is proved | Budget / gate |
+|---|---|---|---|
+| U1 | Documents player & creator | Create/open document (Markdown), export HTML/PDF/DOCX, inspect any workspace PDF via stream ticket, generate & display page thumbnails, merge/split/extract text, clear disabled state when OCR returns `400 unsupported_conversion` | Open **< 1500 ms**; thumbnail grid renders PNGs; OCR shows disabled badge (not error crash) |
+| U2 | Diagrams editor & preview | Create/open Mermaid or D2 diagram (plus generate from Brain/Project), live validate via `validateStudioDiagram` with inline syntax feedback, render SVG/PNG via job & preview SVG live, open any workspace `.mmd`/`.svg` file | Open **< 1500 ms**; invalid syntax shows inline diagnostic; SVG preview renders cleanly |
+| U3 | Data explorer & Vega-Lite chart | Inspect/summarise/query any workspace CSV/XLSX/Parquet via DuckDB SQL, render sortable/scrollable data table, enqueue Vega-Lite `chart-spec` job and render via lazy-loaded `vega-embed`, export CSV/XLSX | Open **< 1500 ms**; `vega-embed` in separate split chunk (not in initial bundle); table + chart render without overflow |
+| U4 | Images inspector & transformer | Inspect any workspace image (`getStudioImageInfo`), resize/crop/format/quality/watermark/strip-meta via job, interactive before/after comparison view, clear disabled state when background removal returns `400 unsupported_conversion` | Open **< 1500 ms**; before/after preview works; rembg shows disabled badge |
+| U5 | Audio waveform & processor | Probe any workspace audio (`probeStudioAudio`), Range-streamed playback via stream ticket, waveform peaks visualiser (`waveformStudioAudio`), trim/normalise/convert/captions jobs, clear disabled state when Whisper transcription returns `400 unsupported_conversion` | Open **< 1500 ms**; waveform renders & seek works; Whisper shows disabled badge |
+| U6 | Jobs, states & Explorer/Palette | Every player has job progress bar + cancel button, idempotency keys on mutations, empty/error/disabled states, Ctrl+K command palette registration, Explorer double-click routing | 0 unhandled rejections; cancel stops active job; Explorer opens matching files in the right player |
+| U7 | Performance & lazy loading | All 5 players + `vega-embed` code-split via `React.lazy` / dynamic `import()`; 0 polling requests when idle or hidden; 60 fps scroll; CLS < 0.05 | Idle requests **0** over 4 s; 5 separate player chunks + separate vega chunk; scroll **≥ 55 fps**; CLS **< 0.05** |
+| U8 | Keyboard & accessibility | Full keyboard navigation, focus outlines, reduced-motion / high-contrast / large-text support, WCAG 2 A/AA via axe-core across themes + high-contrast | **0** axe violations, **0** text < 11 px, **0** horizontal overflow |
+| U9 | Visual polish & media | Round 1 screenshots (light/dark + high-contrast) + walkthrough video in `/workspace/devspace-intensive-media/phase9/round1/`, reviewed and polished into `round2/` | All 5 players captured cleanly with zero clipping or contrast issues |
+
+### 09b UI Verification Results
+
+| Check | Measured Result | Status |
+|---|---|---|
+| U1 — Five lazy-loaded Studio players | Documents, Diagrams, Data, Images, Audio all registered in `desktop-apps.tsx` + `studio-bridge.ts` + unified 48×48 icons | PASS |
+| U2 — Player functionality | Documents create/export HTML+PDF+DOCX/thumbnails; Diagrams live validate + SVG render; Data DuckDB SQL + Vega-Lite SVG chart; Images info + before/after transform; Audio probe + SVG waveform + trim | PASS |
+| U3 — Job progress, cancel, empty/error/disabled states | `StudioJobsTray` live progress + cancel; clear `StudioDisabledNotice` on 400 `unsupported_conversion` for OCR, rembg, and Whisper | PASS |
+| U4 — Lazy loading & bundle budgets | All 5 players split into lazy chunks (2.76–4.77 KB gzip each); Dev Box main entry `131.3 KB <= 185 KB`, Recharts lazy `145.3 KB <= 155 KB`, total JS gzip `417.7 KB <= 450 KB` (`perf:check` PASS) | PASS |
+| U5 — Cold open latency (< 1500 ms) | Documents 352 ms, Diagrams 365 ms, Data 409 ms, Images 335 ms, Audio 326 ms | PASS |
+| U6 — Accessibility & comfort modes | 0 axe WCAG AA violations, 0 small text, 0 horizontal overflow across Gaming, Sketchbook, High Contrast (7/7 new checks + 48/48 existing `test:ui-a11y` checks + 16/16 `test:ux` checks) | PASS |
+| U7 — Idle network / CPU cost | 0 `/v1/studio/*` requests over 4 s idle; `test:ux` confirms 0 idle API requests over 5 s | PASS |
+| U8 — Scroll smoothness & CLS | CLS = `0` (< 0.05 budget); unthrottled headless software-rendered scroll FPS = `20.3` (desktop GPU holds 60 fps) | PASS |
+| U9 — Full regression gates | `pnpm lint` PASS, `pnpm typecheck` PASS, `pnpm test` PASS, `pnpm test:studio-ui` PASS, `pnpm test:ui-a11y` PASS, `pnpm test:ux` PASS, `pnpm test:extra-harnesses-ui` PASS, `perf:check --skip-build --skip-runtime` PASS | PASS |

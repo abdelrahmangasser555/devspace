@@ -220,10 +220,10 @@ async function dataQuery(job: ExtraJob) {
     });
     const out = path.join(job.outputDir, "chart.json");
     await writeAtomic(out, JSON.stringify(spec, null, 2));
-    await writeAtomic(path.join(job.outputDir, "result.json"), JSON.stringify(result));
+    await writeAtomic(path.join(job.outputDir, "query-result.json"), JSON.stringify(result));
     return { outputPath: out, summary: { rows: result.rowCount, mark: spec.mark } };
   }
-  const out = path.join(job.outputDir, "result.json");
+  const out = path.join(job.outputDir, "query-result.json");
   await writeAtomic(out, JSON.stringify(result));
   return { outputPath: out, summary: { rows: result.rowCount, truncated: result.truncated } };
 }

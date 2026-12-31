@@ -225,12 +225,12 @@ export function registerStudioExtraRoutes({ app, pool, auth }: AppContext) {
   app.post("/v1/studio/documents/ocr", async (request, reply) => {
     const user = await requireUser(auth, pool, request, reply, USER_OPTS);
     if (!user) return;
+    if (!flagEnabled("DEVSPACE_STUDIO_OCR")) {
+      return reply.code(400).send({ error: "OCR is disabled.", code: "unsupported_conversion" });
+    }
     if (admitStudio(user.id, "heavy") !== "ok") return rate(reply);
     const body = (request.body ?? {}) as { path?: string; lang?: string; idempotencyKey?: string };
     try {
-      if (!flagEnabled("DEVSPACE_STUDIO_OCR")) {
-        return reply.code(400).send({ error: "OCR is disabled.", code: "unsupported_conversion" });
-      }
       const file = await resolveUserFile(user.id, String(body.path ?? ""));
       const job = await enqueue(
         user.id,
@@ -475,7 +475,7 @@ export function registerStudioExtraRoutes({ app, pool, auth }: AppContext) {
   app.get("/v1/studio/images/info", async (request, reply) => {
     const user = await requireUser(auth, pool, request, reply, USER_OPTS);
     if (!user) return;
-    if (admitStudio(user.id, "heavy") !== "ok") return rate(reply);
+    if (admitStudio(user.id, "read") !== "ok") return rate(reply);
     const q = (request.query ?? {}) as { path?: string };
     try {
       const file = await resolveUserFile(user.id, String(q.path ?? ""));

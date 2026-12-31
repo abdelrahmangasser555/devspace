@@ -41,7 +41,8 @@
     "harness:connect": "pnpm exec tsx scripts/harness-connect.mjs",
     "admin:dev": "pnpm --filter @devspace/admin-desktop tauri:dev",
     "dev-box:dev": "pnpm --filter @devspace/dev-box tauri:dev",
-    "test:launcher-ui": "node scripts/launcher-ui-test.mjs"
+    "test:launcher-ui": "node scripts/launcher-ui-test.mjs",
+    "test:extra-harnesses-ui": "node scripts/extra-harnesses-ui-test.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
