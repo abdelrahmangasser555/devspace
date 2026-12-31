@@ -78,6 +78,7 @@ export function devBoxApps(data: DevBoxData): DesktopShellApp[] {
       description: "Coding tool",
       icon: <G3CodeLogo size={46} />,
       externalCommand: "g3-code",
+      launchExternally: true,
       adminControllable: true,
       userPinnable: true,
       render: (ctx) => (
@@ -200,6 +201,7 @@ export function devBoxApps(data: DevBoxData): DesktopShellApp[] {
       description: "Assistant",
       icon: <DevsistLogo size={48} />,
       externalCommand: "openbot",
+      launchExternally: true,
       adminControllable: true,
       userPinnable: false,
       render: (ctx) => (

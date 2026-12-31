@@ -1,5 +1,10 @@
+mod launcher_window;
+
 use devspace_desktop_session::{api_request as send_api_request, ApiResult};
 use devspace_dev_box_core::{CoreSnapshot, DevBoxCore, ProviderSubscription};
+use launcher_window::{
+    close_launcher_external_window, focus_launcher_external_window, open_launcher_external_window,
+};
 use tauri::State;
 
 #[tauri::command]
@@ -132,7 +137,10 @@ pub fn run() {
             core_refresh_dashboard,
             core_create_token,
             core_revoke_token,
-            core_load_proxy_usage
+            core_load_proxy_usage,
+            open_launcher_external_window,
+            focus_launcher_external_window,
+            close_launcher_external_window
         ])
         .run(tauri::generate_context!())
         .expect("error while running DevSpace Dev Box");

@@ -37,6 +37,11 @@ export async function insertSession(
     version: string | null;
   },
 ): Promise<SessionRow> {
+  await pool.query(
+    `UPDATE launcher_sessions SET state = 'stopped', stopped_at = now(), updated_at = now()
+     WHERE user_id = $1 AND app_id = $2 AND state IN ('starting', 'ready', 'unhealthy', 'stopping')`,
+    [row.userId, row.appId],
+  );
   const result = await pool.query<SessionRow>(
     `INSERT INTO launcher_sessions (
        id, user_id, app_id, state, port, origin, pid, executor, version
