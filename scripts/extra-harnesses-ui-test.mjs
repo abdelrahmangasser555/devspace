@@ -203,6 +203,18 @@ try {
     await skipTour.first().click().catch(() => {});
   }
 
+  // Start from a clean studio rate-limit window: the heavy-job quota (6 per 10 minutes) is shared by
+  // every studio action of this user, and one full pass uses more than that, so a second run within
+  // 10 minutes would otherwise get 429s.
+  const resetStudioQuota = async () => {
+    const resetStatus = await page.evaluate(async (apiUrl) => {
+      const r = await fetch(apiUrl + "/v1/admin/studio/rate-limits/reset", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: "{}" });
+      return r.status;
+    }, API_URL);
+    assert.equal(resetStatus, 200, `Could not reset studio rate limits (status ${resetStatus})`);
+  };
+  await resetStudioQuota();
+
   // Prepare fixture files in user workspace
   const extDir = `/extra-ui-${runTag}`;
   const whoami = await page.evaluate(async (apiUrl) => {
@@ -322,6 +334,9 @@ try {
     await page.screenshot({ path: path.join(CAPTURE_DIR, "data-high-contrast.png") });
     await setThemeAndContrast(page, "gaming", false);
   }
+
+  // Documents, diagrams and data already use the 6-heavy-jobs-per-10-minutes quota; start the second half fresh.
+  await resetStudioQuota();
 
   // 4. IMAGES
   t0 = performance.now();
