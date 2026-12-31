@@ -27,6 +27,7 @@ import { registerSkillRoutes } from "./routes/skills.js";
 import { registerBrainRoutes } from "./routes/brain.js";
 import { registerStudioRoutes } from "./routes/studio.js";
 import { registerLauncherRoutes } from "./routes/launcher.js";
+import { registerPlatformReleaseRoutes } from "./routes/platform-release.js";
 import { startStudioDispatcher } from "./studio/jobs.js";
 import { localAppOrigins } from "./origins.js";
 
@@ -74,6 +75,7 @@ export async function buildApp(deps: AppDeps = {}) {
   registerBrainRoutes({ app, pool, auth });
   registerStudioRoutes({ app, pool, auth });
   registerLauncherRoutes({ app, pool, auth });
+  registerPlatformReleaseRoutes({ app, pool, auth });
   const dispatcher = startStudioDispatcher(pool);
   app.addHook("onClose", async () => {
     dispatcher.stop();

@@ -81,6 +81,9 @@ importers:
       '@devspace/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@devspace/release':
+        specifier: workspace:*
+        version: link:../../packages/release
       '@devspace/skills-kit':
         specifier: workspace:*
         version: link:../../packages/skills-kit
@@ -465,6 +468,22 @@ importers:
       zod:
         specifier: 3.25.76
         version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.30
+        version: 22.20.8
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.16
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  packages/release:
+    dependencies:
+      '@devspace/contracts':
+        specifier: workspace:*
+        version: link:../contracts
     devDependencies:
       '@types/node':
         specifier: ^22.15.30

@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@devspace/contracts": "workspace:*",
+    "@devspace/release": "workspace:*",
     "@devspace/db": "workspace:*",
     "@devspace/brain-kit": "workspace:*",
     "@devspace/skills-kit": "workspace:*",

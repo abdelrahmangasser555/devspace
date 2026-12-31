@@ -38,7 +38,11 @@
     "harness:connect": "pnpm exec tsx scripts/harness-connect.mjs",
     "admin:dev": "pnpm --filter @devspace/admin-desktop tauri:dev",
     "dev-box:dev": "pnpm --filter @devspace/dev-box tauri:dev",
-    "test:launcher-ui": "node scripts/launcher-ui-test.mjs"
+    "test:launcher-ui": "node scripts/launcher-ui-test.mjs",
+    "release:manifest": "pnpm exec tsx scripts/release/generate-manifest.mjs",
+    "release:verify": "pnpm exec tsx scripts/release/verify-manifest.mjs",
+    "release:licenses": "node scripts/release/licenses.mjs",
+    "release:sbom": "node scripts/release/sbom.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
