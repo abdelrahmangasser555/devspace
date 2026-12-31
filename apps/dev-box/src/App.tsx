@@ -47,6 +47,8 @@ import {
   subscribeLauncherStore,
 } from "./launcher-bridge.js";
 import type { LauncherAppId } from "@devspace/contracts";
+import { runningInTauri } from "./runtime.js";
+import { onDeepLink } from "./transport.js";
 
 const LazyRunningAppsPanel = lazy(() => import("./running-apps-panel.js").then((m) => ({ default: m.RunningAppsPanel })));
 
@@ -162,8 +164,10 @@ export function App() {
 
   useEffect(() => {
     return subscribeLauncherOpenIntent((intent) => {
-      setLauncherLogsFor(intent.viewLogs ? intent.appId : null);
-      setOpenAppRequest((cur) => ({ id: intent.appId, nonce: (cur?.nonce ?? 0) + 1 }));
+      if (!runningInTauri()) {
+        setLauncherLogsFor(intent.viewLogs ? intent.appId : null);
+        setOpenAppRequest((cur) => ({ id: intent.appId, nonce: (cur?.nonce ?? 0) + 1 }));
+      }
       if (intent.restart) {
         void restartLauncherAppAction(intent.appId);
       } else if (intent.open) {
@@ -172,6 +176,27 @@ export function App() {
         void startLauncherAppAction(intent.appId, { retry: true });
       } else if (!intent.viewLogs) {
         void startLauncherAppAction(intent.appId);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    return onDeepLink((raw) => {
+      try {
+        const url = new URL(raw);
+        const combined = `${url.hostname}${url.pathname}`.replace(/^\/+/, "");
+        const parts = combined.split("/").filter(Boolean);
+        const appPart = parts[0] === "open" ? parts[1] : parts[0];
+        if (appPart !== "g3-code" && appPart !== "openbot" && appPart !== "focus") return;
+        if (appPart === "focus") return;
+        const appId = appPart;
+        const folder = url.searchParams.get("path");
+        const chatId = url.searchParams.get("chatId");
+        if (folder) requestOpenLauncherApp({ appId, open: { kind: "folder", path: folder } });
+        else if (chatId) requestOpenLauncherApp({ appId, open: { kind: "chat", chatId } });
+        else requestOpenLauncherApp({ appId });
+      } catch {
+        // ignore malformed deep links
       }
     });
   }, []);
@@ -271,6 +296,12 @@ export function App() {
       policy={policy ?? devBoxPolicy(state.user.regionId)}
       dockAppStates={dockAppStates}
       dockContextMenu={dockContextMenu}
+      externalOpensOutside={runningInTauri()}
+      onLaunchExternal={(app) => {
+        if (app.id === "g3-code" || app.id === "openbot") {
+          requestOpenLauncherApp({ appId: app.id });
+        }
+      }}
       openAppRequest={openAppRequest}
       onOpenAppChange={(id) => {
         if (id !== "g3-code" && id !== "openbot") setLauncherLogsFor(null);

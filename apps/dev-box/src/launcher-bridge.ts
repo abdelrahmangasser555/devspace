@@ -7,7 +7,7 @@ import type {
   LauncherOpenRequest,
 } from "@devspace/contracts";
 import { runningInTauri } from "./runtime.js";
-import { getApiBase, tauriTransport } from "./transport.js";
+import { closeExternalAppWindow, focusExternalAppWindow, getApiBase, openExternalAppWindow, tauriTransport } from "./transport.js";
 
 export type LauncherUiError = {
   code: string | null;
@@ -120,6 +120,15 @@ function parseLauncherError(err: unknown): LauncherUiError {
   return { code: null, message: err instanceof Error ? err.message : "Request failed." };
 }
 
+async function syncNativeWindow(appId: LauncherAppId, origin: string | null | undefined): Promise<void> {
+  if (!runningInTauri() || !origin) return;
+  await openExternalAppWindow({
+    label: appId,
+    title: appId === "g3-code" ? "G3 Code" : "Devsist",
+    url: origin,
+  });
+}
+
 function shouldTrack(status: LauncherAppStatus | null): boolean {
   if (!status) return false;
   return status.state === "starting" || status.state === "stopping" || status.state === "unhealthy";
@@ -164,6 +173,10 @@ function startSubscription(appId: LauncherAppId) {
         startedAtMs: app.state === "ready" ? (prev.startedAtMs ?? Date.now()) : app.state === "stopped" ? null : prev.startedAtMs,
       };
       emit();
+      if (app.state === "ready") void syncNativeWindow(appId, app.origin);
+      if (app.state === "stopped" || app.state === "crashed") {
+        if (runningInTauri()) void closeExternalAppWindow(appId);
+      }
       if (app.state === "stopped" || app.state === "crashed" || app.state === "ready") {
         stopSubscription(appId);
       }
@@ -278,6 +291,10 @@ export function startLauncherAppAction(
         startedAtMs: res.app.state === "ready" ? (state[appId].startedAtMs ?? Date.now()) : state[appId].startedAtMs,
       };
       emit();
+      if (res.app.state === "ready") {
+        await syncNativeWindow(appId, res.app.origin);
+        if (runningInTauri()) await focusExternalAppWindow(appId);
+      }
       if (res.app.state !== "ready" && res.app.state !== "stopped" && res.app.state !== "crashed") {
         startSubscription(appId);
       } else {
@@ -310,6 +327,7 @@ export function startLauncherAppAction(
 
 export async function stopLauncherAppAction(appId: LauncherAppId): Promise<LauncherEntry> {
   stopSubscription(appId);
+  if (runningInTauri()) void closeExternalAppWindow(appId);
   const prev = state[appId];
   if (prev.status) {
     state[appId] = { ...prev, status: { ...prev.status, state: "stopping" } };

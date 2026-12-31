@@ -1,6 +1,8 @@
 use devspace_desktop_session::{api_request as send_api_request, ApiResult};
 use devspace_dev_box_core::{CoreSnapshot, DevBoxCore, ProviderSubscription};
-use tauri::State;
+use tauri::{Emitter, Manager, State};
+
+mod windows;
 
 #[tauri::command]
 fn get_api_base(core: State<DevBoxCore>) -> String {
@@ -112,9 +114,38 @@ async fn core_load_proxy_usage(
         .map_err(|err| err.to_string())
 }
 
+fn emit_deep_link(app: &tauri::AppHandle, raw: &str) {
+    let _ = app.emit("devspace-deep-link", raw);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+            if let Some(url) = argv.iter().find(|arg| arg.starts_with("devspace://")) {
+                emit_deep_link(app, url);
+            }
+        }))
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .setup(|app| {
+            #[cfg(desktop)]
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                let handle = app.handle().clone();
+                let _ = app.deep_link().on_open_url(move |event| {
+                    if let Some(url) = event.urls().first() {
+                        emit_deep_link(&handle, url.as_ref());
+                    }
+                });
+            }
+            Ok(())
+        })
         .manage(DevBoxCore::new())
         .invoke_handler(tauri::generate_handler![
             get_api_base,
@@ -132,7 +163,11 @@ pub fn run() {
             core_refresh_dashboard,
             core_create_token,
             core_revoke_token,
-            core_load_proxy_usage
+            core_load_proxy_usage,
+            windows::open_external_app_window,
+            windows::focus_external_app_window,
+            windows::close_external_app_window,
+            windows::verify_release_signature
         ])
         .run(tauri::generate_context!())
         .expect("error while running DevSpace Dev Box");

@@ -17,6 +17,10 @@ fn main() {
             "core_create_token",
             "core_revoke_token",
             "core_load_proxy_usage",
+            "open_external_app_window",
+            "focus_external_app_window",
+            "close_external_app_window",
+            "verify_release_signature",
         ]),
     ))
     .expect("failed to build Tauri application");
