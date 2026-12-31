@@ -1,4 +1,5 @@
 import { Suspense, lazy } from "react";
+import { isQuotaMessage } from "./quota.js";
 const LazyRunningAppsPanel = lazy(() => import("./running-apps-panel.js").then((m) => ({ default: m.RunningAppsPanel })));
 import { useEffect, useState, type FormEvent } from "react";
 import {
@@ -199,7 +200,7 @@ export function UsageApp({ data }: { data: DevBoxData }) {
           onChange={setFocus}
         />
         <SourceNote source={history.data?.source} />
-        {summary.error ? <span className="ds-chip">{summary.error}</span> : null}
+        {summary.error && !isQuotaMessage(summary.error) ? <span className="ds-chip">{summary.error}</span> : null}
       </div>
 
       <div className="ds-burn">

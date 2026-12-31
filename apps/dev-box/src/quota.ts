@@ -88,3 +88,9 @@ export function noteFailedResponse(status: number, bodyText: string, retryAfterH
   if (notice) announceQuota(notice);
   return notice;
 }
+
+/** True when an error message came from a quota 429, which the quota banner already explains. */
+export function isQuotaMessage(message: string): boolean {
+  if (/allowance_exhausted|fair_share|in_flight_limit/.test(message)) return true;
+  return Object.values(COPY).some((copy) => message === copy.message || message === copy.title);
+}
