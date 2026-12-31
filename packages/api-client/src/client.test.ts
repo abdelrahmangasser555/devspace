@@ -74,6 +74,41 @@ test("connections methods call the area routes", async () => {
   assert.equal(calls[2]?.init?.method, "DELETE");
 });
 
+test("skills methods call catalogue, install, and admin routes", async () => {
+  const calls: Array<{ path: string; init?: RequestInit }> = [];
+  const transport: ApiTransport = {
+    async request(path, init) {
+      calls.push({ path, init });
+      return jsonResponse(200, { skills: [], nextCursor: null, total: 0, skill: { id: "skl_1" }, ok: true });
+    },
+  };
+  const client = createApiClient(transport);
+  await client.listSkillsCatalogue({ q: "review", limit: 10 });
+  await client.getSkill("skl_1");
+  await client.installSkill("skl_1");
+  await client.listInstalledSkills();
+  await client.uninstallSkill("code-review");
+  await client.updateInstalledSkill("code-review");
+  await client.uploadSkill({ filename: "SKILL.md", content: "---\nname: demo\ndescription: Demo skill for the typed client test.\n---\n" });
+  await client.publishSkill("skl_1");
+  await client.listPendingSkills();
+  await client.approveSkill("skl_1");
+  await client.rejectSkill("skl_1", { reason: "needs work" });
+  assert.equal(calls[0]?.path, "/v1/skills/catalogue?q=review&limit=10");
+  assert.equal(calls[1]?.path, "/v1/skills/catalogue/skl_1");
+  assert.equal(calls[2]?.path, "/v1/skills/catalogue/skl_1/install");
+  assert.equal(calls[2]?.init?.method, "POST");
+  assert.equal(calls[3]?.path, "/v1/skills/installed");
+  assert.equal(calls[4]?.path, "/v1/skills/installed/code-review");
+  assert.equal(calls[4]?.init?.method, "DELETE");
+  assert.equal(calls[5]?.path, "/v1/skills/installed/code-review/update");
+  assert.equal(calls[6]?.path, "/v1/skills/upload");
+  assert.equal(calls[7]?.path, "/v1/skills/skl_1/publish");
+  assert.equal(calls[8]?.path, "/v1/admin/skills/pending");
+  assert.equal(calls[9]?.path, "/v1/admin/skills/skl_1/approve");
+  assert.equal(calls[10]?.path, "/v1/admin/skills/skl_1/reject");
+});
+
 test("failed responses become ApiError", async () => {
   const transport: ApiTransport = {
     async request() {
