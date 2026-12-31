@@ -68,9 +68,12 @@ export function isFixtureEnabled(): boolean {
 }
 
 export function frameAncestors(): string[] {
-  const extra = [process.env.DEVBOX_ORIGIN, process.env.DEVSPACE_DEVBOX_ORIGIN].filter(
-    (v): v is string => Boolean(v && v.trim()),
-  );
+  const devboxPort = process.env.DEVBOX_PORT?.trim();
+  const extra = [
+    process.env.DEVBOX_ORIGIN,
+    process.env.DEVSPACE_DEVBOX_ORIGIN,
+    ...(devboxPort ? [`http://127.0.0.1:${devboxPort}`, `http://localhost:${devboxPort}`] : []),
+  ].filter((v): v is string => Boolean(v && v.trim()));
   return [
     ...new Set([
       "http://127.0.0.1:1421",
@@ -149,6 +152,18 @@ export function resolveLauncherApp(appId: LauncherAppId): ResolvedLauncherApp {
   const dir = repoDirFor(appId);
   if (existsSync(dir)) {
     if (appId === "g3-code") {
+      const cliEntry = path.join(dir, "apps/server/dist/bin.mjs");
+      if (existsSync(cliEntry)) {
+        return {
+          installed: true,
+          mode: "repo-built",
+          command: process.execPath,
+          args: ["--max-old-space-size=384", "--max-semi-space-size=8", cliEntry, "devspace", "start"],
+          cwd: dir,
+          resolvedPath: cliEntry,
+          hint: null,
+        };
+      }
       for (const rel of ["apps/server/dist/index.mjs", "apps/server/dist/index.js", "dist/index.mjs", "dist/index.js"]) {
         const entry = path.join(dir, rel);
         if (existsSync(entry)) {
@@ -156,7 +171,7 @@ export function resolveLauncherApp(appId: LauncherAppId): ResolvedLauncherApp {
             installed: true,
             mode: "repo-built",
             command: process.execPath,
-            args: [entry],
+            args: ["--max-old-space-size=384", "--max-semi-space-size=8", entry],
             cwd: dir,
             resolvedPath: entry,
             hint: null,
@@ -249,7 +264,7 @@ export function spawnEnv(input: {
   token?: string;
 }): NodeJS.ProcessEnv {
   const workspace = workspaceRootFor(input.userId);
-  const apiUrl = process.env.DEVSPACE_API_URL?.trim() || "";
+  const apiUrl = process.env.DEVSPACE_API_URL?.trim() || (isFixtureEnabled() ? "" : `http://127.0.0.1:${apiEnv.port}`);
   return {
     ...process.env,
     PORT: String(input.port),

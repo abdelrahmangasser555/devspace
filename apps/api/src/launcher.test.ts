@@ -477,7 +477,7 @@ test("real app resolution detects built t3code and dev openbot sibling repos", a
   }
 });
 
-test("fixture POST /bootstrap consumes single-use ticket, redirects 303 without token, and rejects replay", async () => {
+test("fixture POST /devspace/bootstrap consumes single-use ticket, redirects 303 without token, and rejects replay", async () => {
   const prevApiUrl = process.env.DEVSPACE_API_URL;
   process.env.DEVSPACE_API_URL = base;
   try {
@@ -487,14 +487,14 @@ test("fixture POST /bootstrap consumes single-use ticket, redirects 303 without 
     const handoff = started.json?.handoff as { origin: string; ticket: string };
     assert.ok(handoff?.origin && handoff?.ticket);
 
-    const first = await fetch(`${handoff.origin}/bootstrap`, {
+    const first = await fetch(`${handoff.origin}/devspace/bootstrap`, {
       method: "POST",
       redirect: "manual",
       headers: {
         "content-type": "application/x-www-form-urlencoded",
         origin: "http://127.0.0.1:1451",
       },
-      body: new URLSearchParams({ ticket: handoff.ticket }).toString(),
+      body: new URLSearchParams({ code: handoff.ticket }).toString(),
     });
     assert.equal(first.status, 303);
     assert.equal(first.headers.get("location"), "/");
@@ -502,7 +502,7 @@ test("fixture POST /bootstrap consumes single-use ticket, redirects 303 without 
     assert.match(setCookie, /devspace_app_session=/);
     assert.match(setCookie, /HttpOnly/i);
 
-    const replay = await fetch(`${handoff.origin}/bootstrap`, {
+    const replay = await fetch(`${handoff.origin}/devspace/bootstrap`, {
       method: "POST",
       redirect: "manual",
       headers: {

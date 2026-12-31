@@ -4,7 +4,7 @@
  * Exercises:
  * - E1: Clicking G3 Code / Devsist opens a separate top-level window (context.waitForEvent("page")), NO iframe inside Dev Box
  * - E2: Single instance under 8 rapid clicks (1 external page, 1 sessionId, 1 pid)
- * - E3: Zero-token-in-URL hand-off (POST /bootstrap -> 303 /, verified cookie session, no token/ticket in URL or history)
+ * - E3: Zero-token-in-URL hand-off (POST /devspace/bootstrap -> 303 /, verified cookie session, no token/ticket in URL or history)
  * - E4: Not-installed UI state ("G3 Code isn't installed — set path") when app is missing
  * - E6: Closing external window != stop process; Stop explicitly stops process
  * - E7: Dock context menu (5 actions), compact status/logs card, Running apps panel, Explorer & Brain deep links
@@ -21,12 +21,217 @@ const API_URL = process.env.DEVSPACE_API_URL || "http://127.0.0.1:3205";
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "admin@devspace.local";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "change-me-admin";
 
+const REAL_MODE = process.env.DEVSPACE_LAUNCHER_REAL === "1" || process.env.DEVSPACE_LAUNCHER_REAL === "true";
+const REAL_MEDIA_DIR = process.env.DEVSPACE_REAL_MEDIA_DIR || "";
+
+async function runRealMode(browser) {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const makeContext = async (videoSubdir) => {
+    const opts = { viewport: { width: 1440, height: 900 } };
+    if (REAL_MEDIA_DIR && videoSubdir) {
+      const dir = path.join(REAL_MEDIA_DIR, videoSubdir);
+      fs.mkdirSync(dir, { recursive: true });
+      opts.recordVideo = { dir, size: { width: 1440, height: 900 } };
+    }
+    return browser.newContext(opts);
+  };
+
+  const signIn = async (page) => {
+    await page.addInitScript((url) => {
+      sessionStorage.setItem("devspace.boot.played.v1", "1");
+      localStorage.setItem("devspace-dev-box-api", url);
+    }, API_URL);
+    await page.goto(DEVBOX_URL, { waitUntil: "networkidle", timeout: 60_000 });
+    await Promise.race([
+      page.locator(".ds-desktop").waitFor({ state: "visible", timeout: 30_000 }),
+      page.locator('input[type="password"]').waitFor({ state: "visible", timeout: 30_000 }),
+    ]);
+    if (await page.locator('input[type="password"]').count()) {
+      await page.getByLabel(/^email$/i).fill(ADMIN_EMAIL);
+      await page.locator('input[type="password"]').fill(ADMIN_PASSWORD);
+      await page.getByRole("button", { name: /sign in/i }).click();
+      await page.locator(".ds-desktop").waitFor({ state: "visible", timeout: 30_000 });
+    }
+  };
+
+  const stopApps = async (page) => {
+    await page.evaluate(async (apiUrl) => {
+      for (const id of ["g3-code", "openbot"]) {
+        await fetch(`${apiUrl}/v1/launcher/apps/${id}/stop`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: "{}",
+        }).catch(() => {});
+      }
+    }, API_URL);
+  };
+
+  const readStatus = (page, id) =>
+    page.evaluate(async ({ apiUrl, id }) => {
+      const res = await fetch(`${apiUrl}/v1/launcher/apps/${id}`, { credentials: "include" });
+      return (await res.json()).app;
+    }, { apiUrl: API_URL, id });
+
+  // --- 1. REAL G3 Code ---
+  const g3Ctx = await makeContext("raw-g3-code");
+  const g3Box = await g3Ctx.newPage();
+  await signIn(g3Box);
+  await stopApps(g3Box);
+
+  const appsBefore = await g3Box.evaluate(async (apiUrl) => {
+    const r = await fetch(`${apiUrl}/v1/launcher/apps`, { credentials: "include" });
+    return (await r.json()).apps;
+  }, API_URL);
+  const g3Meta = appsBefore.find((a) => a.id === "g3-code");
+  const devMeta = appsBefore.find((a) => a.id === "openbot");
+  assert.ok(g3Meta?.installed && g3Meta.installMode !== "fixture", `G3 Code must be real (got ${JSON.stringify(g3Meta)})`);
+  assert.ok(devMeta?.installed && devMeta.installMode !== "fixture", `Devsist must be real (got ${JSON.stringify(devMeta)})`);
+
+  const g3Dock = g3Box.locator('button[data-dock-app="g3-code"]');
+  const tG3Cold = Date.now();
+  const [g3Page] = await Promise.all([
+    g3Ctx.waitForEvent("page", { timeout: 30_000 }),
+    g3Dock.click(),
+  ]);
+  await g3Page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: 30_000 });
+  await g3Page.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => {});
+  const g3ColdMs = Date.now() - tG3Cold;
+  const g3Url = g3Page.url();
+  assert.ok(!/token|ticket|dsh_|dsp_|code=/i.test(g3Url), `Token leaked in G3 Code URL: ${g3Url}`);
+  assert.equal(await g3Box.locator('iframe[data-testid="launcher-embed-iframe"]').count(), 0, "Expected 0 iframes in Dev Box");
+
+  const g3Cookies = await g3Ctx.cookies(g3Url);
+  const g3Session = g3Cookies.find((c) => c.name.startsWith("t3_session"));
+  assert.ok(g3Session && g3Session.httpOnly && g3Session.sameSite === "Lax", `Expected HttpOnly SameSite=Lax t3_session cookie, got: ${JSON.stringify(g3Cookies)}`);
+  await g3Page.waitForTimeout(500);
+  const g3Title = await g3Page.title();
+  assert.match(g3Title, /G3 Code.*DevSpace/i, `Expected G3 Code — DevSpace title, got: ${g3Title}`);
+
+  // Click "Start without an agent" if on welcome screen so workspaces shell is visible
+  const startNoAgent = g3Page.getByRole("button", { name: /start without an agent/i });
+  if (await startNoAgent.isVisible().catch(() => false)) {
+    await startNoAgent.click();
+    await g3Page.waitForTimeout(1000);
+  }
+  const g3Status = await readStatus(g3Box, "g3-code");
+  assert.equal(g3Status.state, "ready");
+  if (REAL_MEDIA_DIR) {
+    await g3Page.screenshot({ path: path.join(REAL_MEDIA_DIR, "g3-code-workspaces.png") });
+  }
+
+  // Explorer "Open in G3 Code" deep link
+  await g3Box.bringToFront();
+  await g3Box.locator('button[data-dock-app="explorer"]').click();
+  await g3Box.locator(".ds-fs-open-g3").waitFor({ state: "visible", timeout: 10_000 });
+  await g3Box.locator(".ds-fs-open-g3").click();
+  await g3Box.waitForTimeout(600);
+  const g3OpenTarget = (await (await fetch(`${g3Status.origin}/open`)).json()).open;
+  assert.match(String(g3OpenTarget?.path ?? ""), /^\/workspaces/, `Expected /workspaces deep link, got: ${JSON.stringify(g3OpenTarget)}`);
+
+  // Warm reopen G3 Code
+  await g3Page.close();
+  await g3Box.waitForTimeout(300);
+  const tG3Warm = Date.now();
+  const [g3Page2] = await Promise.all([
+    g3Ctx.waitForEvent("page", { timeout: 15_000 }),
+    g3Dock.click(),
+  ]);
+  await g3Page2.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: 15_000 });
+  await g3Page2.waitForLoadState("domcontentloaded");
+  const g3WarmMs = Date.now() - tG3Warm;
+  const g3IdleStatus = await readStatus(g3Box, "g3-code");
+  console.log(`[PASS] REAL G3 Code: cold=${g3ColdMs}ms, warm=${g3WarmMs}ms, rss=${Math.round((g3IdleStatus.rssBytes ?? 0) / 1048576)}MB, title="${g3Title}", open=${g3OpenTarget.path}`);
+  await g3Page2.close();
+  await stopApps(g3Box);
+  await g3Ctx.close();
+
+  // --- 2. REAL Devsist ---
+  const devCtx = await makeContext("raw-devsist");
+  const devBox = await devCtx.newPage();
+  await signIn(devBox);
+  await stopApps(devBox);
+
+  const devDock = devBox.locator('button[data-dock-app="openbot"]');
+  const tDevCold = Date.now();
+  const [devPage] = await Promise.all([
+    devCtx.waitForEvent("page", { timeout: 20_000 }),
+    devDock.click(),
+  ]);
+  await devPage.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: 20_000 });
+  await devPage.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
+  const devColdMs = Date.now() - tDevCold;
+  const devUrl = devPage.url();
+  assert.ok(!/token|ticket|dsh_|dsp_|code=/i.test(devUrl), `Token leaked in Devsist URL: ${devUrl}`);
+
+  const devCookies = await devCtx.cookies(devUrl);
+  const devSession = devCookies.find((c) => c.name === "DevsistSession");
+  assert.ok(devSession && devSession.httpOnly && devSession.sameSite === "Lax", `Expected HttpOnly SameSite=Lax DevsistSession cookie, got: ${JSON.stringify(devCookies)}`);
+  const devTitle = await devPage.title();
+  assert.match(devTitle, /Devsist.*DevSpace/i, `Expected Devsist — DevSpace title, got: ${devTitle}`);
+  const devBody = await devPage.evaluate(() => document.body?.innerText ?? "");
+  assert.match(devBody, /Morning briefing/i, "Expected Morning briefing visible in Devsist");
+  const devStatus = await readStatus(devBox, "openbot");
+  assert.equal(devStatus.state, "ready");
+  if (REAL_MEDIA_DIR) {
+    await devPage.screenshot({ path: path.join(REAL_MEDIA_DIR, "devsist-briefing.png") });
+  }
+
+  // Warm reopen Devsist
+  await devPage.close();
+  await devBox.waitForTimeout(300);
+  const tDevWarm = Date.now();
+  const [devPage2] = await Promise.all([
+    devCtx.waitForEvent("page", { timeout: 15_000 }),
+    devDock.click(),
+  ]);
+  await devPage2.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: 15_000 });
+  await devPage2.waitForLoadState("domcontentloaded");
+  const devWarmMs = Date.now() - tDevWarm;
+
+  // Brain "Open Devsist chat" deep link
+  await devBox.bringToFront();
+  await devBox.locator('button[data-dock-app="brain"]').click();
+  await devBox.locator('[data-testid="brain-open-devsist"]').waitFor({ state: "visible", timeout: 10_000 });
+  await devBox.locator('[data-testid="brain-open-devsist"]').click();
+  await devBox.waitForTimeout(600);
+  const devOpenTarget = (await (await fetch(`${devStatus.origin}/open`)).json()).open;
+  assert.match(String(devOpenTarget?.chatId ?? ""), /brain-today/, `Expected brain-today deep link, got: ${JSON.stringify(devOpenTarget)}`);
+  await devPage2.reload({ waitUntil: "networkidle" });
+  const devIdleStatus = await readStatus(devBox, "openbot");
+  if (REAL_MEDIA_DIR) {
+    await devPage2.screenshot({ path: path.join(REAL_MEDIA_DIR, "devsist-brain-chat.png") });
+  }
+  console.log(`[PASS] REAL Devsist: cold=${devColdMs}ms, warm=${devWarmMs}ms, rss=${Math.round((devIdleStatus.rssBytes ?? 0) / 1048576)}MB, title="${devTitle}", open=${devOpenTarget.chatId}`);
+
+  // Verify idle stop when LAUNCHER_IDLE_MS is short (optional check if DEVSPACE_VERIFY_IDLE_STOP=1)
+  if (process.env.DEVSPACE_VERIFY_IDLE_STOP === "1") {
+    await devPage2.close();
+    const waitMs = Number(process.env.LAUNCHER_IDLE_MS ?? 8000) + 4000;
+    await devBox.waitForTimeout(waitMs);
+    const afterIdle = await readStatus(devBox, "openbot");
+    assert.equal(afterIdle.state, "stopped", `Expected Devsist to idle-stop, got state=${afterIdle.state}`);
+    console.log("[PASS] REAL idle stop: Devsist stopped automatically after idle timeout");
+  } else {
+    await devPage2.close();
+    await stopApps(devBox);
+  }
+  await devCtx.close();
+  console.log("ALL PHASE 5D REAL-APP END-TO-END TESTS PASSED");
+}
+
+
 const browser = await chromium.launch({
   headless: true,
   args: ["--disable-gpu", "--disable-dev-shm-usage", "--no-sandbox"],
 });
 
 try {
+  if (REAL_MODE) {
+    await runRealMode(browser);
+    process.exit(0);
+  }
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   await page.addInitScript((url) => {
@@ -168,7 +373,7 @@ try {
 
   // E8: Crash -> recovery card -> Retry restarts & opens a fresh external window
   await page.evaluate(async ({ apiUrl, appOrigin }) => {
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 40; i++) {
       const st = await fetch(`${apiUrl}/v1/launcher/apps/g3-code`, { credentials: "include" }).then((r) => r.json());
       if (st.app?.state === "crashed") return;
       const target = st.app?.origin || appOrigin;

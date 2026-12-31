@@ -539,7 +539,7 @@ function submitBootstrapForm(origin: string, targetName: string, ticket: string,
   if (typeof document === "undefined") return;
   const safeOrigin = assertSafeEmbedUrl(origin);
   if (!safeOrigin) throw new Error("Unsafe launcher origin.");
-  const action = new URL("/bootstrap", safeOrigin).toString();
+  const action = new URL("/devspace/bootstrap", safeOrigin).toString();
   const form = document.createElement("form");
   form.method = "POST";
   form.action = action;
@@ -548,7 +548,7 @@ function submitBootstrapForm(origin: string, targetName: string, ticket: string,
 
   const ticketInput = document.createElement("input");
   ticketInput.type = "hidden";
-  ticketInput.name = "ticket";
+  ticketInput.name = "code";
   ticketInput.value = ticket;
   form.appendChild(ticketInput);
 
@@ -568,7 +568,7 @@ function submitBootstrapForm(origin: string, targetName: string, ticket: string,
 /**
  * Launch or focus G3 Code / Devsist OUTSIDE the Dev Box:
  * - Tauri: dedicated native WebviewWindow (or configured native desktop binary) with zero-URL-token bootstrap.
- * - Web: named external browser window + transient POST /bootstrap form (303 -> /), zero tokens in URL/history.
+ * - Web: named external browser window + transient POST /devspace/bootstrap form (303 -> /), zero tokens in URL/history.
  * Falls back to the compact in-Dev Box status/recovery card when the app is not installed or crashed.
  */
 export function openExternalLauncherWindow(
@@ -707,7 +707,7 @@ export function openExternalLauncherWindow(
       return { opened: false, focused: false, created: false, mode: "card_fallback" };
     }
 
-    // Submit single-use ticket via POST /bootstrap -> 303 / (zero tokens in URL or history)
+    // Submit single-use ticket via POST /devspace/bootstrap -> 303 / (zero tokens in URL or history)
     submitBootstrapForm(entry.handoff.origin, winName, entry.handoff.ticket, opts?.open ?? entry.lastOpen);
     popup.focus();
     state[appId] = { ...state[appId], windowOpen: true };
