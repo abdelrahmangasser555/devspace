@@ -6,7 +6,7 @@ import { assertSlug } from "./slug.js";
 
 const VIRTUAL_PREFIX = "/workspaces/";
 
-export type StudioKind = "video" | "presentations" | "finance";
+export type StudioKind = "video" | "presentations" | "finance" | "documents" | "diagrams" | "data" | "images" | "audio";
 
 export function virtualStudioPath(kind: StudioKind, slug: string, project?: string | null, rest = ""): string {
   assertSlug(slug);

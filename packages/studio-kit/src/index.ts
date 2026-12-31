@@ -62,6 +62,34 @@ export { evaluateSheet, cellKey, colName, formulaEngine, neutraliseFormulaInject
 export { parseXlsx, writeXlsx, resultsToWorkbook, recalcWorkbook, parseCsv, type SheetGrid } from "./xlsx.js";
 export { parseSrt, toWebVtt } from "./captions.js";
 export { runWorkerJob, type WorkerJob } from "./worker.js";
+export { withJobMetrics, flagEnabled } from "./metrics.js";
+export { assertLocalFileSrc } from "./media-src.js";
+export { assertSafeDuckSql, clampRowLimit } from "./sql-guard.js";
+export {
+  parseDocumentBody,
+  markdownToDocument,
+  documentToMarkdown,
+  renderDocumentHtml,
+  renderDocumentPdfLib,
+  renderDocumentDocx,
+  mergePdfs,
+  splitPdf,
+  extractPdfPages,
+  extractPdfText,
+  renderPdfThumbnails,
+} from "./documents.js";
+export { validateMermaid, renderMermaid, exampleMermaidFromData, assertDiagramSource } from "./diagrams.js";
+export { inspectDataFile, queryDataFile, summariseDataFile, toVegaLite, exportQuery } from "./data.js";
+export { inspectImage, transformImage, stripImageMeta } from "./images-engine.js";
+export {
+  generateSyntheticTone,
+  trimAudio,
+  concatAudio,
+  normaliseAudio,
+  convertAudio,
+  waveformPeaks,
+  captionsFromCues,
+} from "./audio-engine.js";
 export {
   renderStudioJobManifest,
   renderStudioNetworkPolicy,

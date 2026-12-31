@@ -1,13 +1,22 @@
 import type {
   StudioActualsResponse,
+  StudioAudioProcessRequest,
   StudioCreateDeckRequest,
+  StudioCreateDiagramRequest,
+  StudioCreateDocumentRequest,
   StudioCreateModelRequest,
   StudioCreateVideoRequest,
+  StudioDataQueryRequest,
   StudioDeck,
+  StudioDiagram,
+  StudioDocument,
   StudioExportDeckRequest,
+  StudioExportDocumentRequest,
   StudioExportFinanceRequest,
   StudioFileMeta,
   StudioFinanceModel,
+  StudioImageInfo,
+  StudioImageTransformRequest,
   StudioInvoice,
   StudioJobListResponse,
   StudioJobResponse,
@@ -16,7 +25,9 @@ import type {
   StudioPatchDeckRequest,
   StudioPatchModelRequest,
   StudioPatchVideoRequest,
+  StudioPdfOpRequest,
   StudioProbe,
+  StudioRenderDiagramRequest,
   StudioRenderRequest,
   StudioSpreadsheetPage,
   StudioStreamTicket,
@@ -159,6 +170,121 @@ export function createStudioClient(transport: ApiTransport) {
           body: JSON.stringify({ action, confirm }),
         })
         .then((r) => readJson<{ invoice: StudioInvoice } | { pending_confirmation: true }>(r));
+    },
+    listStudioDocuments(params?: StudioListQuery) {
+      return transport.request(`/v1/studio/documents${qs(params)}`).then((r) => readJson<StudioListArtifactsResponse>(r));
+    },
+    createStudioDocument(body: StudioCreateDocumentRequest) {
+      return transport
+        .request("/v1/studio/documents", { method: "POST", body: JSON.stringify(body) })
+        .then((r) => readJson<{ document: StudioDocument }>(r));
+    },
+    getStudioDocument(id: string) {
+      return transport.request(`/v1/studio/documents/${encodeURIComponent(id)}`).then((r) => readJson<{ document: StudioDocument }>(r));
+    },
+    exportStudioDocument(id: string, body: StudioExportDocumentRequest) {
+      return transport
+        .request(`/v1/studio/documents/${encodeURIComponent(id)}/export`, { method: "POST", body: JSON.stringify(body) })
+        .then((r) => readJson<StudioJobResponse>(r));
+    },
+    mergeStudioDocuments(body: StudioPdfOpRequest) {
+      return transport.request("/v1/studio/documents/merge", { method: "POST", body: JSON.stringify(body) }).then((r) => readJson<StudioJobResponse>(r));
+    },
+    splitStudioDocument(body: StudioPdfOpRequest) {
+      return transport.request("/v1/studio/documents/split", { method: "POST", body: JSON.stringify(body) }).then((r) => readJson<StudioJobResponse>(r));
+    },
+    extractStudioDocumentText(body: StudioPdfOpRequest) {
+      return transport
+        .request("/v1/studio/documents/extract-text", { method: "POST", body: JSON.stringify(body) })
+        .then((r) => readJson<StudioJobResponse>(r));
+    },
+    extractStudioDocumentPages(body: StudioPdfOpRequest) {
+      return transport
+        .request("/v1/studio/documents/extract-pages", { method: "POST", body: JSON.stringify(body) })
+        .then((r) => readJson<StudioJobResponse>(r));
+    },
+    thumbnailStudioDocument(body: StudioPdfOpRequest) {
+      return transport
+        .request("/v1/studio/documents/thumbnails", { method: "POST", body: JSON.stringify(body) })
+        .then((r) => readJson<StudioJobResponse>(r));
+    },
+    ocrStudioDocument(body: StudioPdfOpRequest) {
+      return transport.request("/v1/studio/documents/ocr", { method: "POST", body: JSON.stringify(body) }).then((r) => readJson<StudioJobResponse>(r));
+    },
+    listStudioDiagrams(params?: StudioListQuery) {
+      return transport.request(`/v1/studio/diagrams${qs(params)}`).then((r) => readJson<StudioListArtifactsResponse>(r));
+    },
+    createStudioDiagram(body: StudioCreateDiagramRequest) {
+      return transport
+        .request("/v1/studio/diagrams", { method: "POST", body: JSON.stringify(body) })
+        .then((r) => readJson<{ diagram: StudioDiagram }>(r));
+    },
+    getStudioDiagram(id: string) {
+      return transport.request(`/v1/studio/diagrams/${encodeURIComponent(id)}`).then((r) => readJson<{ diagram: StudioDiagram }>(r));
+    },
+    validateStudioDiagram(body: { source: string; engine?: string }) {
+      return transport.request("/v1/studio/diagrams/validate", { method: "POST", body: JSON.stringify(body) }).then((r) => readJson<{ ok: boolean; error?: string }>(r));
+    },
+    renderStudioDiagram(id: string, body: StudioRenderDiagramRequest) {
+      return transport
+        .request(`/v1/studio/diagrams/${encodeURIComponent(id)}/render`, { method: "POST", body: JSON.stringify(body) })
+        .then((r) => readJson<StudioJobResponse>(r));
+    },
+    createStudioDiagramFromData(body: { title: string; kind: "brain" | "project"; project?: string }) {
+      return transport
+        .request("/v1/studio/diagrams/from-data", { method: "POST", body: JSON.stringify(body) })
+        .then((r) => readJson<{ diagram: StudioDiagram }>(r));
+    },
+    inspectStudioData(body: StudioDataQueryRequest) {
+      return transport.request("/v1/studio/data/inspect", { method: "POST", body: JSON.stringify(body) }).then((r) => readJson<StudioJobResponse>(r));
+    },
+    queryStudioData(body: StudioDataQueryRequest) {
+      return transport.request("/v1/studio/data/query", { method: "POST", body: JSON.stringify(body) }).then((r) => readJson<StudioJobResponse>(r));
+    },
+    summariseStudioData(body: StudioDataQueryRequest) {
+      return transport.request("/v1/studio/data/summarise", { method: "POST", body: JSON.stringify(body) }).then((r) => readJson<StudioJobResponse>(r));
+    },
+    chartStudioData(body: StudioDataQueryRequest) {
+      return transport.request("/v1/studio/data/chart-spec", { method: "POST", body: JSON.stringify(body) }).then((r) => readJson<StudioJobResponse>(r));
+    },
+    exportStudioData(body: StudioDataQueryRequest) {
+      return transport.request("/v1/studio/data/export", { method: "POST", body: JSON.stringify(body) }).then((r) => readJson<StudioJobResponse>(r));
+    },
+    getStudioImageInfo(pathName: string) {
+      return transport.request(`/v1/studio/images/info?path=${encodeURIComponent(pathName)}`).then((r) => readJson<StudioImageInfo>(r));
+    },
+    transformStudioImage(body: StudioImageTransformRequest) {
+      return transport.request("/v1/studio/images/transform", { method: "POST", body: JSON.stringify(body) }).then((r) => readJson<StudioJobResponse>(r));
+    },
+    stripStudioImageMeta(body: { path: string; idempotencyKey?: string }) {
+      return transport.request("/v1/studio/images/strip-meta", { method: "POST", body: JSON.stringify(body) }).then((r) => readJson<StudioJobResponse>(r));
+    },
+    removeStudioImageBackground(body: { path: string; idempotencyKey?: string }) {
+      return transport.request("/v1/studio/images/remove-bg", { method: "POST", body: JSON.stringify(body) }).then((r) => readJson<StudioJobResponse>(r));
+    },
+    probeStudioAudio(pathName: string) {
+      return transport.request(`/v1/studio/audio/probe?path=${encodeURIComponent(pathName)}`).then((r) => readJson<{ probe: StudioProbe }>(r));
+    },
+    trimStudioAudio(body: StudioAudioProcessRequest) {
+      return transport.request("/v1/studio/audio/trim", { method: "POST", body: JSON.stringify(body) }).then((r) => readJson<StudioJobResponse>(r));
+    },
+    concatStudioAudio(body: StudioAudioProcessRequest) {
+      return transport.request("/v1/studio/audio/concat", { method: "POST", body: JSON.stringify(body) }).then((r) => readJson<StudioJobResponse>(r));
+    },
+    normaliseStudioAudio(body: StudioAudioProcessRequest) {
+      return transport.request("/v1/studio/audio/normalise", { method: "POST", body: JSON.stringify(body) }).then((r) => readJson<StudioJobResponse>(r));
+    },
+    convertStudioAudio(body: StudioAudioProcessRequest) {
+      return transport.request("/v1/studio/audio/convert", { method: "POST", body: JSON.stringify(body) }).then((r) => readJson<StudioJobResponse>(r));
+    },
+    waveformStudioAudio(body: StudioAudioProcessRequest) {
+      return transport.request("/v1/studio/audio/waveform", { method: "POST", body: JSON.stringify(body) }).then((r) => readJson<StudioJobResponse>(r));
+    },
+    transcribeStudioAudio(body: StudioAudioProcessRequest) {
+      return transport.request("/v1/studio/audio/transcribe", { method: "POST", body: JSON.stringify(body) }).then((r) => readJson<StudioJobResponse>(r));
+    },
+    captionsStudioAudio(body: StudioAudioProcessRequest) {
+      return transport.request("/v1/studio/audio/captions", { method: "POST", body: JSON.stringify(body) }).then((r) => readJson<StudioJobResponse>(r));
     },
   };
 }

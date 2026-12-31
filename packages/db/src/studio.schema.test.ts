@@ -34,7 +34,6 @@ test("studio migration creates artifacts, jobs, tickets, invoices, and indexes",
        ORDER BY indexname`,
     );
     const names = indexes.rows.map((row) => row.indexname);
-    await client.end();
     assert.deepEqual(
       tables.rows.map((row) => row.tablename),
       ["studio_artifacts", "studio_audit", "studio_invoices", "studio_jobs", "studio_stream_tickets"],
@@ -44,6 +43,12 @@ test("studio migration creates artifacts, jobs, tickets, invoices, and indexes",
     assert.ok(names.includes("idx_studio_jobs_idempotency"));
     assert.ok(names.includes("idx_studio_jobs_user_created"));
     assert.ok(names.includes("idx_studio_stream_expiry"));
+    const check = await client.query(
+      `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'studio_artifacts_kind_check'`,
+    );
+    assert.match(String(check.rows[0]?.def ?? ""), /documents/);
+    assert.match(String(check.rows[0]?.def ?? ""), /audio/);
+    await client.end();
   } finally {
     const cleanup = new pg.Client({ connectionString: adminUrl });
     await cleanup.connect();

@@ -44,6 +44,18 @@ export const STUDIO_LIMITS = {
   slidesTimeoutMs: 90_000,
   previewTimeoutMs: 120_000,
   videoTimeoutMs: 10 * 60 * 1000,
+  documentTimeoutMs: 60_000,
+  diagramTimeoutMs: 60_000,
+  dataTimeoutMs: 60_000,
+  imageTimeoutMs: 60_000,
+  audioTimeoutMs: 120_000,
+  transcribeTimeoutMs: 10 * 60 * 1000,
+  maxImagePixels: 32_000_000,
+  maxImageEdge: 8192,
+  maxSqlBytes: 8_000,
+  defaultQueryRows: 10_000,
+  maxQueryRows: 50_000,
+  dataMemory: "256MB",
 } as const;
 
 export const VIDEO_ASPECTS = {
@@ -76,6 +88,15 @@ export const JOB_KINDS = [
   "finance_export",
   "finance_parse",
   "document_pdf",
+  "docs_export",
+  "docs_pdf",
+  "docs_ocr",
+  "diagrams_render",
+  "data_query",
+  "data_export",
+  "images_transform",
+  "audio_process",
+  "audio_transcribe",
 ] as const;
 
 export const JOB_STATES = ["queued", "running", "succeeded", "failed", "cancelled"] as const;

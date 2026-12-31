@@ -162,7 +162,15 @@ test("studio methods call jobs, streaming, video, presentations, and finance rou
   await client.exportStudioPresentation("d1", { formats: ["html"] });
   await client.createStudioFinanceModel({ title: "Model", assumptions: {} });
   await client.getStudioFinanceActuals({ from: "2026-01-01" });
+  await client.createStudioDocument({ title: "Spec", markdown: "# Hi" });
+  await client.queryStudioData({ path: "/workspaces/a.csv", sql: "SELECT * FROM input" });
+  await client.transformStudioImage({ path: "/workspaces/a.png", width: 32 });
+  await client.trimStudioAudio({ path: "/workspaces/a.wav", startMs: 0, endMs: 1000 });
   assert.equal(calls[0]?.path, "/v1/studio/jobs?limit=10");
+  assert.equal(calls[12]?.path, "/v1/studio/documents");
+  assert.equal(calls[13]?.path, "/v1/studio/data/query");
+  assert.equal(calls[14]?.path, "/v1/studio/images/transform");
+  assert.equal(calls[15]?.path, "/v1/studio/audio/trim");
   assert.equal(calls[2]?.path, "/v1/studio/jobs/sjb_1/cancel");
   assert.equal(calls[3]?.path, "/v1/studio/stream-ticket");
   assert.equal(calls[6]?.path, "/v1/studio/video");

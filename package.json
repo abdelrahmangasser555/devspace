@@ -5,7 +5,9 @@
   "packageManager": "pnpm@10.15.0",
   "pnpm": {
     "onlyBuiltDependencies": [
-      "esbuild"
+      "esbuild",
+      "sharp",
+      "@napi-rs/canvas"
     ],
     "overrides": {
       "unzipper": "0.12.5"

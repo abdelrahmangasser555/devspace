@@ -49,6 +49,11 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `harnesses/video` — MCP tools for FFmpeg timelines and on-demand video renders (port 3106)
 - `harnesses/presentations` — MCP tools for Marp Core HTML, PDF, and PPTX decks (port 3107)
 - `harnesses/finance` — MCP tools for cash-basis models, scenarios, and XLSX export (port 3108)
+- `harnesses/documents` — MCP tools for Markdown/JSON to PDF/DOCX/HTML and PDF ops (port 3109)
+- `harnesses/diagrams` — MCP tools for Mermaid diagrams (optional D2) (port 3110)
+- `harnesses/data` — MCP tools for DuckDB queries over workspace CSV/XLSX/Parquet/JSON (port 3111)
+- `harnesses/images` — MCP tools for sharp resize/crop/convert/watermark (port 3112)
+- `harnesses/audio` — MCP tools for FFmpeg audio edit, waveform peaks, and optional whisper.cpp (port 3113)
 - `crates/desktop-session` — shared desktop keychain, API address, and API calls
 - `crates/node-agent` — Linux node agent for metrics, heartbeats, and logs
 - `crates/installer` — SSH installer for K3s, Kata, and Longhorn
@@ -128,6 +133,11 @@ Requirements: Node 22, pnpm 10 (`corepack enable`), Go 1.22+, a current stable R
    | video harness | http://127.0.0.1:3106/mcp | `pnpm --filter @devspace/harness-video start` |
    | presentations harness | http://127.0.0.1:3107/mcp | `pnpm --filter @devspace/harness-presentations start` |
    | finance harness | http://127.0.0.1:3108/mcp | `pnpm --filter @devspace/harness-finance start` |
+   | documents harness | http://127.0.0.1:3109/mcp | `pnpm --filter @devspace/harness-documents start` |
+   | diagrams harness | http://127.0.0.1:3110/mcp | `pnpm --filter @devspace/harness-diagrams start` |
+   | data harness | http://127.0.0.1:3111/mcp | `pnpm --filter @devspace/harness-data start` |
+   | images harness | http://127.0.0.1:3112/mcp | `pnpm --filter @devspace/harness-images start` |
+   | audio harness | http://127.0.0.1:3113/mcp | `pnpm --filter @devspace/harness-audio start` |
 
    `pnpm dev` also starts every registered harness. Logs go to `tmp/logs/`. `bash scripts/start-harnesses.sh` starts only the harnesses.
 
@@ -169,7 +179,7 @@ Requirements: Node 22, pnpm 10 (`corepack enable`), Go 1.22+, a current stable R
 
 ### Ports
 
-API 3001, AI proxy 8080, mock CLIProxyAPI 8317, test-echo 3100, admin-control 3101, servers-ops 3102, skills 3104, brain 3105, video 3106, presentations 3107, finance 3108, MCP gateway 3200, cloud 3201, admin desktop Vite 1420, dev-box Vite 1421.
+API 3001, AI proxy 8080, mock CLIProxyAPI 8317, test-echo 3100, admin-control 3101, servers-ops 3102, skills 3104, brain 3105, video 3106, presentations 3107, finance 3108, documents 3109, diagrams 3110, data 3111, images 3112, audio 3113, MCP gateway 3200, cloud 3201, admin desktop Vite 1420, dev-box Vite 1421.
 
 ### Secrets and environment
 

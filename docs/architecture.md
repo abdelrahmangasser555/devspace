@@ -72,6 +72,10 @@ A signed Ed25519 platform manifest lists Dev Box, Admin, container images, and G
 
 Three MCP harnesses (`video` 3106, `presentations` 3107, `finance` 3108) share one on-demand job runner. Cheap JSON edits run in the API. Heavy work (FFmpeg, PDF/PPTX, XLSX) is a `studio_jobs` row drained with `setImmediate` plus a cluster CronJob — no idle renderer process. `STUDIO_EXECUTOR=local` spawns `packages/studio-kit/src/worker.ts` (same CLI the Kata Job would run). `inline` is for tests. `k8s` is fail-closed in the API process; manifests live in `deploy/cluster/jobs/`. Players stream any workspace file through `POST /v1/studio/stream-ticket` and Range `GET /v1/studio/stream/:ticket` (Explorer previews stay capped at 8 MiB). Criteria: `docs/intensive-work/phase4-harnesses.md` and `docs/intensive-work/phase4c-oss-engines.md`. Remotion is not used.
 
+## Update 2026-12-31 — extra studio harnesses
+
+Five more MCP harnesses share the same `studio_jobs` runner (zero idle cost): `documents` 3109, `diagrams` 3110, `data` 3111, `images` 3112, `audio` 3113. Engines load in the worker: Pandoc (optional) + markdown-it/pdf-lib/docx, pdfjs-dist, mermaid, `@duckdb/duckdb-wasm` (external access locked after register), sharp (32 MP cap), FFmpeg audio. Tesseract, whisper.cpp, rembg, and D2 are flag- or PATH-gated. Graphviz is not used (EPL). Criteria: `docs/intensive-work/phase9-extra-harnesses.md`.
+
 ## Update 2026-12-31 — studio OSS engines
 
 `@devspace/studio-kit` uses proven libraries on the worker/API side only (nothing new in `apps/dev-box`): Marp Core for HTML, marp-cli + Chromium for PDF when a browser exists (`pdf-lib` fallback), PptxGenJS for editable PPTX, ExcelJS for XLSX after `inspectOfficeZip`, IronCalc WASM for formulas (default, lazy-loaded), and `financial` for NPV/IRR/PMT. The FFmpeg argv compiler stays; FilmCraft remains behind `DEVSPACE_STUDIO_VIDEO_ENGINE`. LibreOffice Impress is documented on the studio-worker image for PPTX→PDF.

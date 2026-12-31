@@ -1,0 +1,33 @@
+{
+  "id": "audio",
+  "name": "Audio",
+  "version": "0.1.0",
+  "minPlatformVersion": "0.1.0",
+  "requiredPermissions": [
+    "devbox.view"
+  ],
+  "features": [
+    {
+      "id": "edit",
+      "name": "Edit",
+      "tools": [
+        "audio_probe",
+        "audio_trim",
+        "audio_concat",
+        "audio_normalise",
+        "audio_convert",
+        "audio_waveform",
+        "audio_captions"
+      ]
+    },
+    {
+      "id": "transcribe",
+      "name": "Transcribe",
+      "tools": [
+        "audio_transcribe",
+        "audio_job_status",
+        "audio_job_cancel"
+      ]
+    }
+  ]
+}
