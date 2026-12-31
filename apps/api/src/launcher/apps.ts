@@ -1,10 +1,27 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   LAUNCHER_LIMITS,
   launcherAppName,
   type LauncherAppId,
+  type LauncherInstallMode,
 } from "@devspace/contracts";
 import { env as apiEnv } from "../env.js";
 import { aiProxyUrl, brainDirVirtual, mcpGatewayUrl, skillsDirVirtual, workspaceRootFor } from "./paths.js";
+
+const REPO_ROOT = path.resolve(fileURLToPath(new URL("../../../../", import.meta.url)));
+export const FIXTURE_APP_PATH = fileURLToPath(new URL("./fixture-app.mjs", import.meta.url));
+
+export type ResolvedLauncherApp = {
+  installed: boolean;
+  mode: LauncherInstallMode;
+  command: string | null;
+  args: string[];
+  cwd: string | null;
+  resolvedPath: string | null;
+  hint: string | null;
+};
 
 export function preferredPort(appId: LauncherAppId): number {
   return LAUNCHER_LIMITS.preferredPorts[appId];
@@ -38,20 +55,33 @@ export function maxRestarts(): number {
 }
 
 export function executorMode(): "local" | "k8s" | "inline" {
-  const raw = (process.env.LAUNCHER_EXECUTOR ?? (process.env.NODE_ENV === "test" ? "local" : "local")).trim();
+  const raw = (process.env.LAUNCHER_EXECUTOR ?? "local").trim();
   if (raw === "k8s" || raw === "inline" || raw === "local") return raw;
   return "local";
 }
 
+export function isFixtureEnabled(): boolean {
+  const flag = process.env.DEVSPACE_LAUNCHER_FIXTURE?.trim();
+  if (flag === "1" || flag === "true") return true;
+  if (flag === "0" || flag === "false") return false;
+  return process.env.NODE_ENV === "test";
+}
+
 export function frameAncestors(): string[] {
+  const extra = [process.env.DEVBOX_ORIGIN, process.env.DEVSPACE_DEVBOX_ORIGIN].filter(
+    (v): v is string => Boolean(v && v.trim()),
+  );
   return [
     ...new Set([
       "http://127.0.0.1:1421",
       "http://localhost:1421",
       "http://127.0.0.1:1420",
       "http://localhost:1420",
+      "http://127.0.0.1:1451",
+      "http://localhost:1451",
       apiEnv.adminOrigin,
       apiEnv.developerOrigin,
+      ...extra,
     ]),
   ];
 }
@@ -60,6 +90,149 @@ export function binaryFor(appId: LauncherAppId): string | null {
   const envName = appId === "g3-code" ? "DEVSPACE_G3_CODE_BIN" : "DEVSPACE_DEVSIST_BIN";
   const value = process.env[envName]?.trim();
   return value || null;
+}
+
+export function repoDirFor(appId: LauncherAppId): string {
+  const envName = appId === "g3-code" ? "DEVSPACE_G3_CODE_DIR" : "DEVSPACE_DEVSIST_DIR";
+  const explicit = process.env[envName]?.trim();
+  if (explicit) return path.resolve(explicit);
+  const sibling = appId === "g3-code" ? "t3code" : "openbot";
+  return path.resolve(REPO_ROOT, "..", sibling);
+}
+
+function commandOnPath(name: string): boolean {
+  const dirs = (process.env.PATH ?? "").split(path.delimiter).filter(Boolean);
+  for (const dir of dirs) {
+    if (existsSync(path.join(dir, name))) return true;
+    if (process.platform === "win32" && existsSync(path.join(dir, `${name}.exe`))) return true;
+  }
+  return false;
+}
+
+export function resolveLauncherApp(appId: LauncherAppId): ResolvedLauncherApp {
+  const name = launcherAppName(appId);
+  const binEnv = appId === "g3-code" ? "DEVSPACE_G3_CODE_BIN" : "DEVSPACE_DEVSIST_BIN";
+  const dirEnv = appId === "g3-code" ? "DEVSPACE_G3_CODE_DIR" : "DEVSPACE_DEVSIST_DIR";
+  const sibling = appId === "g3-code" ? "../t3code" : "../openbot";
+
+  // 1. Explicit binary override
+  const bin = binaryFor(appId);
+  if (bin) {
+    if (existsSync(bin)) {
+      return { installed: true, mode: "binary", command: bin, args: [], cwd: null, resolvedPath: bin, hint: null };
+    }
+    return {
+      installed: false,
+      mode: "missing",
+      command: null,
+      args: [],
+      cwd: null,
+      resolvedPath: null,
+      hint: `${name} isn't installed — ${binEnv} points to a missing file (${bin})`,
+    };
+  }
+
+  // 2. Fixture mode (only when DEVSPACE_LAUNCHER_FIXTURE=1 or NODE_ENV=test without explicit =0)
+  if (isFixtureEnabled()) {
+    return {
+      installed: true,
+      mode: "fixture",
+      command: process.execPath,
+      args: [FIXTURE_APP_PATH],
+      cwd: null,
+      resolvedPath: FIXTURE_APP_PATH,
+      hint: null,
+    };
+  }
+
+  // 3. Real sibling/configured repository directory
+  const dir = repoDirFor(appId);
+  if (existsSync(dir)) {
+    if (appId === "g3-code") {
+      for (const rel of ["apps/server/dist/index.mjs", "apps/server/dist/index.js", "dist/index.mjs", "dist/index.js"]) {
+        const entry = path.join(dir, rel);
+        if (existsSync(entry)) {
+          return {
+            installed: true,
+            mode: "repo-built",
+            command: process.execPath,
+            args: [entry],
+            cwd: dir,
+            resolvedPath: entry,
+            hint: null,
+          };
+        }
+      }
+      const pkgPath = path.join(dir, "package.json");
+      if (existsSync(pkgPath)) {
+        try {
+          const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { scripts?: Record<string, string> };
+          const script = pkg.scripts?.["dev:server"] ? "dev:server" : pkg.scripts?.dev ? "dev" : null;
+          if (script) {
+            return {
+              installed: true,
+              mode: "repo-dev",
+              command: "pnpm",
+              args: ["--dir", dir, script],
+              cwd: dir,
+              resolvedPath: dir,
+              hint: null,
+            };
+          }
+        } catch {
+          // fall through to missing
+        }
+      }
+    } else {
+      for (const rel of ["dist/devspace/serve.js", "out/main/devspace-serve.js"]) {
+        const entry = path.join(dir, rel);
+        if (existsSync(entry)) {
+          return {
+            installed: true,
+            mode: "repo-built",
+            command: process.execPath,
+            args: [entry],
+            cwd: dir,
+            resolvedPath: entry,
+            hint: null,
+          };
+        }
+      }
+      const devEntry = path.join(dir, "scripts/devspace/serve.ts");
+      if (existsSync(devEntry)) {
+        if (commandOnPath("bun")) {
+          return {
+            installed: true,
+            mode: "repo-dev",
+            command: "bun",
+            args: ["run", devEntry],
+            cwd: dir,
+            resolvedPath: devEntry,
+            hint: null,
+          };
+        }
+        return {
+          installed: true,
+          mode: "repo-dev",
+          command: "pnpm",
+          args: ["--dir", dir, "exec", "tsx", "scripts/devspace/serve.ts"],
+          cwd: dir,
+          resolvedPath: devEntry,
+          hint: null,
+        };
+      }
+    }
+  }
+
+  return {
+    installed: false,
+    mode: "missing",
+    command: null,
+    args: [],
+    cwd: null,
+    resolvedPath: null,
+    hint: `${name} isn't installed — set ${dirEnv} (default ${sibling}) or ${binEnv}`,
+  };
 }
 
 export function versionFor(appId: LauncherAppId): string {
@@ -76,6 +249,7 @@ export function spawnEnv(input: {
   token?: string;
 }): NodeJS.ProcessEnv {
   const workspace = workspaceRootFor(input.userId);
+  const apiUrl = process.env.DEVSPACE_API_URL?.trim() || "";
   return {
     ...process.env,
     PORT: String(input.port),
@@ -89,11 +263,14 @@ export function spawnEnv(input: {
     DEVSPACE_BRAIN_DIR: brainDirVirtual(),
     DEVSPACE_MCP_GATEWAY_URL: mcpGatewayUrl(),
     DEVSPACE_AI_PROXY_URL: aiProxyUrl(),
+    DEVSPACE_API_URL: apiUrl,
     DEVSPACE_LAUNCHER_ORIGIN: input.origin,
+    DEVSPACE_FRAME_ANCESTORS: frameAncestors().join(" "),
     DEVSPACE_TOKEN_FILE: input.tokenFile,
     ...(input.token ? { DEVSPACE_TOKEN: input.token } : {}),
     DEVSPACE_CODE_APP_NAME: "G3 Code",
     T3CODE_DEVSPACE: input.appId === "g3-code" ? "1" : (process.env.T3CODE_DEVSPACE ?? ""),
     OPENBOT_DEVSPACE: input.appId === "openbot" ? "1" : (process.env.OPENBOT_DEVSPACE ?? ""),
+    DEVSPACE_LAUNCHER: "1",
   };
 }

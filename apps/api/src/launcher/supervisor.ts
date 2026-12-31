@@ -2,7 +2,6 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Pool } from "pg";
 import { newId } from "@devspace/db";
 import {
@@ -19,7 +18,7 @@ import { utcDay } from "@devspace/brain-kit";
 import { appendBrainLog } from "../brain/workspace.js";
 import {
   backoffMs,
-  binaryFor,
+  resolveLauncherApp,
   executorMode,
   frameAncestors,
   idleTimeoutMs,
@@ -38,7 +37,6 @@ import { redactLauncherSecrets } from "./redact.js";
 import { insertAudit, insertHandoff, insertSession, writeSession } from "./store.js";
 import { workspaceRootFor } from "./paths.js";
 
-const FIXTURE = fileURLToPath(new URL("./fixture-app.mjs", import.meta.url));
 
 export type K8sApplicator = {
   apply(input: { userId: string; appId: LauncherAppId }): Promise<{ origin: string; pid?: number | null }>;
@@ -141,8 +139,18 @@ export function runtimeLogs(userId: string, appId: LauncherAppId, lines = 100): 
 
 function statusOf(rt: Runtime | undefined, appId: LauncherAppId): LauncherAppStatus {
   const idle = idleTimeoutMs();
+  const resolved = executorMode() === "local" ? resolveLauncherApp(appId) : null;
+  const installFields = resolved
+    ? {
+        installed: resolved.installed,
+        installMode: resolved.mode,
+        resolvedPath: resolved.resolvedPath,
+        installHint: resolved.hint,
+      }
+    : { installed: true, installMode: "binary" as const, resolvedPath: null, installHint: null };
   if (!rt) {
     return {
+      ...installFields,
       id: appId,
       name: launcherAppName(appId),
       state: "stopped",
@@ -283,16 +291,20 @@ function killChild(rt: Runtime): void {
 }
 
 async function spawnLocal(rt: Runtime, ticket: string): Promise<void> {
-  const cwd = await ensureWorkspace(rt.userId);
+  const resolved = resolveLauncherApp(rt.appId);
+  if (!resolved.installed || !resolved.command) {
+    throw new LauncherError("not_installed", `${launcherAppName(rt.appId)} isn't installed — set path`, 503);
+  }
+  const workspaceCwd = await ensureWorkspace(rt.userId);
+  const cwd = resolved.cwd ?? workspaceCwd;
   const port = await allocatePort(preferredPort(rt.appId));
   const origin = `http://127.0.0.1:${port}`;
   const token = await writeTokenFile(ticket);
   rt.tokenDir = token.dir;
   rt.port = port;
   rt.origin = origin;
-  const bin = binaryFor(rt.appId);
-  const command = bin ?? process.execPath;
-  const args = bin ? [] : [FIXTURE];
+  const command = resolved.command;
+  const args = resolved.args;
   const env = spawnEnv({
     userId: rt.userId,
     appId: rt.appId,
@@ -459,6 +471,12 @@ async function startLocked(
     await cleanupRuntime(existing);
   }
 
+  if (executorMode() === "local") {
+    const resolved = resolveLauncherApp(appId);
+    if (!resolved.installed) {
+      throw new LauncherError("not_installed", `${launcherAppName(appId)} isn't installed — set path`, 503);
+    }
+  }
   if (!poolRef) throw new LauncherError("unready", "Launcher database is not ready.", 503);
   const sessionId = newId("lns");
   const rt: Runtime = {

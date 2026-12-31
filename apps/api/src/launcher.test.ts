@@ -397,3 +397,125 @@ test("SSE status stream emits ready then stopped", async () => {
   await api("/v1/launcher/apps/g3-code/stop", { method: "POST", cookie: user.cookie, body: {} });
   ac.abort();
 });
+
+test("real app resolution returns not_installed when fixture is disabled and sibling repos are absent", async () => {
+  const { resolveLauncherApp } = await import("./launcher/apps.js");
+  const prevFixture = process.env.DEVSPACE_LAUNCHER_FIXTURE;
+  const prevG3Dir = process.env.DEVSPACE_G3_CODE_DIR;
+  const prevDevDir = process.env.DEVSPACE_DEVSIST_DIR;
+  const prevG3Bin = process.env.DEVSPACE_G3_CODE_BIN;
+  const prevDevBin = process.env.DEVSPACE_DEVSIST_BIN;
+  const missingDir = path.join(os.tmpdir(), `devspace-missing-${Date.now()}`);
+  process.env.DEVSPACE_LAUNCHER_FIXTURE = "0";
+  process.env.DEVSPACE_G3_CODE_DIR = path.join(missingDir, "t3code");
+  process.env.DEVSPACE_DEVSIST_DIR = path.join(missingDir, "openbot");
+  delete process.env.DEVSPACE_G3_CODE_BIN;
+  delete process.env.DEVSPACE_DEVSIST_BIN;
+  try {
+    const g3 = resolveLauncherApp("g3-code");
+    const dev = resolveLauncherApp("openbot");
+    assert.equal(g3.installed, false);
+    assert.equal(g3.mode, "missing");
+    assert.equal(dev.installed, false);
+    assert.equal(dev.mode, "missing");
+
+    const user = await createUser("launch-missing@devspace.test", "launch-pass-missing");
+    const list = await api("/v1/launcher/apps", { cookie: user.cookie });
+    assert.equal(list.status, 200);
+    const apps = list.json?.apps as Array<{ id: string; installed?: boolean; installMode?: string }>;
+    assert.equal(apps.find((a) => a.id === "g3-code")?.installed, false);
+    assert.equal(apps.find((a) => a.id === "openbot")?.installMode, "missing");
+
+    const started = await api("/v1/launcher/apps/g3-code/start", { method: "POST", cookie: user.cookie, body: {} });
+    assert.equal(started.status, 503);
+    assert.equal(started.json?.code, "not_installed");
+    assert.match(String(started.json?.error), /isn't installed — set path/);
+  } finally {
+    if (prevFixture === undefined) delete process.env.DEVSPACE_LAUNCHER_FIXTURE;
+    else process.env.DEVSPACE_LAUNCHER_FIXTURE = prevFixture;
+    if (prevG3Dir === undefined) delete process.env.DEVSPACE_G3_CODE_DIR;
+    else process.env.DEVSPACE_G3_CODE_DIR = prevG3Dir;
+    if (prevDevDir === undefined) delete process.env.DEVSPACE_DEVSIST_DIR;
+    else process.env.DEVSPACE_DEVSIST_DIR = prevDevDir;
+    if (prevG3Bin !== undefined) process.env.DEVSPACE_G3_CODE_BIN = prevG3Bin;
+    if (prevDevBin !== undefined) process.env.DEVSPACE_DEVSIST_BIN = prevDevBin;
+  }
+});
+
+test("real app resolution detects built t3code and dev openbot sibling repos", async () => {
+  const { resolveLauncherApp } = await import("./launcher/apps.js");
+  const fsp = await import("node:fs/promises");
+  const prevFixture = process.env.DEVSPACE_LAUNCHER_FIXTURE;
+  const prevG3Dir = process.env.DEVSPACE_G3_CODE_DIR;
+  const prevDevDir = process.env.DEVSPACE_DEVSIST_DIR;
+  const tmpRoot = await fsp.mkdtemp(path.join(os.tmpdir(), "devspace-repos-"));
+  const t3Dir = path.join(tmpRoot, "t3code");
+  const obDir = path.join(tmpRoot, "openbot");
+  await fsp.mkdir(path.join(t3Dir, "apps", "server", "dist"), { recursive: true });
+  await fsp.writeFile(path.join(t3Dir, "apps", "server", "dist", "index.mjs"), "// built\n");
+  await fsp.mkdir(path.join(obDir, "scripts", "devspace"), { recursive: true });
+  await fsp.writeFile(path.join(obDir, "scripts", "devspace", "serve.ts"), "// dev\n");
+
+  process.env.DEVSPACE_LAUNCHER_FIXTURE = "0";
+  process.env.DEVSPACE_G3_CODE_DIR = t3Dir;
+  process.env.DEVSPACE_DEVSIST_DIR = obDir;
+  try {
+    const g3 = resolveLauncherApp("g3-code");
+    const dev = resolveLauncherApp("openbot");
+    assert.equal(g3.installed, true);
+    assert.equal(g3.mode, "repo-built");
+    assert.equal(dev.installed, true);
+    assert.equal(dev.mode, "repo-dev");
+  } finally {
+    if (prevFixture === undefined) delete process.env.DEVSPACE_LAUNCHER_FIXTURE;
+    else process.env.DEVSPACE_LAUNCHER_FIXTURE = prevFixture;
+    if (prevG3Dir === undefined) delete process.env.DEVSPACE_G3_CODE_DIR;
+    else process.env.DEVSPACE_G3_CODE_DIR = prevG3Dir;
+    if (prevDevDir === undefined) delete process.env.DEVSPACE_DEVSIST_DIR;
+    else process.env.DEVSPACE_DEVSIST_DIR = prevDevDir;
+    await fsp.rm(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test("fixture POST /bootstrap consumes single-use ticket, redirects 303 without token, and rejects replay", async () => {
+  const prevApiUrl = process.env.DEVSPACE_API_URL;
+  process.env.DEVSPACE_API_URL = base;
+  try {
+    const user = await createUser("launch-boot@devspace.test", "launch-pass-boot");
+    const started = await api("/v1/launcher/apps/g3-code/start", { method: "POST", cookie: user.cookie, body: {} });
+    assert.equal(started.status, 200);
+    const handoff = started.json?.handoff as { origin: string; ticket: string };
+    assert.ok(handoff?.origin && handoff?.ticket);
+
+    const first = await fetch(`${handoff.origin}/bootstrap`, {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        origin: "http://127.0.0.1:1451",
+      },
+      body: new URLSearchParams({ ticket: handoff.ticket }).toString(),
+    });
+    assert.equal(first.status, 303);
+    assert.equal(first.headers.get("location"), "/");
+    const setCookie = first.headers.get("set-cookie") ?? "";
+    assert.match(setCookie, /devspace_app_session=/);
+    assert.match(setCookie, /HttpOnly/i);
+
+    const replay = await fetch(`${handoff.origin}/bootstrap`, {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        origin: "http://127.0.0.1:1451",
+      },
+      body: new URLSearchParams({ ticket: handoff.ticket }).toString(),
+    });
+    assert.equal(replay.status, 401);
+
+    await api("/v1/launcher/apps/g3-code/stop", { method: "POST", cookie: user.cookie, body: {} });
+  } finally {
+    if (prevApiUrl === undefined) delete process.env.DEVSPACE_API_URL;
+    else process.env.DEVSPACE_API_URL = prevApiUrl;
+  }
+});
