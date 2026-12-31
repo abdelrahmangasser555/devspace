@@ -7,11 +7,13 @@ import { ShieldIcon } from "../icons/animated/index.js";
 import { useSoundHaptics } from "../sound/SoundHapticsProvider.js";
 import type { HapticKind } from "../sound/engine.js";
 import { defaultWidgetLayout } from "../widgets/registry.js";
+import { useToast } from "./ToastProvider.js";
 
-export type SettingsSection = "appearance" | "sound" | "desktop" | "policy" | "account";
+export type SettingsSection = "appearance" | "accessibility" | "sound" | "desktop" | "policy" | "account";
 
 const SECTION_LABELS: Record<SettingsSection, string> = {
   appearance: "Appearance",
+  accessibility: "Comfort & A11y",
   sound: "Sound & Haptics",
   desktop: "Widgets & Desktop",
   policy: "Admin Policies",
@@ -31,11 +33,18 @@ const TEST_SOUNDS: Array<{ kind: HapticKind; label: string }> = [
   { kind: "error", label: "Error" },
 ];
 
+const SHORTCUTS: Array<{ keys: string; desc: string }> = [
+  { keys: "Ctrl+K / ⌘K", desc: "Open Command Palette (apps, files, skills, Brain, Studio)" },
+  { keys: "Alt+M", desc: "Cycle window width (Standard → Wide → Maximised)" },
+  { keys: "Esc", desc: "Close active dialog, palette or window" },
+  { keys: "Tab", desc: "Move keyboard focus across controls" },
+];
+
 /**
  * Shared, sectioned desktop Settings used by both dev-box and admin-desktop.
- * Appearance, sound haptics, widgets/desktop and the read-only admin policy view
- * are identical on both surfaces; each app passes its own policy editor and
- * account panel as slots.
+ * Appearance, comfort/accessibility, sound haptics, widgets/desktop and the
+ * read-only admin policy view are identical on both surfaces; each app passes
+ * its own policy editor and account panel as slots.
  */
 export function DesktopSettings(props: {
   ctx: DesktopAppRenderContext;
@@ -45,9 +54,10 @@ export function DesktopSettings(props: {
   initialSection?: SettingsSection;
 }) {
   const { ctx } = props;
-  const sections: SettingsSection[] = ["appearance", "sound", "desktop", "policy", "account"];
+  const sections: SettingsSection[] = ["appearance", "accessibility", "sound", "desktop", "policy", "account"];
   const [section, setSection] = useState<SettingsSection>(props.initialSection ?? "appearance");
   const sound = useSoundHaptics();
+  const toast = useToast();
   const themes = listActiveThemes();
   const theme = themes.find((t) => t.id === ctx.config.themeId) ?? themes[0]!;
   const scenes = listScenes().filter((s) => s.themeIds.includes(theme.id));
@@ -63,6 +73,7 @@ export function DesktopSettings(props: {
             key={id}
             type="button"
             className={section === id ? "is-active" : ""}
+            aria-current={section === id ? "page" : undefined}
             onClick={() => {
               sound.play("click");
               setSection(id);
@@ -72,13 +83,13 @@ export function DesktopSettings(props: {
           </button>
         ))}
       </nav>
-      <div className="ds-settings-body">
+      <div className="ds-settings-body ds-settings-panel">
         {section === "appearance" ? (
           <>
             <div className="ds-settings-heading">
               <span>Theme</span>
               {ctx.config.themeLocked ? (
-                <span className="ds-lock"><ShieldIcon size={13} /> ENFORCED BY ADMIN</span>
+                <span className="ds-lock"><ShieldIcon size={12} /> ENFORCED BY ADMIN</span>
               ) : null}
             </div>
             <div className="ds-theme-cards" role="radiogroup" aria-label="Theme">
@@ -97,6 +108,7 @@ export function DesktopSettings(props: {
                     onClick={() => {
                       sound.play("themeSwitch");
                       ctx.setPrefs({ themeId: t.id });
+                      toast.info(`Switched to ${t.name} theme`);
                     }}
                   >
                     <span className="ds-theme-card-preview" aria-hidden="true">
@@ -112,8 +124,8 @@ export function DesktopSettings(props: {
 
             {accents.length ? (
               <>
-                <div className="ds-settings-heading"><span>{theme.name} accent color</span></div>
-                <div className="ds-swatches" role="radiogroup" aria-label="Accent color">
+                <div className="ds-settings-heading"><span>{theme.name} accent colour</span></div>
+                <div className="ds-swatches" role="radiogroup" aria-label="Accent colour">
                   {accents.map((a) => (
                     <button
                       key={a.id}
@@ -133,7 +145,7 @@ export function DesktopSettings(props: {
                 </div>
               </>
             ) : (
-              <p className="ds-muted ds-settings-note">Accent colors are part of the Gaming theme. Switch to Gaming to pick one of {GAMING_ACCENTS.length} colors.</p>
+              <p className="ds-muted ds-settings-note">Accent colours are part of the Gaming theme. Switch to Gaming to pick one of {GAMING_ACCENTS.length} colours.</p>
             )}
 
             <div className="ds-settings-heading"><span>Background scene</span></div>
@@ -158,6 +170,82 @@ export function DesktopSettings(props: {
             <div className="ds-setting-row">
               <span className="ds-setting-label">Animate background</span>
               <Toggle label="Animate background" checked={!ctx.prefs.backdropPaused} onChange={(on) => ctx.setPrefs({ backdropPaused: !on })} />
+            </div>
+          </>
+        ) : null}
+
+        {section === "accessibility" ? (
+          <>
+            <div className="ds-settings-heading"><span>Motion &amp; Readability</span></div>
+            <div className="ds-setting-row">
+              <span className="ds-setting-label">Reduced motion</span>
+              <Segmented
+                label="Reduced motion"
+                value={ctx.config.reducedMotion}
+                options={[
+                  { value: "system", label: "System" },
+                  { value: "on", label: "On" },
+                  { value: "off", label: "Off" },
+                ]}
+                onChange={(reducedMotion) => {
+                  ctx.setPrefs({ reducedMotion });
+                  toast.info(reducedMotion === "on" ? "Reduced motion enabled" : reducedMotion === "off" ? "Full motion enabled" : "Following system motion preference");
+                }}
+              />
+            </div>
+            <div className="ds-setting-row">
+              <span className="ds-setting-label">High contrast mode</span>
+              <Toggle
+                label="High contrast mode"
+                checked={ctx.config.highContrast}
+                onChange={(highContrast) => {
+                  ctx.setPrefs({ highContrast });
+                  toast.info(highContrast ? "High contrast mode enabled" : "Standard contrast restored");
+                }}
+              />
+            </div>
+            <div className="ds-setting-row">
+              <span className="ds-setting-label">Text size</span>
+              <Segmented
+                label="Text size"
+                value={ctx.config.textScale}
+                options={[
+                  { value: "default", label: "Default" },
+                  { value: "large", label: "Large" },
+                ]}
+                onChange={(textScale) => {
+                  ctx.setPrefs({ textScale });
+                  toast.info(textScale === "large" ? "Large text enabled" : "Default text size restored");
+                }}
+              />
+            </div>
+            <p className="ds-muted ds-settings-note">
+              Reduced motion pauses decorative transitions and respects your operating system preference when set to System. High contrast strengthens borders, surfaces and focus rings across every theme.
+            </p>
+
+            <div className="ds-settings-heading"><span>Onboarding</span></div>
+            <div className="ds-setting-row">
+              <span className="ds-setting-label">Welcome tour</span>
+              <button
+                type="button"
+                className="ds-btn"
+                onClick={() => {
+                  sound.play("click");
+                  ctx.replayTour?.();
+                }}
+              >
+                Replay welcome tour
+              </button>
+            </div>
+
+            <div className="ds-settings-heading"><span>Keyboard shortcuts</span></div>
+            <div className="ds-kbd-grid">
+              {SHORTCUTS.map((s) => (
+                <div key={s.keys} className="ds-kbd-row">
+                  <kbd className="ds-kbd">{s.keys}</kbd>
+                  <span>{s.desc}</span>
+                </div>
+              ))}
             </div>
           </>
         ) : null}
@@ -239,6 +327,21 @@ export function DesktopSettings(props: {
               <Toggle label="Compact status bar" checked={!ctx.prefs.showStatusLabels} onChange={(compact) => ctx.setPrefs({ showStatusLabels: !compact })} />
             </div>
             <div className="ds-setting-row">
+              <span className="ds-setting-label">Window sizes</span>
+              <button
+                type="button"
+                className="ds-btn"
+                disabled={Object.keys(ctx.config.windowLayoutByApp).length === 0}
+                onClick={() => {
+                  sound.play("click");
+                  ctx.setPrefs({ windowLayoutByApp: {} });
+                  toast.success("Reset remembered window sizes");
+                }}
+              >
+                Reset remembered sizes
+              </button>
+            </div>
+            <div className="ds-setting-row">
               <span className="ds-setting-label">Desktop widgets</span>
               <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
                 <span className="ds-chip">{ctx.config.widgets.length} on desktop</span>
@@ -248,6 +351,7 @@ export function DesktopSettings(props: {
                   onClick={() => {
                     sound.play("click");
                     ctx.setPrefs({ widgets: [] });
+                    toast.info("All desktop widgets hidden");
                   }}
                   disabled={ctx.config.widgets.length === 0}
                 >
@@ -259,6 +363,7 @@ export function DesktopSettings(props: {
                   onClick={() => {
                     sound.play("widgetDrop");
                     ctx.setPrefs({ widgets: null });
+                    toast.success("Desktop widget layout reset");
                   }}
                 >
                   Reset layout
@@ -276,7 +381,7 @@ export function DesktopSettings(props: {
                   <span className="ds-setting-label">
                     <span style={{ width: 22, height: 22, display: "inline-flex" }}>{app.icon}</span>
                     {app.name}
-                    {app.locked ? <span className="ds-lock"><ShieldIcon size={13} /> LOCKED</span> : null}
+                    {app.locked ? <span className="ds-lock"><ShieldIcon size={12} /> LOCKED</span> : null}
                   </span>
                   <Toggle
                     label={"Pin " + app.name}
