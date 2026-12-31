@@ -161,8 +161,8 @@ test("devbox, usage, servers, logs, releases, policies and analytics routes retu
   const connections = await api("/v1/devbox/connections", { cookie: dev });
   assert.equal(connections.status, 200);
   assert.equal(connections.json.providers.length, 3);
-  assert.equal(connections.json.bridges.find((b: Json) => b.id === "g3-code")?.status, "unavailable");
-  assert.equal(connections.json.bridges.find((b: Json) => b.id === "openbot")?.status, "unavailable");
+  assert.equal(connections.json.bridges.find((b: Json) => b.id === "g3-code")?.status, "stopped");
+  assert.equal(connections.json.bridges.find((b: Json) => b.id === "openbot")?.status, "stopped");
 
   const summary = await api("/v1/usage/summary", { cookie: dev });
   assert.equal(summary.status, 200, JSON.stringify(summary.json));
