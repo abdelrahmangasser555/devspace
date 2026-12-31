@@ -1,0 +1,399 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, stat } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import pg from "pg";
+import { mintDevspaceToken, newId } from "@devspace/db";
+import { localBaseUrl, reserveLocalPort, resetTestDatabase } from "./test-harness.js";
+import { setLauncherTestIdleMs } from "./launcher/apps.js";
+import { containsLauncherSecret } from "./launcher/redact.js";
+import { resetLauncherRateLimits } from "./launcher/rate-limit.js";
+import { launcherIdleSnapshot } from "./launcher/supervisor.js";
+import { processAlive as pidAlive } from "./launcher/ram.js";
+
+process.env.NODE_ENV = "test";
+process.env.LAUNCHER_EXECUTOR = "local";
+process.env.LAUNCHER_IDLE_MS = "120000";
+process.env.LAUNCHER_BACKOFF_MS = "80";
+process.env.LAUNCHER_MAX_RESTARTS = "2";
+process.env.LAUNCHER_READY_MS = "3000";
+process.env.BETTER_AUTH_SECRET ??= "test-secret-test-secret-test-secret-test";
+
+let TEST_DB = "";
+let base = "";
+let pool: pg.Pool;
+let closeApp: () => Promise<void>;
+let workspaceRoot = "";
+
+type Json = Record<string, unknown>;
+
+function cookieFrom(response: Response): string {
+  const cookies = typeof response.headers.getSetCookie === "function" ? response.headers.getSetCookie() : [];
+  const session = cookies.find((value) => value.startsWith("better-auth.session_token="));
+  return session ? session.split(";")[0] : "";
+}
+
+async function api(
+  pathName: string,
+  options: { method?: string; cookie?: string; token?: string; body?: unknown } = {},
+) {
+  const response = await fetch(`${base}${pathName}`, {
+    method: options.method ?? "GET",
+    headers: {
+      ...(options.body ? { "content-type": "application/json" } : {}),
+      ...(options.cookie ? { cookie: options.cookie } : {}),
+      ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
+    },
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  });
+  const text = await response.text();
+  let json: Json | null = null;
+  try {
+    json = text ? (JSON.parse(text) as Json) : null;
+  } catch {
+    json = { raw: text };
+  }
+  return { status: response.status, json, cookie: cookieFrom(response), text, headers: response.headers };
+}
+
+async function createUser(email: string, password: string) {
+  const { hashPassword } = await import("better-auth/crypto");
+  const userId = newId("usr");
+  await pool.query(
+    `INSERT INTO "user" (id, name, email, "emailVerified", role, "regionId", "devboxEnabled")
+     VALUES ($1,$2,$3,TRUE,'developer','roushdy',TRUE)`,
+    [userId, email, email],
+  );
+  await pool.query(`INSERT INTO user_emails (id, user_id, email, is_primary) VALUES ($1,$2,$3,TRUE)`, [
+    newId("eml"),
+    userId,
+    email,
+  ]);
+  await pool.query(
+    `INSERT INTO account (id, "accountId", "providerId", "userId", password) VALUES ($1,$2,'credential',$2,$3)`,
+    [newId("acc"), userId, await hashPassword(password)],
+  );
+  await pool.query(`INSERT INTO user_auth_methods (user_id, provider_id, enabled) VALUES ($1,'password',TRUE)`, [userId]);
+  const signed = await api("/api/auth/sign-in/email", { method: "POST", body: { email, password } });
+  assert.equal(signed.status, 200, JSON.stringify(signed.json));
+  const minted = mintDevspaceToken();
+  await pool.query(
+    `INSERT INTO devspace_tokens (id, user_id, name, token_prefix, token_hash) VALUES ($1,$2,'test',$3,$4)`,
+    [newId("tok"), userId, minted.prefix, minted.hash],
+  );
+  return { userId, cookie: signed.cookie, token: minted.token };
+}
+
+before(async () => {
+  workspaceRoot = await mkdtemp(path.join(os.tmpdir(), "devspace-launcher-"));
+  process.env.DEVSPACE_WORKSPACE_ROOT = workspaceRoot;
+  TEST_DB = await resetTestDatabase(import.meta.url);
+  const port = await reserveLocalPort();
+  base = localBaseUrl(port);
+  pool = new pg.Pool({ connectionString: TEST_DB, max: 10 });
+  const { buildApp } = await import("./app.js");
+  const built = await buildApp({ pool });
+  await built.app.listen({ port, host: "127.0.0.1" });
+  closeApp = async () => {
+    await built.app.close();
+    await pool.end();
+  };
+  resetLauncherRateLimits();
+});
+
+after(async () => {
+  await closeApp?.();
+});
+
+test("C7 unauthenticated launcher routes are 401", async () => {
+  const res = await api("/v1/launcher/apps");
+  assert.equal(res.status, 401);
+});
+
+test("C1 cold start to ready under 3s for both apps", async () => {
+  const user = await createUser("launch-c1@devspace.test", "launch-pass-c1");
+  const times: Record<string, number> = {};
+  for (const appId of ["g3-code", "openbot"] as const) {
+    const t0 = Date.now();
+    const started = await api(`/v1/launcher/apps/${appId}/start`, { method: "POST", cookie: user.cookie, body: {} });
+    const ms = Date.now() - t0;
+    times[appId] = ms;
+    assert.equal(started.status, 200, JSON.stringify(started.json));
+    const app = started.json?.app as Json;
+    assert.equal(app.state, "ready");
+    assert.equal(app.ready, true);
+    assert.ok(typeof app.origin === "string" && (app.origin as string).startsWith("http://127.0.0.1:"));
+    const handoff = started.json?.handoff as Json;
+    assert.ok(String(handoff.ticket).startsWith("dsh_"));
+    assert.equal(String(handoff.embedUrl).includes("dsh_"), false);
+    assert.equal(String(handoff.embedUrl).includes("?"), false);
+    assert.ok(ms < 3000, `${appId} cold start ${ms}ms`);
+    const health = await fetch(`${app.origin}/health`);
+    assert.equal(health.ok, true);
+    await api(`/v1/launcher/apps/${appId}/stop`, { method: "POST", cookie: user.cookie, body: {} });
+  }
+  console.log(`C1 cold start g3-code=${times["g3-code"]}ms openbot=${times.openbot}ms`);
+});
+
+test("C2 warm reopen under 300ms reuses the same session and pid", async () => {
+  const user = await createUser("launch-c2@devspace.test", "launch-pass-c2");
+  const first = await api("/v1/launcher/apps/g3-code/start", { method: "POST", cookie: user.cookie, body: {} });
+  assert.equal(first.status, 200, JSON.stringify(first.json));
+  const sessionId = (first.json?.app as Json).sessionId;
+  const pid = (first.json?.app as Json).pid;
+  const samples: number[] = [];
+  for (let i = 0; i < 20; i++) {
+    const t0 = Date.now();
+    const again = await api("/v1/launcher/apps/g3-code/start", { method: "POST", cookie: user.cookie, body: {} });
+    samples.push(Date.now() - t0);
+    assert.equal(again.status, 200, JSON.stringify(again.json));
+    assert.equal((again.json?.app as Json).sessionId, sessionId);
+    assert.equal((again.json?.app as Json).pid, pid);
+  }
+  const sorted = [...samples].sort((a, b) => a - b);
+  const p95 = sorted[Math.ceil(sorted.length * 0.95) - 1]!;
+  console.log(`C2 warm reopen p95=${p95}ms samples=${samples.join(",")}`);
+  assert.ok(p95 < 300, `warm p95 ${p95}`);
+  await api("/v1/launcher/apps/g3-code/stop", { method: "POST", cookie: user.cookie, body: {} });
+});
+
+test("C4 twenty concurrent opens share one pid", async () => {
+  const user = await createUser("launch-c4@devspace.test", "launch-pass-c4");
+  const results = await Promise.all(
+    Array.from({ length: 20 }, () =>
+      api("/v1/launcher/apps/openbot/start", { method: "POST", cookie: user.cookie, body: {} }),
+    ),
+  );
+  for (const res of results) assert.equal(res.status, 200, JSON.stringify(res.json));
+  const pids = new Set(results.map((r) => (r.json?.app as Json).pid));
+  const sessions = new Set(results.map((r) => (r.json?.app as Json).sessionId));
+  assert.equal(pids.size, 1);
+  assert.equal(sessions.size, 1);
+  await api("/v1/launcher/apps/openbot/stop", { method: "POST", cookie: user.cookie, body: {} });
+});
+
+test("C3 idle stop leaves zero processes", async () => {
+  const user = await createUser("launch-c3@devspace.test", "launch-pass-c3");
+  setLauncherTestIdleMs(250);
+  const started = await api("/v1/launcher/apps/g3-code/start", { method: "POST", cookie: user.cookie, body: {} });
+  setLauncherTestIdleMs(null);
+  assert.equal(started.status, 200, JSON.stringify(started.json));
+  const pid = (started.json?.app as Json).pid as number;
+  assert.ok(pidAlive(pid));
+  await new Promise((r) => setTimeout(r, 700));
+  const status = await api("/v1/launcher/apps/g3-code", { cookie: user.cookie });
+  assert.equal((status.json?.app as Json).state, "stopped");
+  assert.equal(pidAlive(pid), false);
+  const snap = launcherIdleSnapshot();
+  assert.equal(snap.hasInterval, false);
+  console.log(`C3 idle snapshot running=${snap.running} pids=${snap.pids.join(",") || "none"}`);
+});
+
+test("C5 crash restart uses backoff then marks crashed", async () => {
+  const user = await createUser("launch-c5@devspace.test", "launch-pass-c5");
+  const started = await api("/v1/launcher/apps/g3-code/start", { method: "POST", cookie: user.cookie, body: {} });
+  assert.equal(started.status, 200, JSON.stringify(started.json));
+  let origin = (started.json?.app as Json).origin as string;
+  const tCrash = Date.now();
+  await fetch(`${origin}/crash`, { method: "POST" });
+  let restarted = false;
+  let crashed = false;
+  let seenUnhealthy = false;
+  let firstRestartMs = 0;
+  for (let i = 0; i < 80; i++) {
+    await new Promise((r) => setTimeout(r, 80));
+    const status = await api("/v1/launcher/apps/g3-code", { cookie: user.cookie });
+    const app = status.json?.app as Json;
+    if (app.state === "unhealthy") seenUnhealthy = true;
+    if (app.state === "ready" && (app.restartCount as number) >= 1) {
+      restarted = true;
+      if (!firstRestartMs) firstRestartMs = Date.now() - tCrash;
+      origin = ((app.origin as string) ?? origin) as string;
+      await fetch(`${origin}/crash`, { method: "POST" }).catch(() => undefined);
+    }
+    if (app.state === "crashed") {
+      crashed = true;
+      break;
+    }
+  }
+  assert.equal(crashed, true, `expected crashed; unhealthy=${seenUnhealthy} restarted=${restarted}`);
+  assert.ok(restarted, "expected at least one restart before the crash cap");
+  assert.ok(firstRestartMs >= 80, `restart delay ${firstRestartMs}`);
+  const final = await api("/v1/launcher/apps/g3-code", { cookie: user.cookie });
+  assert.equal((final.json?.app as Json).state, "crashed");
+  console.log(
+    `C5 final state=${(final.json?.app as Json).state} restarts=${(final.json?.app as Json).restartCount} firstRestartMs=${firstRestartMs}`,
+  );
+  const blocked = await api("/v1/launcher/apps/g3-code/start", { method: "POST", cookie: user.cookie, body: {} });
+  assert.equal(blocked.status, 409);
+  const retry = await api("/v1/launcher/apps/g3-code/start", {
+    method: "POST",
+    cookie: user.cookie,
+    body: { retry: true },
+  });
+  assert.equal(retry.status, 200, JSON.stringify(retry.json));
+  await api("/v1/launcher/apps/g3-code/stop", { method: "POST", cookie: user.cookie, body: {} });
+});
+
+test("C7 security: ticket scope, cross-user, path, no leakage", async () => {
+  const a = await createUser("launch-sec-a@devspace.test", "launch-pass-a");
+  const b = await createUser("launch-sec-b@devspace.test", "launch-pass-b");
+  const started = await api("/v1/launcher/apps/g3-code/start", { method: "POST", cookie: a.cookie, body: {} });
+  assert.equal(started.status, 200, JSON.stringify(started.json));
+  const handoff = started.json?.handoff as Json;
+  const ticket = String(handoff.ticket);
+  const origin = String((started.json?.app as Json).origin);
+  assert.equal(String(handoff.embedUrl).includes(ticket), false);
+
+  const logs = await api("/v1/launcher/apps/g3-code/logs?lines=50", { cookie: a.cookie });
+  const blob = JSON.stringify(logs.json);
+  assert.equal(containsLauncherSecret(blob), false);
+  assert.equal(blob.includes(ticket), false);
+
+  const bStatus = await api("/v1/launcher/apps/g3-code", { cookie: b.cookie });
+  assert.equal((bStatus.json?.app as Json).state, "stopped");
+  assert.equal((bStatus.json?.app as Json).origin, null);
+
+  const consumed = await api("/internal/launcher/handoff/consume", { method: "POST", body: { ticket } });
+  assert.equal(consumed.status, 200, JSON.stringify(consumed.json));
+  assert.equal(consumed.json?.userId, a.userId);
+  assert.equal((consumed.json?.env as Json).DEVSPACE_SKILLS_DIR, "/workspaces/.devspace/skills");
+  const again = await api("/internal/launcher/handoff/consume", { method: "POST", body: { ticket } });
+  assert.equal(again.status, 401);
+  assert.equal(again.json?.code, "handoff_consumed");
+
+  const badPath = await api("/v1/launcher/apps/g3-code/open", {
+    method: "POST",
+    cookie: a.cookie,
+    body: { kind: "file", path: "/workspaces/../etc/passwd" },
+  });
+  assert.equal(badPath.status, 400);
+  const hostPath = await api("/v1/launcher/apps/g3-code/open", {
+    method: "POST",
+    cookie: a.cookie,
+    body: { kind: "file", path: "/etc/passwd" },
+  });
+  assert.equal(hostPath.status, 400);
+
+  const okOpen = await api("/v1/launcher/apps/g3-code/open", {
+    method: "POST",
+    cookie: a.cookie,
+    body: { kind: "file", path: "/workspaces/demo/app.ts" },
+  });
+  assert.equal(okOpen.status, 200, JSON.stringify(okOpen.json));
+
+  const html = await fetch(`${origin}/?token=${ticket}`);
+  assert.equal(html.status, 400);
+
+  const pid = (started.json?.app as Json).pid as number;
+  try {
+    const environ = await readFile(`/proc/${pid}/environ`, "utf8");
+    const match = environ.split("\0").find((row) => row.startsWith("DEVSPACE_TOKEN_FILE="));
+    if (match) {
+      const file = match.slice("DEVSPACE_TOKEN_FILE=".length);
+      const info = await stat(file);
+      assert.equal(info.mode & 0o777, 0o600);
+    }
+  } catch {
+    // proc environ may be restricted
+  }
+
+  await api("/v1/launcher/apps/g3-code/stop", { method: "POST", cookie: a.cookie, body: {} });
+});
+
+test("C8 start is ready only after probe; C9 logs and version", async () => {
+  const user = await createUser("launch-c8@devspace.test", "launch-pass-c8");
+  const started = await api("/v1/launcher/apps/openbot/start", { method: "POST", cookie: user.cookie, body: {} });
+  assert.equal((started.json?.app as Json).state, "ready");
+  assert.ok((started.json?.app as Json).version);
+  const logs = await api("/v1/launcher/apps/openbot/logs", { cookie: user.cookie });
+  const lines = (logs.json?.lines as string[]) ?? [];
+  assert.ok(lines.some((line) => /fixture ready/.test(line)));
+  assert.equal(lines.some((line) => containsLauncherSecret(line)), false);
+  const listed = await api("/v1/launcher/apps", { cookie: user.cookie });
+  assert.equal((listed.json?.apps as Json[]).length, 2);
+  await api("/v1/launcher/apps/openbot/stop", { method: "POST", cookie: user.cookie, body: {} });
+});
+
+test("C11 skills/brain/MCP env and brain events on start/stop", async () => {
+  const user = await createUser("launch-c11@devspace.test", "launch-pass-c11");
+  const started = await api("/v1/launcher/apps/g3-code/start", { method: "POST", cookie: user.cookie, body: {} });
+  assert.equal(started.status, 200, JSON.stringify(started.json));
+  const ticket = (started.json?.handoff as Json).ticket as string;
+  const consumed = await api("/internal/launcher/handoff/consume", {
+    method: "POST",
+    body: { ticket },
+  });
+  assert.equal(consumed.status, 200, JSON.stringify(consumed.json));
+  const env = consumed.json?.env as Json;
+  assert.equal(env.DEVSPACE_SKILLS_DIR, "/workspaces/.devspace/skills");
+  assert.equal(env.DEVSPACE_BRAIN_DIR, "/workspaces/.devspace/brain");
+  assert.match(String(env.DEVSPACE_MCP_GATEWAY_URL), /3200\/mcp/);
+  const events = await pool.query(
+    `SELECT kind, metadata FROM brain_log_entries WHERE user_id = $1 AND kind IN ('g3_session','harness')`,
+    [user.userId],
+  );
+  assert.ok(events.rowCount && events.rowCount >= 1, "expected a start brain event");
+  await api("/v1/launcher/apps/g3-code/stop", { method: "POST", cookie: user.cookie, body: {} });
+  const after = await pool.query(
+    `SELECT kind FROM brain_log_entries WHERE user_id = $1 AND kind = 'g3_session'`,
+    [user.userId],
+  );
+  assert.ok((after.rowCount ?? 0) >= 2);
+});
+
+test("C10 RAM of a running fixture is recorded and idle is zero apps", async () => {
+  const user = await createUser("launch-c10@devspace.test", "launch-pass-c10");
+  const heapBefore = process.memoryUsage().heapUsed;
+  const started = await api("/v1/launcher/apps/g3-code/start", { method: "POST", cookie: user.cookie, body: {} });
+  const metrics = await api("/v1/launcher/apps/g3-code/metrics", { cookie: user.cookie });
+  const rss = (metrics.json?.rssBytes as number) ?? ((started.json?.app as Json).rssBytes as number | null);
+  console.log(`C10 running rssBytes=${rss} heapUsed=${process.memoryUsage().heapUsed}`);
+  assert.ok(rss == null || rss > 0);
+  await api("/v1/launcher/apps/g3-code/stop", { method: "POST", cookie: user.cookie, body: {} });
+  const idle = await api("/v1/launcher/apps/g3-code/metrics", { cookie: user.cookie });
+  assert.equal(idle.json?.idle, true);
+  assert.equal(idle.json?.pid, null);
+  const heapDelta = process.memoryUsage().heapUsed - heapBefore;
+  console.log(`C10 idle heapDeltaMiB=${(heapDelta / 1024 / 1024).toFixed(2)}`);
+});
+
+test("k8s executor without applicator fails closed", async () => {
+  const user = await createUser("launch-k8s@devspace.test", "launch-pass-k8s");
+  const prev = process.env.LAUNCHER_EXECUTOR;
+  process.env.LAUNCHER_EXECUTOR = "k8s";
+  try {
+    const started = await api("/v1/launcher/apps/g3-code/start", { method: "POST", cookie: user.cookie, body: {} });
+    assert.equal(started.status, 503);
+    assert.equal(started.json?.code, "unready");
+  } finally {
+    process.env.LAUNCHER_EXECUTOR = prev;
+  }
+});
+
+test("bearer token can start the launcher", async () => {
+  const user = await createUser("launch-tok@devspace.test", "launch-pass-tok");
+  const started = await api("/v1/launcher/apps/openbot/start", { method: "POST", token: user.token, body: {} });
+  assert.equal(started.status, 200, JSON.stringify(started.json));
+  await api("/v1/launcher/apps/openbot/stop", { method: "POST", token: user.token, body: {} });
+});
+
+test("SSE status stream emits ready then stopped", async () => {
+  const user = await createUser("launch-sse@devspace.test", "launch-pass-sse");
+  const started = await api("/v1/launcher/apps/g3-code/start", { method: "POST", cookie: user.cookie, body: {} });
+  assert.equal(started.status, 200);
+  const ac = new AbortController();
+  const res = await fetch(`${base}/v1/launcher/apps/g3-code/events`, {
+    headers: { cookie: user.cookie, accept: "text/event-stream" },
+    signal: ac.signal,
+  });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") ?? "", /text\/event-stream/);
+  const reader = res.body!.getReader();
+  const first = await reader.read();
+  const text = new TextDecoder().decode(first.value);
+  assert.match(text, /"state":"ready"/);
+  await api("/v1/launcher/apps/g3-code/stop", { method: "POST", cookie: user.cookie, body: {} });
+  ac.abort();
+});

@@ -200,6 +200,23 @@ Internal (gateway secret, not a user session):
 |---|---|
 | POST | `/internal/brain/digest/run` |
 
+Launcher (session cookie or DevSpace bearer token, `devboxEnabled` required). The handoff consume route takes a one-time `dsh_` ticket, not a user session.
+
+| Method | Path |
+|---|---|
+| GET | `/v1/launcher/apps` |
+| GET | `/v1/launcher/apps/:appId` |
+| POST | `/v1/launcher/apps/:appId/start` |
+| POST | `/v1/launcher/apps/:appId/stop` |
+| POST | `/v1/launcher/apps/:appId/touch` |
+| POST | `/v1/launcher/apps/:appId/open` |
+| POST | `/v1/launcher/apps/:appId/handoff` |
+| GET | `/v1/launcher/apps/:appId/health` |
+| GET | `/v1/launcher/apps/:appId/logs` |
+| GET | `/v1/launcher/apps/:appId/metrics` |
+| GET | `/v1/launcher/apps/:appId/events` |
+| POST | `/internal/launcher/handoff/consume` |
+
 Studio (session cookie or DevSpace bearer token, `devboxEnabled` required). Stream GET uses the short-lived ticket as the credential.
 
 | Method | Path |

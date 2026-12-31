@@ -1,0 +1,15 @@
+# Per-user /workspaces volume. Render USER_ID before apply. Access is ReadWriteMany.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: user-USER_ID-workspaces
+  namespace: devspace
+  labels:
+    devspace.io/user: USER_ID
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: longhorn-rwx
+  resources:
+    requests:
+      storage: 40Gi

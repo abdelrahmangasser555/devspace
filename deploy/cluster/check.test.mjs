@@ -37,6 +37,29 @@ test("Longhorn V1 storage is 2 replicas and ReadWriteOnce", () => {
   assert.match(pvc, /longhorn-rwo/);
 });
 
+test("workspaces volume is Longhorn RWX mounted at /workspaces", () => {
+  const storage = read("longhorn/storageclass-rwx.yaml");
+  assert.match(storage, /name: longhorn-rwx/);
+  assert.match(storage, /numberOfReplicas: "2"/);
+  const pvc = read("longhorn/workspaces-pvc.yaml");
+  assert.match(pvc, /ReadWriteMany/);
+  assert.match(pvc, /longhorn-rwx/);
+  const rendered = renderUserPods({
+    userId: "usr_123",
+    nodeName: "roushdy-pc-1",
+    secretName: "dsp-usr-123",
+  });
+  assert.match(rendered.workspaces, /user-usr_123-workspaces/);
+  assert.match(rendered.t3code, /mountPath: \/workspaces/);
+  assert.match(rendered.openbot, /mountPath: \/workspaces/);
+  assert.match(rendered.t3code, /DEVSPACE_SKILLS_DIR/);
+  assert.match(rendered.openbot, /DEVSPACE_BRAIN_DIR/);
+  assert.match(rendered.t3code, /path: \/health/);
+  assert.match(rendered.openbot, /workingDir: \/workspaces/);
+  assert.match(rendered.t3code, /memory: "512Mi"/);
+  assert.match(rendered.t3code, /memory: "2Gi"/);
+});
+
 test("Kata runtime class is required for user pods", () => {
   const runtime = read("kata/runtimeclass.yaml");
   assert.match(runtime, /name: kata/);

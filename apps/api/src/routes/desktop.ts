@@ -12,6 +12,7 @@ import {
   type RolePreset,
 } from "../rbac.js";
 import type { AppContext } from "../context.js";
+import { listApps } from "../launcher/supervisor.js";
 
 const PROVIDERS = [
   { id: "anthropic", key: "claude", label: "Claude" },
@@ -332,10 +333,13 @@ export function registerDesktopRoutes({ app, pool, auth }: AppContext) {
       })),
       github: { connected: Boolean(github.rowCount), login: github.rowCount ? user.email : null },
       mcpServers: mcp.rows.map((row) => ({ id: row.id, name: row.name, kind: row.kind, status: "connected" })),
-      bridges: [
-        { id: "g3-code", name: "G3 Code", status: "unavailable", detail: "Native launcher is not wired yet" },
-        { id: "openbot", name: "Devsist", status: "unavailable", detail: "Native launcher is not wired yet" },
-      ],
+      bridges: (await listApps(user.id)).map((app) => ({
+        id: app.id,
+        name: app.name,
+        status: app.ready ? "ready" : app.state,
+        detail: app.lastError,
+        origin: app.origin,
+      })),
     };
   });
 

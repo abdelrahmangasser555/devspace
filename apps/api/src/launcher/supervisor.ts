@@ -1,0 +1,641 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import type { Pool } from "pg";
+import { newId } from "@devspace/db";
+import {
+  LAUNCHER_APP_IDS,
+  LAUNCHER_LIMITS,
+  launcherAppName,
+  type LauncherAppId,
+  type LauncherAppStatus,
+  type LauncherHandoff,
+  type LauncherOpenRequest,
+  type LauncherState,
+} from "@devspace/contracts";
+import { utcDay } from "@devspace/brain-kit";
+import { appendBrainLog } from "../brain/workspace.js";
+import {
+  backoffMs,
+  binaryFor,
+  executorMode,
+  frameAncestors,
+  idleTimeoutMs,
+  maxRestarts,
+  preferredPort,
+  readyTimeoutMs,
+  spawnEnv,
+  versionFor,
+} from "./apps.js";
+import { emitLauncherEvent } from "./events.js";
+import { LauncherError } from "./error.js";
+import { issueHandoff, mintHandoffTicket } from "./handoff.js";
+import { allocatePort } from "./ports.js";
+import { processAlive, rssBytesForPid } from "./ram.js";
+import { redactLauncherSecrets } from "./redact.js";
+import { insertAudit, insertHandoff, insertSession, writeSession } from "./store.js";
+import { workspaceRootFor } from "./paths.js";
+
+const FIXTURE = fileURLToPath(new URL("./fixture-app.mjs", import.meta.url));
+
+export type K8sApplicator = {
+  apply(input: { userId: string; appId: LauncherAppId }): Promise<{ origin: string; pid?: number | null }>;
+  remove(input: { userId: string; appId: LauncherAppId }): Promise<void>;
+};
+
+type Runtime = {
+  userId: string;
+  userName: string;
+  appId: LauncherAppId;
+  sessionId: string;
+  state: LauncherState;
+  port: number | null;
+  origin: string | null;
+  pid: number | null;
+  child: ChildProcess | null;
+  tokenDir: string | null;
+  restartCount: number;
+  lastError: string | null;
+  logs: string[];
+  lastActivityAt: number;
+  idleTimer: ReturnType<typeof setTimeout> | null;
+  restartTimer: ReturnType<typeof setTimeout> | null;
+  stopping: boolean;
+  version: string;
+  lastOpen: LauncherOpenRequest | null;
+  idleMs: number;
+};
+
+const runtimes = new Map<string, Runtime>();
+const crashedAt = new Map<string, LauncherAppStatus>();
+const startLocks = new Map<string, Promise<{ app: LauncherAppStatus; handoff: LauncherHandoff }>>();
+let poolRef: Pool | null = null;
+let k8sApplicator: K8sApplicator | null = null;
+
+function rk(userId: string, appId: LauncherAppId): string {
+  return `${userId}:${appId}`;
+}
+
+export function setLauncherPool(pool: Pool | null): void {
+  poolRef = pool;
+}
+
+export function setLauncherK8sApplicator(applicator: K8sApplicator | null): void {
+  k8sApplicator = applicator;
+}
+
+export function launcherIdleSnapshot(): {
+  running: number;
+  pids: number[];
+  timers: number;
+  hasInterval: boolean;
+  listeners?: number;
+} {
+  let timers = 0;
+  const pids: number[] = [];
+  for (const rt of runtimes.values()) {
+    if (rt.idleTimer) timers += 1;
+    if (rt.restartTimer) timers += 1;
+    if (rt.pid) pids.push(rt.pid);
+  }
+  return { running: runtimes.size, pids, timers, hasInterval: false };
+}
+
+export function stopLauncherSupervisor(): void {
+  for (const rt of [...runtimes.values()]) {
+    rt.stopping = true;
+    clearTimers(rt);
+    killChild(rt);
+  }
+  runtimes.clear();
+  crashedAt.clear();
+  startLocks.clear();
+  poolRef = null;
+}
+
+function clearTimers(rt: Runtime): void {
+  if (rt.idleTimer) {
+    clearTimeout(rt.idleTimer);
+    rt.idleTimer = null;
+  }
+  if (rt.restartTimer) {
+    clearTimeout(rt.restartTimer);
+    rt.restartTimer = null;
+  }
+}
+
+function pushLog(rt: Runtime, line: string): void {
+  const redacted = redactLauncherSecrets(line.replace(/\n+$/, ""));
+  if (!redacted) return;
+  rt.logs.push(redacted);
+  if (rt.logs.length > LAUNCHER_LIMITS.logLines) rt.logs.splice(0, rt.logs.length - LAUNCHER_LIMITS.logLines);
+}
+
+export function runtimeLogs(userId: string, appId: LauncherAppId, lines = 100): string[] {
+  const rt = runtimes.get(rk(userId, appId));
+  if (!rt) return [];
+  return rt.logs.slice(-Math.min(LAUNCHER_LIMITS.logLines, Math.max(1, lines)));
+}
+
+function statusOf(rt: Runtime | undefined, appId: LauncherAppId): LauncherAppStatus {
+  const idle = idleTimeoutMs();
+  if (!rt) {
+    return {
+      id: appId,
+      name: launcherAppName(appId),
+      state: "stopped",
+      sessionId: null,
+      origin: null,
+      embedUrl: null,
+      port: null,
+      pid: null,
+      version: versionFor(appId),
+      ready: false,
+      lastError: null,
+      restartCount: 0,
+      rssBytes: null,
+      lastActivityAt: null,
+      idleTimeoutMs: idle,
+    };
+  }
+  return {
+    id: rt.appId,
+    name: launcherAppName(rt.appId),
+    state: rt.state,
+    sessionId: rt.sessionId,
+    origin: rt.origin,
+    embedUrl: rt.origin ? `${rt.origin}/` : null,
+    port: rt.port,
+    pid: rt.pid,
+    version: rt.version,
+    ready: rt.state === "ready",
+    lastError: rt.lastError,
+    restartCount: rt.restartCount,
+    rssBytes: null,
+    lastActivityAt: new Date(rt.lastActivityAt).toISOString(),
+    idleTimeoutMs: rt.idleMs,
+  };
+}
+
+function publish(rt: Runtime): LauncherAppStatus {
+  const status = statusOf(rt, rt.appId);
+  emitLauncherEvent(rt.userId, rt.appId, status);
+  return status;
+}
+
+function armIdle(rt: Runtime): void {
+  if (rt.idleTimer) clearTimeout(rt.idleTimer);
+  rt.idleTimer = setTimeout(() => {
+    rt.idleTimer = null;
+    void stopApp(rt.userId, rt.appId, { reason: "idle" }).catch(() => undefined);
+  }, rt.idleMs);
+}
+
+export function touchRuntime(userId: string, appId: LauncherAppId): void {
+  const rt = runtimes.get(rk(userId, appId));
+  if (!rt || rt.state === "stopped" || rt.state === "stopping") return;
+  rt.lastActivityAt = Date.now();
+  armIdle(rt);
+}
+
+async function persist(rt: Runtime, extra: { readyAt?: Date; stoppedAt?: Date; rss?: number | null; touch?: boolean } = {}): Promise<void> {
+  if (!poolRef) return;
+  await writeSession(poolRef, rt.sessionId, {
+    state: rt.state,
+    port: rt.port,
+    origin: rt.origin,
+    pid: rt.pid,
+    restartCount: rt.restartCount,
+    lastError: rt.lastError,
+    rssBytes: extra.rss ?? null,
+    readyAt: extra.readyAt ?? null,
+    stoppedAt: extra.stoppedAt ?? null,
+    touch: extra.touch,
+  });
+}
+
+async function brainEvent(rt: Runtime, phase: "start" | "stop"): Promise<void> {
+  if (!poolRef) return;
+  try {
+    await appendBrainLog(poolRef, { id: rt.userId, name: rt.userName }, {
+      day: utcDay(),
+      kind: rt.appId === "g3-code" ? "g3_session" : "harness",
+      source: "system",
+      body: `${launcherAppName(rt.appId)} session ${phase}.`,
+      metadata: { appId: rt.appId, sessionId: rt.sessionId, phase },
+      idempotencyKey: `${rt.sessionId}:${phase}`,
+    });
+  } catch {
+    // Volume or index may be unavailable; launcher still proceeds.
+  }
+}
+
+async function probeReady(origin: string, timeoutMs: number): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(`${origin}/health`, { signal: AbortSignal.timeout(250) });
+      if (response.ok) return true;
+    } catch {
+      // not yet
+    }
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  return false;
+}
+
+async function ensureWorkspace(userId: string): Promise<string> {
+  const root = workspaceRootFor(userId);
+  await mkdir(path.join(root, ".devspace", "skills"), { recursive: true });
+  await mkdir(path.join(root, ".devspace", "brain"), { recursive: true });
+  return root;
+}
+
+async function writeTokenFile(ticket: string): Promise<{ dir: string; file: string }> {
+  const created = await mkdtemp(path.join(os.tmpdir(), "devspace-handoff-"));
+  const file = path.join(created, "token");
+  await writeFile(file, ticket, { mode: 0o600 });
+  return { dir: created, file };
+}
+
+function killChild(rt: Runtime): void {
+  if (rt.child && !rt.child.killed) {
+    try {
+      rt.child.kill("SIGTERM");
+    } catch {
+      // ignore
+    }
+    const child = rt.child;
+    setTimeout(() => {
+      if (!child.killed) {
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          // ignore
+        }
+      }
+    }, LAUNCHER_LIMITS.stopWaitMs).unref?.();
+  }
+  rt.child = null;
+  rt.pid = null;
+}
+
+async function spawnLocal(rt: Runtime, ticket: string): Promise<void> {
+  const cwd = await ensureWorkspace(rt.userId);
+  const port = await allocatePort(preferredPort(rt.appId));
+  const origin = `http://127.0.0.1:${port}`;
+  const token = await writeTokenFile(ticket);
+  rt.tokenDir = token.dir;
+  rt.port = port;
+  rt.origin = origin;
+  const bin = binaryFor(rt.appId);
+  const command = bin ?? process.execPath;
+  const args = bin ? [] : [FIXTURE];
+  const env = spawnEnv({
+    userId: rt.userId,
+    appId: rt.appId,
+    origin,
+    port,
+    tokenFile: token.file,
+    token: ticket,
+  });
+  const child = spawn(command, args, {
+    cwd,
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  rt.child = child;
+  rt.pid = child.pid ?? null;
+  child.stdout?.on("data", (buf: Buffer) => pushLog(rt, buf.toString("utf8")));
+  child.stderr?.on("data", (buf: Buffer) => pushLog(rt, buf.toString("utf8")));
+  child.on("exit", (code, signal) => {
+    pushLog(rt, `exit code=${code ?? "null"} signal=${signal ?? "null"}`);
+    if (rt.stopping) return;
+    void onUnexpectedExit(rt);
+  });
+}
+
+async function spawnK8s(rt: Runtime): Promise<void> {
+  if (!k8sApplicator) {
+    throw new LauncherError("unready", "Kubernetes applicator is not configured.", 503);
+  }
+  const applied = await k8sApplicator.apply({ userId: rt.userId, appId: rt.appId });
+  rt.origin = applied.origin;
+  rt.pid = applied.pid ?? null;
+  const url = new URL(applied.origin);
+  rt.port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
+}
+
+async function onUnexpectedExit(rt: Runtime): Promise<void> {
+  if (rt.stopping || !runtimes.has(rk(rt.userId, rt.appId))) return;
+  rt.child = null;
+  rt.pid = null;
+  rt.state = "unhealthy";
+  rt.lastError = "process exited";
+  publish(rt);
+  await persist(rt);
+  if (rt.restartCount >= maxRestarts()) {
+    rt.state = "crashed";
+    publish(rt);
+    await persist(rt);
+    await cleanupRuntime(rt, { crashed: true });
+    return;
+  }
+  const delay = Math.min(LAUNCHER_LIMITS.backoffCapMs, backoffMs() * 2 ** rt.restartCount);
+  rt.restartCount += 1;
+  pushLog(rt, `restart scheduled in ${delay}ms attempt=${rt.restartCount}`);
+  rt.restartTimer = setTimeout(() => {
+    rt.restartTimer = null;
+    void restartRuntime(rt);
+  }, delay);
+}
+
+async function restartRuntime(rt: Runtime): Promise<void> {
+  if (rt.stopping) return;
+  const ticket = `dsh_restart_${newId("rst")}`;
+  try {
+    rt.state = "starting";
+    publish(rt);
+    if (executorMode() === "inline") {
+      rt.origin = `http://127.0.0.1:${preferredPort(rt.appId)}`;
+      rt.port = preferredPort(rt.appId);
+      rt.state = "ready";
+      publish(rt);
+      await persist(rt, { readyAt: new Date(), touch: true });
+      return;
+    }
+    if (executorMode() === "k8s") {
+      await spawnK8s(rt);
+    } else {
+      await spawnLocal(rt, ticket);
+    }
+    const ok = rt.origin ? await probeReady(rt.origin, readyTimeoutMs()) : false;
+    if (!ok) throw new LauncherError("unready", "App did not become ready.", 503);
+    rt.state = "ready";
+    rt.lastError = null;
+    armIdle(rt);
+    publish(rt);
+    await persist(rt, { readyAt: new Date(), rss: await rssBytesForPid(rt.pid), touch: true });
+  } catch (err) {
+    rt.lastError = err instanceof Error ? err.message : "restart failed";
+    await onUnexpectedExit(rt);
+  }
+}
+
+async function cleanupRuntime(rt: Runtime, opts: { crashed?: boolean } = {}): Promise<void> {
+  clearTimers(rt);
+  rt.stopping = true;
+  if (executorMode() === "k8s" && k8sApplicator) {
+    await k8sApplicator.remove({ userId: rt.userId, appId: rt.appId }).catch(() => undefined);
+  }
+  killChild(rt);
+  if (rt.tokenDir) {
+    await rm(rt.tokenDir, { recursive: true, force: true }).catch(() => undefined);
+    rt.tokenDir = null;
+  }
+  const still = processAlive(rt.pid);
+  if (still) {
+    try {
+      process.kill(rt.pid!, "SIGKILL");
+    } catch {
+      // ignore
+    }
+  }
+  rt.pid = null;
+  rt.child = null;
+  if (!opts.crashed) rt.state = "stopped";
+  rt.origin = opts.crashed ? rt.origin : null;
+  publish(rt);
+  await persist(rt, { stoppedAt: new Date() });
+  await brainEvent(rt, "stop");
+  if (poolRef) {
+    await insertAudit(poolRef, {
+      actorUserId: rt.userId,
+      userId: rt.userId,
+      appId: rt.appId,
+      action: opts.crashed ? "crashed" : "stop",
+      detail: { sessionId: rt.sessionId },
+    });
+  }
+  const key = rk(rt.userId, rt.appId);
+  if (opts.crashed) crashedAt.set(key, statusOf(rt, rt.appId));
+  else crashedAt.delete(key);
+  runtimes.delete(key);
+}
+
+async function startLocked(
+  userId: string,
+  userName: string,
+  appId: LauncherAppId,
+  opts: { open?: LauncherOpenRequest; retry?: boolean },
+): Promise<{ app: LauncherAppStatus; handoff: LauncherHandoff }> {
+  const existing = runtimes.get(rk(userId, appId));
+  if (!existing && crashedAt.has(rk(userId, appId)) && !opts.retry) {
+    throw new LauncherError("crashed", "App crashed. Retry to start again.", 409);
+  }
+  if (existing && (existing.state === "ready" || existing.state === "starting" || existing.state === "unhealthy")) {
+    if (existing.state === "ready") {
+      touchRuntime(userId, appId);
+      if (opts.open) await forwardOpen(existing, opts.open);
+      if (!poolRef) throw new LauncherError("unready", "Launcher database is not ready.", 503);
+      const handoff = await issueHandoff(poolRef, {
+        sessionId: existing.sessionId,
+        userId,
+        appId,
+        origin: existing.origin ?? `http://127.0.0.1:${existing.port ?? preferredPort(appId)}`,
+      });
+      const rss = await rssBytesForPid(existing.pid);
+      await persist(existing, { rss, touch: true });
+      return { app: { ...statusOf(existing, appId), rssBytes: rss }, handoff };
+    }
+  }
+  if (existing?.state === "crashed" && !opts.retry) {
+    throw new LauncherError("crashed", "App crashed. Retry to start again.", 409);
+  }
+  if (existing) {
+    await cleanupRuntime(existing);
+  }
+
+  if (!poolRef) throw new LauncherError("unready", "Launcher database is not ready.", 503);
+  const sessionId = newId("lns");
+  const rt: Runtime = {
+    userId,
+    userName,
+    appId,
+    sessionId,
+    state: "starting",
+    port: null,
+    origin: null,
+    pid: null,
+    child: null,
+    tokenDir: null,
+    restartCount: 0,
+    lastError: null,
+    logs: [],
+    lastActivityAt: Date.now(),
+    idleTimer: null,
+    restartTimer: null,
+    stopping: false,
+    version: versionFor(appId),
+    lastOpen: opts.open ?? null,
+    idleMs: idleTimeoutMs(),
+  };
+  crashedAt.delete(rk(userId, appId));
+  runtimes.set(rk(userId, appId), rt);
+  await insertSession(poolRef, {
+    id: sessionId,
+    userId,
+    appId,
+    state: "starting",
+    port: null,
+    origin: null,
+    pid: null,
+    executor: executorMode(),
+    version: rt.version,
+  });
+  publish(rt);
+
+  const minted = mintHandoffTicket();
+  try {
+    if (executorMode() === "inline") {
+      rt.port = preferredPort(appId);
+      rt.origin = `http://127.0.0.1:${rt.port}`;
+    } else if (executorMode() === "k8s") {
+      await spawnK8s(rt);
+    } else {
+      await spawnLocal(rt, minted.ticket);
+    }
+    const origin = rt.origin ?? `http://127.0.0.1:${preferredPort(appId)}`;
+    const expiresAt = new Date(Date.now() + LAUNCHER_LIMITS.handoffTtlMs);
+    await insertHandoff(poolRef, {
+      sessionId,
+      userId,
+      appId,
+      tokenHash: minted.hash,
+      origin,
+      expiresAt,
+    });
+    const handoff: LauncherHandoff = {
+      ticket: minted.ticket,
+      expiresAt: expiresAt.toISOString(),
+      origin,
+      embedUrl: `${origin}/`,
+      frameAncestors: frameAncestors(),
+      header: { name: "Authorization", value: `Bearer ${minted.ticket}` },
+    };
+    const ready =
+      executorMode() === "inline" ? true : rt.origin ? await probeReady(rt.origin, readyTimeoutMs()) : false;
+    if (!ready) throw new LauncherError("unready", "App did not become ready in time.", 503);
+    rt.state = "ready";
+    rt.lastError = null;
+    armIdle(rt);
+    if (opts.open) await forwardOpen(rt, opts.open);
+    const rss = await rssBytesForPid(rt.pid);
+    await persist(rt, { readyAt: new Date(), rss, touch: true });
+    await insertAudit(poolRef, {
+      actorUserId: userId,
+      userId,
+      appId,
+      action: "start",
+      detail: { sessionId, origin: rt.origin },
+    });
+    await brainEvent(rt, "start");
+    const app = { ...publish(rt), rssBytes: rss };
+    return { app, handoff };
+  } catch (err) {
+    rt.lastError = err instanceof Error ? err.message : "start failed";
+    rt.state = "crashed";
+    publish(rt);
+    await persist(rt, { stoppedAt: new Date() });
+    await cleanupRuntime(rt, { crashed: true });
+    if (err instanceof LauncherError) throw err;
+    throw new LauncherError("unready", rt.lastError, 503);
+  }
+}
+
+async function forwardOpen(rt: Runtime, open: LauncherOpenRequest): Promise<void> {
+  rt.lastOpen = open;
+  if (!rt.origin || rt.state !== "ready") return;
+  try {
+    await fetch(`${rt.origin}/open`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(open),
+      signal: AbortSignal.timeout(1000),
+    });
+  } catch {
+    pushLog(rt, "open forward failed");
+  }
+}
+
+export async function startApp(
+  userId: string,
+  userName: string,
+  appId: LauncherAppId,
+  opts: { open?: LauncherOpenRequest; retry?: boolean } = {},
+): Promise<{ app: LauncherAppStatus; handoff: LauncherHandoff }> {
+  const key = rk(userId, appId);
+  const pending = startLocks.get(key);
+  if (pending) return pending;
+  const work = startLocked(userId, userName, appId, opts).finally(() => {
+    startLocks.delete(key);
+  });
+  startLocks.set(key, work);
+  return work;
+}
+
+export async function stopApp(userId: string, appId: LauncherAppId, _opts: { reason?: string } = {}): Promise<LauncherAppStatus> {
+  const rt = runtimes.get(rk(userId, appId));
+  if (!rt) {
+    crashedAt.delete(rk(userId, appId));
+    return statusOf(undefined, appId);
+  }
+  rt.stopping = true;
+  rt.state = "stopping";
+  publish(rt);
+  await cleanupRuntime(rt);
+  return statusOf(runtimes.get(rk(userId, appId)), appId);
+}
+
+export async function statusApp(userId: string, appId: LauncherAppId): Promise<LauncherAppStatus> {
+  const rt = runtimes.get(rk(userId, appId));
+  if (!rt) {
+    return crashedAt.get(rk(userId, appId)) ?? statusOf(undefined, appId);
+  }
+  const status = statusOf(rt, appId);
+  if (rt.pid) status.rssBytes = await rssBytesForPid(rt.pid);
+  return status;
+}
+
+export async function listApps(userId: string): Promise<LauncherAppStatus[]> {
+  return Promise.all(LAUNCHER_APP_IDS.map((id) => statusApp(userId, id)));
+}
+
+export async function openApp(userId: string, appId: LauncherAppId, open: LauncherOpenRequest): Promise<LauncherAppStatus> {
+  const rt = runtimes.get(rk(userId, appId));
+  if (!rt || rt.state !== "ready") {
+    throw new LauncherError("unready", "App is not running.", 503);
+  }
+  touchRuntime(userId, appId);
+  await forwardOpen(rt, open);
+  return statusOf(rt, appId);
+}
+
+export async function metricsApp(userId: string, appId: LauncherAppId): Promise<{
+  rssBytes: number | null;
+  pid: number | null;
+  idle: boolean;
+}> {
+  const rt = runtimes.get(rk(userId, appId));
+  if (!rt) return { rssBytes: null, pid: null, idle: true };
+  return { rssBytes: await rssBytesForPid(rt.pid), pid: rt.pid, idle: false };
+}
+
+export function lastOpenFor(userId: string, appId: LauncherAppId): LauncherOpenRequest | null {
+  return runtimes.get(rk(userId, appId))?.lastOpen ?? null;
+}
+
+export { statusOf };

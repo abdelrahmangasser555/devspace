@@ -178,7 +178,7 @@ API 3001, AI proxy 8080, mock CLIProxyAPI 8317, test-echo 3100, admin-control 31
 
 ## Where new code goes
 
-- HTTP API, sessions, permissions: `apps/api`, in the area route file named by `docs/parallel-work.md`. Devbox-control routes are `apps/api/src/routes/admin-*.ts`. Servers work also uses `src/routes/servers-*.ts` and `src/routes/analytics-*.ts`, registered from `src/routes/servers.ts`. Connections routes are `src/routes/connections-crud.ts`, `src/routes/connections-internal.ts`, and `src/routes/harness-token.ts`.
+- HTTP API, sessions, permissions: `apps/api`, in the area route file named by `docs/parallel-work.md`. Devbox-control routes are `apps/api/src/routes/admin-*.ts`. Servers work also uses `src/routes/servers-*.ts` and `src/routes/analytics-*.ts`, registered from `src/routes/servers.ts`. Connections routes are `src/routes/connections-crud.ts`, `src/routes/connections-internal.ts`, and `src/routes/harness-token.ts`. G3 Code / Devsist launcher routes are `src/routes/launcher.ts`.
 - AI streaming and allowances: `apps/ai-proxy`
 - Admin screens: `apps/admin-desktop`, after the owner approves the design
 - Dev-box screens: `apps/dev-box`, after the owner approves the design
@@ -207,6 +207,7 @@ API 3001, AI proxy 8080, mock CLIProxyAPI 8317, test-echo 3100, admin-control 31
 | 050-059 | Skills library and marketplace | 050 |
 | 060-069 | Personal brain | 060 |
 | 070-079 | Studio (video, presentations, finance) | 070 |
+| 080-089 | Native G3 Code / Devsist launcher | 080 |
 
 Never edit an applied migration. Add a new file in your area's range. See `packages/db/migrations/README.md`.
 
