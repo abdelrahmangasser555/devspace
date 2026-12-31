@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-// Flag unknown licences. buffers@0.1.1 is called out when present (historically UNKNOWN).
+// Flag unknown licences. exceljs@4.4.0 used to pull unzipper@0.10 → buffers@0.1.1
+// (pnpm reports UNKNOWN). The root pnpm override pins unzipper@0.12.5, which dropped
+// that package. If buffers@0.1.1 reappears, --strict still fails.
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

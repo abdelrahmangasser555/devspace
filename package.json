@@ -6,7 +6,10 @@
   "pnpm": {
     "onlyBuiltDependencies": [
       "esbuild"
-    ]
+    ],
+    "overrides": {
+      "unzipper": "0.12.5"
+    }
   },
   "scripts": {
     "dev": "node scripts/dev.mjs",
