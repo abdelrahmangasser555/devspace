@@ -37,11 +37,9 @@ import { brainFolderLabel } from "./brain-label.js";
 import { devBoxApps, devBoxPolicy, type ConnectionsResponse, type UsageHistory, type UsageSummary, type Workspace } from "./desktop-apps.js";
 import {
   getLauncherSnapshot,
-  openInLauncherApp,
+  openExternalLauncherWindow,
   refreshLauncherList,
   requestOpenLauncherApp,
-  restartLauncherAppAction,
-  startLauncherAppAction,
   stopLauncherAppAction,
   subscribeLauncherOpenIntent,
   subscribeLauncherStore,
@@ -162,17 +160,16 @@ export function App() {
 
   useEffect(() => {
     return subscribeLauncherOpenIntent((intent) => {
-      setLauncherLogsFor(intent.viewLogs ? intent.appId : null);
-      setOpenAppRequest((cur) => ({ id: intent.appId, nonce: (cur?.nonce ?? 0) + 1 }));
-      if (intent.restart) {
-        void restartLauncherAppAction(intent.appId);
-      } else if (intent.open) {
-        void openInLauncherApp(intent.appId, intent.open);
-      } else if (intent.retry) {
-        void startLauncherAppAction(intent.appId, { retry: true });
-      } else if (!intent.viewLogs) {
-        void startLauncherAppAction(intent.appId);
+      if (intent.viewLogs || intent.showCard) {
+        setLauncherLogsFor(intent.viewLogs ? intent.appId : null);
+        setOpenAppRequest((cur) => ({ id: intent.appId, nonce: (cur?.nonce ?? 0) + 1 }));
+        return;
       }
+      void openExternalLauncherWindow(intent.appId, {
+        open: intent.open,
+        retry: intent.retry,
+        restart: intent.restart,
+      });
     });
   }, []);
 
@@ -189,6 +186,10 @@ export function App() {
     }
     return count;
   }, [launcherSnapshot]);
+
+  const handleOpenAppChange = useCallback((id: string | null) => {
+    if (id !== null && id !== "g3-code" && id !== "openbot") setLauncherLogsFor(null);
+  }, []);
 
   const anyLauncherCrashed = useMemo(
     () => launcherSnapshot["g3-code"].status?.state === "crashed" || launcherSnapshot.openbot.status?.state === "crashed",
@@ -271,10 +272,13 @@ export function App() {
       policy={policy ?? devBoxPolicy(state.user.regionId)}
       dockAppStates={dockAppStates}
       dockContextMenu={dockContextMenu}
-      openAppRequest={openAppRequest}
-      onOpenAppChange={(id) => {
-        if (id !== "g3-code" && id !== "openbot") setLauncherLogsFor(null);
+      onLaunchExternal={(app) => {
+        if (app.id === "g3-code" || app.id === "openbot") {
+          void openExternalLauncherWindow(app.id);
+        }
       }}
+      openAppRequest={openAppRequest}
+      onOpenAppChange={handleOpenAppChange}
       userName={state.user.name}
       widgetData={widgets}
       onSignOut={() => void run(signOut)}

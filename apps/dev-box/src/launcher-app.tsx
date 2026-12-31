@@ -1,16 +1,15 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { DevsistLogo, G3CodeLogo, playHaptic } from "@devspace/ui";
 import { launcherAppName, type LauncherAppId } from "@devspace/contracts";
 import {
-  assertSafeEmbedUrl,
   getLauncherSnapshot,
+  getNativeAppPath,
   launcherClient,
+  openExternalLauncherWindow,
   refreshLauncherApp,
-  restartLauncherAppAction,
-  startLauncherAppAction,
+  setNativeAppPath,
   stopLauncherAppAction,
   subscribeLauncherStore,
-  touchLauncherAppAction,
 } from "./launcher-bridge.js";
 import "./launcher-app.css";
 
@@ -21,7 +20,8 @@ function formatBytes(bytes: number | null | undefined): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function stateLabel(state: string): string {
+function stateLabel(state: string, installed: boolean): string {
+  if (!installed) return "Not installed";
   if (state === "ready") return "Running";
   if (state === "starting") return "Starting…";
   if (state === "stopping") return "Stopping…";
@@ -40,57 +40,19 @@ export function LauncherAppWindow(props: {
   const entry = snapshot[appId];
   const status = entry.status;
   const state = status?.state ?? "stopped";
+  const installed = status?.installed !== false && entry.error?.code !== "not_installed";
   const name = launcherAppName(appId);
 
   const [logsOpen, setLogsOpen] = useState(Boolean(props.initialShowLogs));
   const [logs, setLogs] = useState<string[]>([]);
   const [logsLoading, setLogsLoading] = useState(false);
-  const [splashStep, setSplashStep] = useState(1);
-  const [busyAction, setBusyAction] = useState<"restart" | "stop" | null>(null);
-  const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  const startedOnceRef = useRef(false);
+  const [busyAction, setBusyAction] = useState<"open" | "restart" | "stop" | "check" | null>(null);
+  const [nativePath, setNativePath] = useState(() => getNativeAppPath(appId));
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
-  // Sync logs drawer if caller toggled it from context menu
   useEffect(() => {
     if (props.initialShowLogs) setLogsOpen(true);
   }, [props.initialShowLogs]);
-
-  // Auto-start when opened if stopped (single-instance deduplicated in launcher-bridge)
-  useEffect(() => {
-    if (startedOnceRef.current) return;
-    startedOnceRef.current = true;
-    if (!status || status.state === "stopped") {
-      void startLauncherAppAction(appId);
-    } else if (status.state === "ready" && !entry.handoff) {
-      // Already running from an earlier session: fetch a fresh short-lived handoff
-      void startLauncherAppAction(appId);
-    }
-  }, [appId, status, entry.handoff]);
-
-  // Progress steps animation while starting
-  useEffect(() => {
-    if (state !== "starting") {
-      setSplashStep(1);
-      return;
-    }
-    setSplashStep(1);
-    const t1 = window.setTimeout(() => setSplashStep(2), 350);
-    const t2 = window.setTimeout(() => setSplashStep(3), 900);
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-    };
-  }, [state]);
-
-  // Keep-alive touch while window is focused & visible (paused when hidden or unmounted)
-  useEffect(() => {
-    if (state !== "ready") return;
-    const interval = window.setInterval(() => {
-      if (typeof document !== "undefined" && document.hidden) return;
-      void touchLauncherAppAction(appId);
-    }, 60_000);
-    return () => window.clearInterval(interval);
-  }, [appId, state]);
 
   const loadLogs = useCallback(async () => {
     setLogsLoading(true);
@@ -108,7 +70,6 @@ export function LauncherAppWindow(props: {
     if (logsOpen) void loadLogs();
   }, [logsOpen, loadLogs]);
 
-  const safeEmbedUrl = state === "ready" ? assertSafeEmbedUrl(entry.handoff?.embedUrl ?? status?.embedUrl) : null;
   const openBadge =
     entry.lastOpen?.kind === "chat"
       ? `Chat: ${entry.lastOpen.chatId}`
@@ -116,13 +77,31 @@ export function LauncherAppWindow(props: {
         ? entry.lastOpen.path
         : null;
 
-  const errorCode = entry.error?.code ?? (state === "crashed" ? "crashed" : state === "unhealthy" ? "unready" : null);
+  const errorCode = !installed
+    ? "not_installed"
+    : (entry.error?.code ?? (state === "crashed" ? "crashed" : state === "unhealthy" ? "unready" : null));
+
+  const envDirVar = appId === "g3-code" ? "DEVSPACE_G3_CODE_DIR" : "DEVSPACE_DEVSIST_DIR";
+  const envBinVar = appId === "g3-code" ? "DEVSPACE_G3_CODE_BIN" : "DEVSPACE_DEVSIST_BIN";
+  const defaultSibling = appId === "g3-code" ? "../t3code" : "../openbot";
+
+  async function handleOpenExternal(retry = false) {
+    setBusyAction("open");
+    playHaptic("windowOpen");
+    try {
+      const result = await openExternalLauncherWindow(appId, { retry });
+      if (result.opened) onClose();
+    } finally {
+      setBusyAction(null);
+    }
+  }
 
   async function handleRestart() {
     setBusyAction("restart");
     playHaptic("click");
     try {
-      await restartLauncherAppAction(appId);
+      const result = await openExternalLauncherWindow(appId, { restart: true });
+      if (result.opened) onClose();
     } finally {
       setBusyAction(null);
     }
@@ -138,38 +117,65 @@ export function LauncherAppWindow(props: {
     }
   }
 
-  const logo = appId === "g3-code" ? <G3CodeLogo size={38} /> : <DevsistLogo size={38} />;
+  async function handleCheckAgain() {
+    setBusyAction("check");
+    playHaptic("click");
+    try {
+      await refreshLauncherApp(appId);
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  function handleSaveNativePath(event: React.FormEvent) {
+    event.preventDefault();
+    setNativeAppPath(appId, nativePath);
+    setSavedNotice(nativePath.trim() ? "Saved local native app path." : "Cleared local native app path.");
+    playHaptic("click");
+    window.setTimeout(() => setSavedNotice(null), 3000);
+  }
 
   return (
-    <div className="ds-ln" data-launcher-window={appId} data-launcher-state={state}>
+    <div
+      className="ds-ln ds-ln-compact"
+      data-launcher-window={appId}
+      data-launcher-state={!installed ? "not_installed" : state}
+    >
       <div className="ds-ln-chrome">
         <div className="ds-ln-chrome-left">
-          <span className={`ds-ln-state is-${state}`} data-testid="launcher-state-pill">
-            <span className="ds-ln-state-dot" aria-hidden="true" />
-            {stateLabel(state)}
+          <span className="ds-ln-brand-icon" aria-hidden="true">
+            {appId === "g3-code" ? <G3CodeLogo size={24} /> : <DevsistLogo size={24} />}
           </span>
-          {status?.version ? <span className="ds-ln-meta-pill">{/^\d/.test(status.version) ? `v${status.version}` : status.version}</span> : null}
-          {status?.port ? <span className="ds-ln-meta-pill">:{status.port}</span> : null}
+          <span className={`ds-ln-state is-${!installed ? "crashed" : state}`} data-testid="launcher-state-pill">
+            <span className="ds-ln-state-dot" aria-hidden="true" />
+            {stateLabel(state, installed)}
+          </span>
+          {status?.version ? (
+            <span className="ds-ln-meta-pill">{/^\d/.test(status.version) ? `v${status.version}` : status.version}</span>
+          ) : null}
+          {status?.pid ? <span className="ds-ln-meta-pill">PID {status.pid}</span> : null}
           {status?.rssBytes ? <span className="ds-ln-meta-pill">{formatBytes(status.rssBytes)}</span> : null}
           {openBadge ? (
-            <span className="ds-ln-meta-pill" data-testid="launcher-open-target" title={openBadge}>
+            <span className="ds-ln-meta-pill" title={openBadge} data-testid="launcher-open-target">
               {openBadge}
             </span>
           ) : null}
         </div>
         <div className="ds-ln-chrome-right">
-          <button
-            type="button"
-            className={`ds-ln-btn ${logsOpen ? "is-active" : ""}`}
-            onClick={() => setLogsOpen((v) => !v)}
-            aria-expanded={logsOpen}
-          >
-            {logsOpen ? "Hide logs" : "Logs"}
-          </button>
+          {installed ? (
+            <button
+              type="button"
+              className="ds-ln-btn is-primary"
+              disabled={busyAction !== null}
+              onClick={() => void handleOpenExternal(state === "crashed")}
+            >
+              {entry.windowOpen && state === "ready" ? "Focus external window" : `Open ${name} window`}
+            </button>
+          ) : null}
           <button
             type="button"
             className="ds-ln-btn"
-            disabled={busyAction !== null || state === "starting" || state === "stopping"}
+            disabled={!installed || busyAction !== null || state === "stopped" || state === "stopping"}
             onClick={() => void handleRestart()}
           >
             {busyAction === "restart" ? "Restarting…" : "Restart"}
@@ -185,185 +191,134 @@ export function LauncherAppWindow(props: {
           <button
             type="button"
             className="ds-ln-btn"
-            title="Minimise window (keeps app running in background)"
+            aria-expanded={logsOpen}
             onClick={() => {
-              playHaptic("windowClose");
-              onClose();
+              playHaptic("click");
+              setLogsOpen((v) => !v);
             }}
           >
-            Minimise
+            {logsOpen ? "Hide logs" : "Logs"}
+          </button>
+          <button type="button" className="ds-ln-btn" onClick={onClose}>
+            Close card
           </button>
         </div>
       </div>
 
-      <div className="ds-ln-workspace">
-        {state === "ready" && safeEmbedUrl ? (
-          <iframe
-            ref={iframeRef}
-            className="ds-ln-iframe"
-            src={safeEmbedUrl}
-            title={`${name} workspace`}
-            data-testid="launcher-embed-iframe"
-            sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-downloads allow-modals"
-            onLoad={() => {
-              // Pass short-lived handoff header strictly to the verified app origin (never in URL)
-              const handoff = entry.handoff;
-              if (handoff && iframeRef.current?.contentWindow) {
-                try {
-                  iframeRef.current.contentWindow.postMessage(
-                    { type: "devspace:handoff", header: handoff.header, expiresAt: handoff.expiresAt },
-                    handoff.origin,
-                  );
-                } catch {
-                  // Cross-origin or fixture ignore
-                }
-              }
-            }}
-          />
-        ) : state === "starting" || state === "stopping" ? (
-          <div className="ds-ln-splash" role="status" aria-live="polite" data-testid="launcher-splash">
-            <div className="ds-ln-splash-logo">{logo}</div>
-            <h2 className="ds-ln-splash-title">
-              {state === "stopping" ? `Stopping ${name}…` : `Starting ${name}…`}
-            </h2>
-            <p className="ds-ln-splash-sub">
-              {state === "stopping"
-                ? "Shutting down your private instance cleanly so it uses no memory while idle."
-                : `Preparing your private ${name} runtime and verifying health before opening the window.`}
-            </p>
-            <div className="ds-ln-progress" aria-hidden="true">
-              <div
-                className="ds-ln-progress-bar"
-                style={{ width: state === "stopping" ? "75%" : splashStep === 1 ? "32%" : splashStep === 2 ? "68%" : "90%" }}
-              />
+      <div className="ds-ln-body">
+        {!installed || errorCode === "not_installed" ? (
+          <div className="ds-ln-card ds-ln-setup" role="alert" data-testid="launcher-not-installed">
+            <div className="ds-ln-card-icon" aria-hidden="true">
+              {appId === "g3-code" ? <G3CodeLogo size={46} /> : <DevsistLogo size={46} />}
             </div>
-            {state === "starting" ? (
-              <ul className="ds-ln-steps">
-                <li className={`ds-ln-step ${splashStep >= 1 ? "is-done" : ""}`}>
-                  <span className="ds-ln-step-dot" aria-hidden="true" />
-                  Allocating per-user workspace &amp; skills
-                </li>
-                <li className={`ds-ln-step ${splashStep >= 2 ? "is-done" : "is-current"}`}>
-                  <span className="ds-ln-step-dot" aria-hidden="true" />
-                  Launching {name} service
-                </li>
-                <li className={`ds-ln-step ${splashStep >= 3 ? "is-current" : ""}`}>
-                  <span className="ds-ln-step-dot" aria-hidden="true" />
-                  Waiting for readiness probe
-                </li>
-              </ul>
-            ) : null}
-            {state === "starting" ? (
-              <div className="ds-ln-card-actions">
-                <button type="button" className="ds-ln-btn" onClick={() => void handleStop()}>
-                  Cancel
+            <h2 className="ds-ln-card-title">{name} isn&apos;t installed — set path</h2>
+            <p className="ds-ln-card-copy">
+              {status?.installHint ??
+                `DevSpace looks for ${name} at ${defaultSibling} next to the DevSpace repo. Clone it there, or set ${envDirVar} / ${envBinVar} in your environment.`}
+            </p>
+            <form className="ds-ln-path-form" onSubmit={handleSaveNativePath}>
+              <label className="ds-ln-path-label" htmlFor={`native-path-${appId}`}>
+                Optional local native desktop binary (used by Dev Box desktop):
+              </label>
+              <div className="ds-ln-path-row">
+                <input
+                  id={`native-path-${appId}`}
+                  type="text"
+                  className="ds-ln-path-input"
+                  value={nativePath}
+                  onChange={(e) => setNativePath(e.target.value)}
+                  placeholder={appId === "g3-code" ? "/Applications/G3 Code.app/Contents/MacOS/G3 Code" : "/Applications/Devsist.app/Contents/MacOS/Devsist"}
+                />
+                <button type="submit" className="ds-ln-btn is-primary">
+                  Save path
+                </button>
+                <button
+                  type="button"
+                  className="ds-ln-btn"
+                  disabled={busyAction !== null}
+                  onClick={() => void handleCheckAgain()}
+                >
+                  {busyAction === "check" ? "Checking…" : "Check again"}
                 </button>
               </div>
-            ) : null}
+              {savedNotice ? <p className="ds-ln-saved-note">{savedNotice}</p> : null}
+            </form>
           </div>
-        ) : errorCode === "crashed" || state === "crashed" ? (
-          <div className="ds-ln-card" role="alert" data-testid="launcher-error-crashed">
-            <div className="ds-ln-splash-logo">{logo}</div>
-            <h2 className="ds-ln-splash-title">{name} stopped unexpectedly</h2>
-            <p className="ds-ln-splash-sub">
-              The background process exited{status?.restartCount ? ` after ${status.restartCount} restart attempts` : ""}.
-              Your files in <code>/workspaces</code> are safe.
+        ) : errorCode ? (
+          <div className="ds-ln-card ds-ln-error" role="alert" data-testid="launcher-error-card">
+            <div className="ds-ln-card-icon" aria-hidden="true">
+              {appId === "g3-code" ? <G3CodeLogo size={44} /> : <DevsistLogo size={44} />}
+            </div>
+            <h2 className="ds-ln-card-title">
+              {errorCode === "crashed"
+                ? `${name} stopped unexpectedly`
+                : errorCode === "rate_limited"
+                  ? "Too many start requests"
+                  : errorCode === "sign_in_required"
+                    ? "Sign in required"
+                    : `${name} is not ready`}
+            </h2>
+            <p className="ds-ln-card-copy">
+              {entry.error?.message ?? status?.lastError ?? `${name} could not be reached. Retry to launch a fresh external window.`}
             </p>
-            {status?.lastError || entry.error?.message ? (
-              <div className="ds-ln-error-detail">{status?.lastError ?? entry.error?.message}</div>
-            ) : null}
             <div className="ds-ln-card-actions">
               <button
                 type="button"
                 className="ds-ln-btn is-primary"
-                onClick={() => void startLauncherAppAction(appId, { retry: true })}
+                disabled={busyAction !== null}
+                onClick={() => void handleOpenExternal(true)}
               >
                 Retry
               </button>
-              <button type="button" className="ds-ln-btn" onClick={() => setLogsOpen(true)}>
-                View logs
-              </button>
-            </div>
-          </div>
-        ) : errorCode === "sign_in_required" ? (
-          <div className="ds-ln-card" role="alert" data-testid="launcher-error-signin">
-            <div className="ds-ln-splash-logo">{logo}</div>
-            <h2 className="ds-ln-splash-title">Sign-in required</h2>
-            <p className="ds-ln-splash-sub">
-              Your DevSpace session expired or needs refreshing before {name} can issue a handoff ticket.
-            </p>
-            <div className="ds-ln-card-actions">
-              <button type="button" className="ds-ln-btn is-primary" onClick={() => void startLauncherAppAction(appId, { retry: true })}>
-                Try again
-              </button>
-            </div>
-          </div>
-        ) : errorCode === "rate_limited" ? (
-          <div className="ds-ln-card" role="alert" data-testid="launcher-error-ratelimit">
-            <div className="ds-ln-splash-logo">{logo}</div>
-            <h2 className="ds-ln-splash-title">Too many launch requests</h2>
-            <p className="ds-ln-splash-sub">
-              Please wait a few seconds before launching {name} again.
-            </p>
-            <div className="ds-ln-card-actions">
-              <button type="button" className="ds-ln-btn is-primary" onClick={() => void startLauncherAppAction(appId)}>
-                Try again
-              </button>
-            </div>
-          </div>
-        ) : errorCode === "unready" || state === "unhealthy" ? (
-          <div className="ds-ln-card" role="alert" data-testid="launcher-error-unready">
-            <div className="ds-ln-splash-logo">{logo}</div>
-            <h2 className="ds-ln-splash-title">{name} is not ready yet</h2>
-            <p className="ds-ln-splash-sub">
-              The health probe has not responded yet. You can check again or restart the instance.
-            </p>
-            <div className="ds-ln-card-actions">
-              <button type="button" className="ds-ln-btn is-primary" onClick={() => void refreshLauncherApp(appId)}>
-                Check status
-              </button>
-              <button type="button" className="ds-ln-btn" onClick={() => void handleRestart()}>
-                Restart
-              </button>
-              <button type="button" className="ds-ln-btn" onClick={() => setLogsOpen(true)}>
+              <button
+                type="button"
+                className="ds-ln-btn"
+                onClick={() => setLogsOpen(true)}
+              >
                 View logs
               </button>
             </div>
           </div>
         ) : (
-          <div className="ds-ln-card" data-testid="launcher-stopped-card">
-            <div className="ds-ln-splash-logo">{logo}</div>
-            <h2 className="ds-ln-splash-title">{name} is stopped</h2>
-            <p className="ds-ln-splash-sub">
-              No background process is running, so it uses 0 B of memory. Start it whenever you are ready.
+          <div className="ds-ln-card ds-ln-external-summary" data-testid="launcher-external-card">
+            <div className="ds-ln-card-icon" aria-hidden="true">
+              {appId === "g3-code" ? <G3CodeLogo size={44} /> : <DevsistLogo size={44} />}
+            </div>
+            <h2 className="ds-ln-card-title">
+              {state === "ready"
+                ? `${name} runs in its own window`
+                : `${name} is ${stateLabel(state, installed).toLowerCase()}`}
+            </h2>
+            <p className="ds-ln-card-copy">
+              {state === "ready"
+                ? entry.windowOpen
+                  ? `${name} is open outside Dev Box. Closing its window keeps the process warm; use Stop to shut it down.`
+                  : `The ${name} process is warm in the background. Open its external window to pick up right where you left off.`
+                : `Click Open ${name} window to start the runtime and launch it outside Dev Box.`}
             </p>
             <div className="ds-ln-card-actions">
               <button
                 type="button"
                 className="ds-ln-btn is-primary"
-                onClick={() => void startLauncherAppAction(appId)}
+                disabled={busyAction !== null}
+                onClick={() => void handleOpenExternal(false)}
               >
-                Start {name}
+                {entry.windowOpen && state === "ready" ? "Focus external window" : `Open ${name} window`}
               </button>
             </div>
           </div>
         )}
 
         {logsOpen ? (
-          <section className="ds-ln-logs" aria-label={`${name} logs`} data-testid="launcher-logs-drawer">
+          <section className="ds-ln-logs" aria-label={`${name} logs`}>
             <div className="ds-ln-logs-head">
-              <span className="ds-ln-logs-title">{name} logs (redacted tail)</span>
-              <div className="ds-ln-chrome-right">
-                <button type="button" className="ds-ln-btn" onClick={() => void loadLogs()} disabled={logsLoading}>
-                  {logsLoading ? "Refreshing…" : "Refresh"}
-                </button>
-                <button type="button" className="ds-ln-btn" onClick={() => setLogsOpen(false)}>
-                  Close logs
-                </button>
-              </div>
+              <span>{name} logs (redacted)</span>
+              <button type="button" className="ds-ln-btn" onClick={() => void loadLogs()}>
+                {logsLoading ? "Refreshing…" : "Refresh"}
+              </button>
             </div>
-            <pre className="ds-ln-logs-pre">
-              {logs.length ? logs.join("\n") : logsLoading ? "Loading logs…" : "No log lines recorded yet."}
+            <pre className="ds-ln-logs-pre" data-testid="launcher-logs-output">
+              {logs.length ? logs.join("\n") : "No log lines yet."}
             </pre>
           </section>
         ) : null}

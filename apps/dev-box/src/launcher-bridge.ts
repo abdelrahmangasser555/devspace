@@ -1,10 +1,11 @@
 import { cookieTransport, createLauncherClient } from "@devspace/api-client";
 import type { ApiTransport } from "@devspace/api-client";
-import type {
-  LauncherAppId,
-  LauncherAppStatus,
-  LauncherHandoff,
-  LauncherOpenRequest,
+import {
+  launcherAppName,
+  type LauncherAppId,
+  type LauncherAppStatus,
+  type LauncherHandoff,
+  type LauncherOpenRequest,
 } from "@devspace/contracts";
 import { runningInTauri } from "./runtime.js";
 import { getApiBase, tauriTransport } from "./transport.js";
@@ -20,31 +21,45 @@ export type LauncherEntry = {
   error: LauncherUiError | null;
   lastOpen: LauncherOpenRequest | null;
   startedAtMs: number | null;
+  windowOpen: boolean;
 };
 
 export type LauncherOpenIntent = {
   appId: LauncherAppId;
   open?: LauncherOpenRequest;
   viewLogs?: boolean;
+  showCard?: boolean;
   retry?: boolean;
   restart?: boolean;
+};
+
+export type ExternalWindowResult = {
+  opened: boolean;
+  focused: boolean;
+  created: boolean;
+  mode: "browser_popup" | "webview_window" | "native_binary" | "card_fallback";
 };
 
 const OPEN_EVENT = "devspace:launcher-open";
 const LISTENERS = new Set<() => void>();
 
 const state: Record<LauncherAppId, LauncherEntry> = {
-  "g3-code": { status: null, handoff: null, error: null, lastOpen: null, startedAtMs: null },
-  openbot: { status: null, handoff: null, error: null, lastOpen: null, startedAtMs: null },
+  "g3-code": { status: null, handoff: null, error: null, lastOpen: null, startedAtMs: null, windowOpen: false },
+  openbot: { status: null, handoff: null, error: null, lastOpen: null, startedAtMs: null, windowOpen: false },
 };
 
 const subscriptions = new Map<LauncherAppId, () => void>();
 const inFlightStarts = new Map<LauncherAppId, Promise<LauncherEntry>>();
+const inFlightLaunches = new Map<LauncherAppId, Promise<ExternalWindowResult>>();
+const externalWindows = new Map<LauncherAppId, Window | null>();
+const keepAliveTimers = new Map<LauncherAppId, number>();
+
 let snapshotCache: Record<LauncherAppId, LauncherEntry> = {
   "g3-code": state["g3-code"],
   openbot: state.openbot,
 };
 let visibilityBound = false;
+let tauriEventsBound = false;
 
 function emit() {
   snapshotCache = {
@@ -65,6 +80,30 @@ export function getLauncherSnapshot(): Record<LauncherAppId, LauncherEntry> {
   return snapshotCache;
 }
 
+function nativePathKey(appId: LauncherAppId): string {
+  return `devspace.launcher.nativePath.${appId}`;
+}
+
+export function getNativeAppPath(appId: LauncherAppId): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return window.localStorage.getItem(nativePathKey(appId)) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function setNativeAppPath(appId: LauncherAppId, path: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const clean = path.trim();
+    if (clean) window.localStorage.setItem(nativePathKey(appId), clean);
+    else window.localStorage.removeItem(nativePathKey(appId));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 function webTransport(): ApiTransport {
   return {
     async request(path, init) {
@@ -82,7 +121,7 @@ export function launcherClient() {
   return cachedClient;
 }
 
-/** Reject any embedUrl carrying a secret/token/ticket in query or hash. */
+/** Reject any URL carrying a secret/token/ticket in query or hash. */
 export function assertSafeEmbedUrl(raw: string | null | undefined): string | null {
   if (!raw) return null;
   try {
@@ -110,7 +149,8 @@ function parseLauncherError(err: unknown): LauncherUiError {
     const rawMsg = rec.message ?? rec.body?.error ?? "Request failed.";
     let code = rec.code ?? rec.body?.code ?? null;
     if (!code) {
-      if (status === 401 || /sign.?in|unauthori/i.test(rawMsg)) code = "sign_in_required";
+      if (/isn't installed|not_installed/i.test(rawMsg)) code = "not_installed";
+      else if (status === 401 || /sign.?in|unauthori/i.test(rawMsg)) code = "sign_in_required";
       else if (status === 429 || /rate limit/i.test(rawMsg)) code = "rate_limited";
       else if (/crash/i.test(rawMsg)) code = "crashed";
       else if (/unready|health|not ready/i.test(rawMsg)) code = "unready";
@@ -133,6 +173,37 @@ function stopSubscription(appId: LauncherAppId) {
   }
 }
 
+function stopKeepAlive(appId: LauncherAppId) {
+  const id = keepAliveTimers.get(appId);
+  if (id !== undefined && typeof window !== "undefined") {
+    window.clearInterval(id);
+    keepAliveTimers.delete(appId);
+  }
+}
+
+function startWebKeepAlive(appId: LauncherAppId) {
+  if (typeof window === "undefined") return;
+  stopKeepAlive(appId);
+  const timer = window.setInterval(() => {
+    const win = externalWindows.get(appId);
+    if (!win || win.closed) {
+      externalWindows.delete(appId);
+      if (state[appId].windowOpen) {
+        state[appId] = { ...state[appId], windowOpen: false };
+        emit();
+      }
+      stopKeepAlive(appId);
+      return;
+    }
+    if (state[appId].status?.state !== "ready") {
+      stopKeepAlive(appId);
+      return;
+    }
+    void touchLauncherAppAction(appId);
+  }, 60_000);
+  keepAliveTimers.set(appId, timer);
+}
+
 function ensureVisibilityHandler() {
   if (visibilityBound || typeof document === "undefined") return;
   visibilityBound = true;
@@ -150,6 +221,33 @@ function ensureVisibilityHandler() {
   });
 }
 
+async function ensureTauriWindowListeners(): Promise<void> {
+  if (tauriEventsBound || !runningInTauri()) return;
+  tauriEventsBound = true;
+  try {
+    const { listen } = await import("@tauri-apps/api/event");
+    await listen<{ appId?: LauncherAppId }>("launcher-window-focused", (event) => {
+      const appId = event.payload?.appId;
+      if (appId === "g3-code" || appId === "openbot") {
+        if (!state[appId].windowOpen) {
+          state[appId] = { ...state[appId], windowOpen: true };
+          emit();
+        }
+        void touchLauncherAppAction(appId);
+      }
+    });
+    await listen<{ appId?: LauncherAppId }>("launcher-window-closed", (event) => {
+      const appId = event.payload?.appId;
+      if (appId === "g3-code" || appId === "openbot") {
+        state[appId] = { ...state[appId], windowOpen: false };
+        emit();
+      }
+    });
+  } catch {
+    tauriEventsBound = false;
+  }
+}
+
 function startSubscription(appId: LauncherAppId) {
   ensureVisibilityHandler();
   if (typeof document !== "undefined" && document.hidden) return;
@@ -160,7 +258,12 @@ function startSubscription(appId: LauncherAppId) {
       state[appId] = {
         ...prev,
         status: app,
-        error: app.state === "crashed" ? { code: "crashed", message: app.lastError ?? "The app stopped unexpectedly." } : app.state === "ready" ? null : prev.error,
+        error:
+          app.state === "crashed"
+            ? { code: "crashed", message: app.lastError ?? "The app stopped unexpectedly." }
+            : app.state === "ready"
+              ? null
+              : prev.error,
         startedAtMs: app.state === "ready" ? (prev.startedAtMs ?? Date.now()) : app.state === "stopped" ? null : prev.startedAtMs,
       };
       emit();
@@ -175,6 +278,8 @@ function startSubscription(appId: LauncherAppId) {
 export function stopAllLauncherSubscriptions() {
   stopSubscription("g3-code");
   stopSubscription("openbot");
+  stopKeepAlive("g3-code");
+  stopKeepAlive("openbot");
 }
 
 export async function refreshLauncherList(): Promise<LauncherAppStatus[]> {
@@ -185,7 +290,12 @@ export async function refreshLauncherList(): Promise<LauncherAppStatus[]> {
       state[app.id] = {
         ...prev,
         status: app,
-        error: app.state === "crashed" ? { code: "crashed", message: app.lastError ?? "The app stopped unexpectedly." } : prev.error,
+        error:
+          app.state === "crashed"
+            ? { code: "crashed", message: app.lastError ?? "The app stopped unexpectedly." }
+            : app.installed === false
+              ? { code: "not_installed", message: `${launcherAppName(app.id)} isn't installed — set path` }
+              : prev.error,
         startedAtMs: app.state === "ready" ? (prev.startedAtMs ?? Date.now()) : app.state === "stopped" ? null : prev.startedAtMs,
       };
       if (shouldTrack(app)) startSubscription(app.id);
@@ -205,7 +315,14 @@ export async function refreshLauncherApp(appId: LauncherAppId): Promise<Launcher
     state[appId] = {
       ...prev,
       status: res.app,
-      error: res.app.state === "crashed" ? { code: "crashed", message: res.app.lastError ?? "The app stopped unexpectedly." } : res.app.state === "ready" ? null : prev.error,
+      error:
+        res.app.state === "crashed"
+          ? { code: "crashed", message: res.app.lastError ?? "The app stopped unexpectedly." }
+          : res.app.installed === false
+            ? { code: "not_installed", message: `${launcherAppName(appId)} isn't installed — set path` }
+            : res.app.state === "ready"
+              ? null
+              : prev.error,
     };
     if (shouldTrack(res.app)) startSubscription(appId);
     else stopSubscription(appId);
@@ -224,7 +341,6 @@ export function startLauncherAppAction(
 ): Promise<LauncherEntry> {
   const existing = inFlightStarts.get(appId);
   if (existing && !opts?.retry) {
-    // Deduplicate rapid clicks; if a new deep-link open came in, deliver it after start resolves.
     if (opts?.open) {
       return existing.then(async (entry) => {
         if (entry.status?.state === "ready") {
@@ -246,7 +362,7 @@ export function startLauncherAppAction(
         ? { ...prev.status, state: prev.status.state === "ready" && !opts?.retry ? "ready" : "starting" }
         : {
             id: appId,
-            name: appId === "g3-code" ? "G3 Code" : "Devsist",
+            name: launcherAppName(appId),
             state: "starting",
             sessionId: null,
             origin: null,
@@ -292,7 +408,13 @@ export function startLauncherAppAction(
         status: state[appId].status
           ? {
               ...state[appId].status!,
-              state: parsed.code === "crashed" ? "crashed" : state[appId].status!.state === "starting" ? "stopped" : state[appId].status!.state,
+              installed: parsed.code === "not_installed" ? false : state[appId].status!.installed,
+              state:
+                parsed.code === "crashed"
+                  ? "crashed"
+                  : state[appId].status!.state === "starting"
+                    ? "stopped"
+                    : state[appId].status!.state,
             }
           : null,
       };
@@ -310,6 +432,7 @@ export function startLauncherAppAction(
 
 export async function stopLauncherAppAction(appId: LauncherAppId): Promise<LauncherEntry> {
   stopSubscription(appId);
+  stopKeepAlive(appId);
   const prev = state[appId];
   if (prev.status) {
     state[appId] = { ...prev, status: { ...prev.status, state: "stopping" } };
@@ -317,12 +440,30 @@ export async function stopLauncherAppAction(appId: LauncherAppId): Promise<Launc
   }
   try {
     const res = await launcherClient().stopLauncherApp(appId);
+    const win = externalWindows.get(appId);
+    if (win && !win.closed) {
+      try {
+        win.close();
+      } catch {
+        // ignore cross-origin close restrictions
+      }
+    }
+    externalWindows.delete(appId);
+    if (runningInTauri()) {
+      try {
+        const { invoke } = await import("@tauri-apps/api/core");
+        await invoke("close_launcher_external_window", { appId });
+      } catch {
+        // ignore if already closed
+      }
+    }
     state[appId] = {
       status: res.app,
       handoff: null,
       error: null,
       lastOpen: null,
       startedAtMs: null,
+      windowOpen: false,
     };
     emit();
     return state[appId];
@@ -366,6 +507,221 @@ export async function touchLauncherAppAction(appId: LauncherAppId): Promise<void
   }
 }
 
+function externalWindowName(appId: LauncherAppId): string {
+  return `devspace-launcher-${appId}`;
+}
+
+function writeSplashDocument(win: Window, appId: LauncherAppId): void {
+  const name = launcherAppName(appId);
+  try {
+    win.document.open();
+    win.document.write(`<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Starting ${name} — DevSpace</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f1219; color: #eef2ff; display: grid; place-items: center; min-height: 100vh; }
+  .box { text-align: center; padding: 28px 36px; border-radius: 14px; background: #171c28; border: 1px solid rgba(255,255,255,0.1); }
+  h1 { margin: 0 0 8px; font-size: 18px; }
+  p { margin: 0; color: #a8b3cf; font-size: 13px; }
+</style>
+</head>
+<body><div class="box"><h1>Starting ${name}…</h1><p>Preparing your workspace and secure DevSpace hand-off.</p></div></body>
+</html>`);
+    win.document.close();
+  } catch {
+    // Window may already be navigated to a cross-origin URL
+  }
+}
+
+function submitBootstrapForm(origin: string, targetName: string, ticket: string, open?: LauncherOpenRequest | null): void {
+  if (typeof document === "undefined") return;
+  const safeOrigin = assertSafeEmbedUrl(origin);
+  if (!safeOrigin) throw new Error("Unsafe launcher origin.");
+  const action = new URL("/bootstrap", safeOrigin).toString();
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = action;
+  form.target = targetName;
+  form.style.display = "none";
+
+  const ticketInput = document.createElement("input");
+  ticketInput.type = "hidden";
+  ticketInput.name = "ticket";
+  ticketInput.value = ticket;
+  form.appendChild(ticketInput);
+
+  if (open) {
+    const openInput = document.createElement("input");
+    openInput.type = "hidden";
+    openInput.name = "open";
+    openInput.value = JSON.stringify(open);
+    form.appendChild(openInput);
+  }
+
+  document.body.appendChild(form);
+  form.submit();
+  form.remove();
+}
+
+/**
+ * Launch or focus G3 Code / Devsist OUTSIDE the Dev Box:
+ * - Tauri: dedicated native WebviewWindow (or configured native desktop binary) with zero-URL-token bootstrap.
+ * - Web: named external browser window + transient POST /bootstrap form (303 -> /), zero tokens in URL/history.
+ * Falls back to the compact in-Dev Box status/recovery card when the app is not installed or crashed.
+ */
+export function openExternalLauncherWindow(
+  appId: LauncherAppId,
+  opts?: { open?: LauncherOpenRequest; retry?: boolean; restart?: boolean },
+): Promise<ExternalWindowResult> {
+  const existingLaunch = inFlightLaunches.get(appId);
+  if (existingLaunch && !opts?.retry && !opts?.restart) {
+    if (opts?.open) {
+      return existingLaunch.then(async (res) => {
+        if (state[appId].status?.state === "ready") {
+          await openInLauncherApp(appId, opts.open!);
+        }
+        return res;
+      });
+    }
+    return existingLaunch;
+  }
+
+  const run = (async (): Promise<ExternalWindowResult> => {
+    const current = state[appId];
+    const name = launcherAppName(appId);
+
+    // If we already know the app is missing and user is not retrying, open the set-path card directly
+    if (current.status?.installed === false && !opts?.retry && !opts?.restart) {
+      state[appId] = {
+        ...current,
+        error: { code: "not_installed", message: `${name} isn't installed — set path` },
+      };
+      emit();
+      requestOpenLauncherApp({ appId, showCard: true });
+      return { opened: false, focused: false, created: false, mode: "card_fallback" };
+    }
+
+    // 1. Tauri native desktop path
+    if (runningInTauri()) {
+      await ensureTauriWindowListeners();
+      const { invoke } = await import("@tauri-apps/api/core");
+      if (!opts?.restart && !opts?.retry && current.status?.state === "ready") {
+        if (opts?.open) await openInLauncherApp(appId, opts.open);
+        const focused = await invoke<boolean>("focus_launcher_external_window", { appId }).catch(() => false);
+        if (focused) {
+          state[appId] = { ...state[appId], windowOpen: true };
+          emit();
+          return { opened: true, focused: true, created: false, mode: "webview_window" };
+        }
+      }
+      const entry = opts?.restart
+        ? await restartLauncherAppAction(appId)
+        : await startLauncherAppAction(appId, { open: opts?.open, retry: opts?.retry });
+      if (entry.error || entry.status?.state !== "ready" || !entry.handoff) {
+        requestOpenLauncherApp({ appId, showCard: true });
+        return { opened: false, focused: false, created: false, mode: "card_fallback" };
+      }
+      const safeUrl = assertSafeEmbedUrl(entry.handoff.embedUrl ?? entry.handoff.origin);
+      if (!safeUrl) {
+        requestOpenLauncherApp({ appId, showCard: true });
+        return { opened: false, focused: false, created: false, mode: "card_fallback" };
+      }
+      const result = await invoke<{ mode: string; focused: boolean; created: boolean }>(
+        "open_launcher_external_window",
+        {
+          input: {
+            appId,
+            title: `${name} — DevSpace`,
+            url: safeUrl,
+            ticket: entry.handoff.ticket,
+            nativeAppPath: getNativeAppPath(appId) || null,
+          },
+        },
+      );
+      state[appId] = { ...state[appId], windowOpen: true };
+      emit();
+      return {
+        opened: true,
+        focused: result.focused,
+        created: result.created,
+        mode: result.mode === "native_binary" ? "native_binary" : "webview_window",
+      };
+    }
+
+    // 2. Web browser preview path
+    if (typeof window === "undefined") {
+      return { opened: false, focused: false, created: false, mode: "card_fallback" };
+    }
+
+    const winName = externalWindowName(appId);
+    const existingWin = externalWindows.get(appId);
+
+    // Single-instance focus: if already running and popup is still open, focus it without reopening
+    if (!opts?.restart && !opts?.retry && current.status?.state === "ready" && existingWin && !existingWin.closed) {
+      if (opts?.open) {
+        await openInLauncherApp(appId, opts.open);
+      }
+      existingWin.focus();
+      state[appId] = { ...state[appId], windowOpen: true };
+      emit();
+      startWebKeepAlive(appId);
+      return { opened: true, focused: true, created: false, mode: "browser_popup" };
+    }
+
+    // Open named popup synchronously inside the click gesture so popup blockers allow it
+    let popup = existingWin && !existingWin.closed ? existingWin : null;
+    let created = false;
+    if (!popup) {
+      popup = window.open("", winName, "popup=yes,width=1280,height=840");
+      created = Boolean(popup);
+      if (popup) {
+        externalWindows.set(appId, popup);
+        writeSplashDocument(popup, appId);
+      }
+    }
+
+    const entry = opts?.restart
+      ? await restartLauncherAppAction(appId)
+      : await startLauncherAppAction(appId, { open: opts?.open, retry: opts?.retry });
+
+    if (entry.error || entry.status?.state !== "ready" || !entry.handoff) {
+      if (created && popup && !popup.closed) {
+        try {
+          popup.close();
+        } catch {
+          // ignore
+        }
+        externalWindows.delete(appId);
+      }
+      state[appId] = { ...state[appId], windowOpen: false };
+      emit();
+      requestOpenLauncherApp({ appId, showCard: true });
+      return { opened: false, focused: false, created: false, mode: "card_fallback" };
+    }
+
+    if (!popup || popup.closed) {
+      // Popup was blocked; fall back to compact card with explicit "Open external window" button
+      requestOpenLauncherApp({ appId, showCard: true });
+      return { opened: false, focused: false, created: false, mode: "card_fallback" };
+    }
+
+    // Submit single-use ticket via POST /bootstrap -> 303 / (zero tokens in URL or history)
+    submitBootstrapForm(entry.handoff.origin, winName, entry.handoff.ticket, opts?.open ?? entry.lastOpen);
+    popup.focus();
+    state[appId] = { ...state[appId], windowOpen: true };
+    emit();
+    startWebKeepAlive(appId);
+    return { opened: true, focused: true, created, mode: "browser_popup" };
+  })();
+
+  inFlightLaunches.set(appId, run);
+  return run.finally(() => {
+    inFlightLaunches.delete(appId);
+  });
+}
+
 /**
  * Convert an Explorer path (e.g. "/demo/app.ts" or "/") into a virtual workspace path
  * accepted by the launcher API ("/workspaces/demo/app.ts" or "/workspaces").
@@ -377,7 +733,7 @@ export function toLauncherWorkspacePath(rawPath: string): string {
   return "/workspaces" + (clean.startsWith("/") ? clean : "/" + clean);
 }
 
-/** Request the desktop shell to open/focus a launcher app, optionally with a deep link or logs view. */
+/** Request the desktop shell to open/focus a launcher app, optionally with a deep link or logs/status card. */
 export function requestOpenLauncherApp(intent: LauncherOpenIntent): void {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent<LauncherOpenIntent>(OPEN_EVENT, { detail: intent }));
