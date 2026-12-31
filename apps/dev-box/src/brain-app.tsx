@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type {
   BrainAppendLogResponse,
   BrainDigest,
@@ -76,6 +76,10 @@ function fmtMoney(minor: number, currency = "EGP", compact = false): string {
   } catch {
     return `${currency || "EGP"} ${value.toLocaleString("en-GB", { maximumFractionDigits: compact ? 1 : 2 })}`;
   }
+}
+
+function shortBrainPath(p: string): string {
+  return p.replace(/^\/?workspaces\/\.devspace\/brain\//, "").replace(/^\.devspace\/brain\//, "");
 }
 
 function fmtShortDate(iso: string): string {
@@ -266,6 +270,10 @@ function MoneyCashflowChart({ records, currency }: { records: BrainMoneyRecord[]
 export function BrainApp({ data }: { data: DevBoxData }) {
   const folderName = useMemo(() => brainFolderLabel(data.userName, data.userEmail), [data.userName, data.userEmail]);
   const today = useMemo(() => todayIso(), []);
+  const apiRef = useRef(data.api);
+  apiRef.current = data.api;
+  const onChangedRef = useRef(data.onDataChanged);
+  onChangedRef.current = data.onDataChanged;
 
   const [tab, setTab] = useState<BrainTab>("today");
   const [loading, setLoading] = useState(true);
@@ -349,28 +357,27 @@ export function BrainApp({ data }: { data: DevBoxData }) {
     else setLoading(true);
     setError(null);
     try {
-      const ensured = await data.api<BrainOverviewResponse>("/v1/brain/ensure", "POST", {});
+      const ensured = await apiRef.current<BrainOverviewResponse>("/v1/brain/ensure", "POST", {});
       setBrain(ensured.brain);
       const [projRes, digestRes, journalRes, logsRes, moneyRes] = await Promise.all([
-        data.api<BrainProjectListResponse>("/v1/brain/projects?limit=100"),
-        data.api<BrainDigestListResponse>("/v1/brain/digests?limit=14"),
-        data.api<BrainJournalResponse>(`/v1/brain/journal/${encodeURIComponent(today)}`).catch(() => ({ day: today, markdown: "", path: `journal/${today}.md` })),
-        data.api<BrainLogListResponse>(`/v1/brain/logs?day=${encodeURIComponent(today)}&limit=50`),
-        data.api<BrainMoneyListResponse>("/v1/brain/money?limit=200"),
+        apiRef.current<BrainProjectListResponse>("/v1/brain/projects?limit=100"),
+        apiRef.current<BrainDigestListResponse>("/v1/brain/digests?limit=14"),
+        apiRef.current<BrainJournalResponse>(`/v1/brain/journal/${encodeURIComponent(today)}`).catch(() => ({ day: today, markdown: "", path: `journal/${today}.md` })),
+        apiRef.current<BrainLogListResponse>(`/v1/brain/logs?day=${encodeURIComponent(today)}&limit=50`),
+        apiRef.current<BrainMoneyListResponse>("/v1/brain/money?limit=200"),
       ]);
       setProjects(projRes.projects);
       setDigests(digestRes.digests);
       setTodayJournal(journalRes);
       setTodayLogs(logsRes.entries);
       setMoneyRecords(moneyRes.records);
-      data.onDataChanged?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load your personal brain.");
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [data, today]);
+  }, [today]);
 
   useEffect(() => {
     void loadCore(false);
@@ -380,9 +387,9 @@ export function BrainApp({ data }: { data: DevBoxData }) {
     setJournalLoading(true);
     try {
       const [jRes, lRes, dRes] = await Promise.all([
-        data.api<BrainJournalResponse>(`/v1/brain/journal/${encodeURIComponent(day)}`).catch(() => ({ day, markdown: "", path: `journal/${day}.md` })),
-        data.api<BrainLogListResponse>(`/v1/brain/logs?day=${encodeURIComponent(day)}&limit=100`),
-        data.api<{ digest: BrainDigest }>(`/v1/brain/digests/${encodeURIComponent(day)}`).then((r) => r.digest).catch(() => null),
+        apiRef.current<BrainJournalResponse>(`/v1/brain/journal/${encodeURIComponent(day)}`).catch(() => ({ day, markdown: "", path: `journal/${day}.md` })),
+        apiRef.current<BrainLogListResponse>(`/v1/brain/logs?day=${encodeURIComponent(day)}&limit=100`),
+        apiRef.current<{ digest: BrainDigest }>(`/v1/brain/digests/${encodeURIComponent(day)}`).then((r) => r.digest).catch(() => null),
       ]);
       setDayJournal(jRes);
       setDayLogs(lRes.entries);
@@ -392,7 +399,7 @@ export function BrainApp({ data }: { data: DevBoxData }) {
     } finally {
       setJournalLoading(false);
     }
-  }, [data]);
+  }, []);
 
   useEffect(() => {
     if (tab === "journal") {
@@ -403,9 +410,9 @@ export function BrainApp({ data }: { data: DevBoxData }) {
   const openProjectDetail = useCallback(async (slug: string, initialSubTab: ProjectSubTab = "overview") => {
     try {
       const [detailRes, logsRes, moneyRes] = await Promise.all([
-        data.api<BrainProjectDetailResponse>(`/v1/brain/projects/${encodeURIComponent(slug)}`),
-        data.api<BrainLogListResponse>(`/v1/brain/logs?project=${encodeURIComponent(slug)}&limit=100`),
-        data.api<BrainMoneyListResponse>(`/v1/brain/money?project=${encodeURIComponent(slug)}&limit=100`),
+        apiRef.current<BrainProjectDetailResponse>(`/v1/brain/projects/${encodeURIComponent(slug)}`),
+        apiRef.current<BrainLogListResponse>(`/v1/brain/logs?project=${encodeURIComponent(slug)}&limit=100`),
+        apiRef.current<BrainMoneyListResponse>(`/v1/brain/money?project=${encodeURIComponent(slug)}&limit=100`),
       ]);
       setOpenProject(detailRes.project);
       setStatusDraft(detailRes.project.status);
@@ -417,7 +424,7 @@ export function BrainApp({ data }: { data: DevBoxData }) {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open project.");
     }
-  }, [data]);
+  }, []);
 
   async function handleAppendLog(e: FormEvent) {
     e.preventDefault();
@@ -426,7 +433,7 @@ export function BrainApp({ data }: { data: DevBoxData }) {
     setLogBusy(true);
     setError(null);
     try {
-      await data.api<BrainAppendLogResponse>("/v1/brain/logs", "POST", {
+      await apiRef.current<BrainAppendLogResponse>("/v1/brain/logs", "POST", {
         project: logProject || null,
         day: today,
         kind: logKind,
@@ -436,6 +443,7 @@ export function BrainApp({ data }: { data: DevBoxData }) {
       setLogBody("");
       setNotice("Appended to today's daily log.");
       await loadCore(true);
+      onChangedRef.current?.();
     } catch (err) {
       playHaptic("error");
       setError(err instanceof Error ? err.message : "Could not append log entry.");
@@ -454,7 +462,7 @@ export function BrainApp({ data }: { data: DevBoxData }) {
     setMoneyBusy(true);
     setError(null);
     try {
-      await data.api<BrainMoneyResponse>("/v1/brain/money", "POST", {
+      await apiRef.current<BrainMoneyResponse>("/v1/brain/money", "POST", {
         project: moneyProject || null,
         day: today,
         direction: moneyDir,
@@ -468,6 +476,7 @@ export function BrainApp({ data }: { data: DevBoxData }) {
       setMoneyNote("");
       setNotice(`Recorded ${moneyDir === "in" ? "income" : "cost"} in ${moneyCurrency}.`);
       await loadCore(true);
+      onChangedRef.current?.();
       if (openProject && moneyProject === openProject.slug) {
         await openProjectDetail(openProject.slug, projectSubTab);
       }
@@ -486,7 +495,7 @@ export function BrainApp({ data }: { data: DevBoxData }) {
     setCreatingProj(true);
     setError(null);
     try {
-      const res = await data.api<BrainProjectDetailResponse>("/v1/brain/projects", "POST", {
+      const res = await apiRef.current<BrainProjectDetailResponse>("/v1/brain/projects", "POST", {
         name,
         origin: "manual",
       });
@@ -494,6 +503,7 @@ export function BrainApp({ data }: { data: DevBoxData }) {
       setNewProjName("");
       setNotice(`Created project "${res.project.name}".`);
       await loadCore(true);
+      onChangedRef.current?.();
       await openProjectDetail(res.project.slug, "overview");
     } catch (err) {
       playHaptic("error");
@@ -523,7 +533,7 @@ export function BrainApp({ data }: { data: DevBoxData }) {
       if (statusDraft.trim() && statusDraft.trim() !== openProject.status) {
         patch.status = statusDraft.trim();
       }
-      const res = await data.api<BrainProjectDetailResponse>(
+      const res = await apiRef.current<BrainProjectDetailResponse>(
         `/v1/brain/projects/${encodeURIComponent(openProject.slug)}`,
         "PATCH",
         patch,
@@ -547,7 +557,7 @@ export function BrainApp({ data }: { data: DevBoxData }) {
     setSavingDoc(true);
     setError(null);
     try {
-      const res = await data.api<BrainProjectDetailResponse>(
+      const res = await apiRef.current<BrainProjectDetailResponse>(
         `/v1/brain/projects/${encodeURIComponent(openProject.slug)}`,
         "PATCH",
         { status: statusDraft.trim() },
@@ -569,7 +579,7 @@ export function BrainApp({ data }: { data: DevBoxData }) {
     setProjLogBusy(true);
     setError(null);
     try {
-      await data.api<BrainAppendLogResponse>("/v1/brain/logs", "POST", {
+      await apiRef.current<BrainAppendLogResponse>("/v1/brain/logs", "POST", {
         project: openProject.slug,
         day: today,
         kind: projLogKind,
@@ -599,7 +609,7 @@ export function BrainApp({ data }: { data: DevBoxData }) {
     setSearching(true);
     setError(null);
     try {
-      const res = await data.api<BrainSearchResponse>(`/v1/brain/search?q=${encodeURIComponent(q)}&limit=50`);
+      const res = await apiRef.current<BrainSearchResponse>(`/v1/brain/search?q=${encodeURIComponent(q)}&limit=50`);
       setSearchHits(res.hits);
       setSearchTotal(res.total);
       setSearchRan(true);
@@ -667,10 +677,12 @@ export function BrainApp({ data }: { data: DevBoxData }) {
       {/* Header shelf */}
       <header className="ds-brain-topbar">
         <div className="ds-brain-identity">
-          <BrainLogo size={24} />
-          <h2 className="ds-brain-folder-name">{folderName}/</h2>
           <span className="ds-brain-path-pill" title="Canonical on-disk location">
-            .devspace/brain
+            <BrainLogo size={16} />
+            <span>{folderName}/ · .devspace/brain</span>
+          </span>
+          <span className="ds-brain-band-meta">
+            {projects.length} {projects.length === 1 ? "project" : "projects"} · {today}
           </span>
         </div>
         <div className="ds-brain-topbar-right">
@@ -934,7 +946,7 @@ export function BrainApp({ data }: { data: DevBoxData }) {
                     Today&apos;s journal ({today})
                   </h3>
                   <span className="ds-brain-band-meta">
-                    {todayJournal?.path ?? `journal/${today}.md`} · {todayLogs.length} {todayLogs.length === 1 ? "entry" : "entries"}
+                    {shortBrainPath(todayJournal?.path ?? `journal/${today}.md`)} · {todayLogs.length} {todayLogs.length === 1 ? "entry" : "entries"}
                   </span>
                 </div>
                 {todayLogs.length ? (
@@ -950,7 +962,7 @@ export function BrainApp({ data }: { data: DevBoxData }) {
                           <div className="ds-brain-row-sub">{entry.body}</div>
                         </div>
                         <div className="ds-brain-row-right">
-                          <span title="Append-only log file">{entry.path}</span>
+                          <span title="Append-only log file">{shortBrainPath(entry.path)}</span>
                         </div>
                       </div>
                     ))}
@@ -964,7 +976,7 @@ export function BrainApp({ data }: { data: DevBoxData }) {
                 {todayJournal?.markdown?.trim() ? (
                   <details style={{ marginTop: "var(--ds-space-2)" }}>
                     <summary style={{ cursor: "pointer", fontSize: 12, color: "var(--ds-text-2)", fontFamily: "var(--ds-font-mono)" }}>
-                      View rendered {todayJournal.path}
+                      View rendered {shortBrainPath(todayJournal.path)}
                     </summary>
                     <div style={{ marginTop: "var(--ds-space-3)" }}>
                       <BrainMarkdown content={todayJournal.markdown} />
@@ -1215,7 +1227,7 @@ export function BrainApp({ data }: { data: DevBoxData }) {
                             <div className="ds-brain-row-sub">{entry.body}</div>
                           </div>
                           <div className="ds-brain-row-right">
-                            <span>{entry.path}</span>
+                            <span>{shortBrainPath(entry.path)}</span>
                           </div>
                         </div>
                       ))}
@@ -1258,7 +1270,7 @@ export function BrainApp({ data }: { data: DevBoxData }) {
                     />
                   </div>
                 </div>
-                <div className="ds-brain-days" role="list" aria-label="Recent journal days">
+                <div className="ds-brain-days" role="group" aria-label="Recent journal days">
                   {recentDays.map((d) => (
                     <button
                       type="button"
@@ -1280,7 +1292,7 @@ export function BrainApp({ data }: { data: DevBoxData }) {
                     <section className="ds-brain-band">
                       <div className="ds-brain-band-head">
                         <h4 className="ds-brain-band-title">Briefing for {selectedDay}</h4>
-                        <span className="ds-brain-band-meta">{dayDigest.path}</span>
+                        <span className="ds-brain-band-meta">{shortBrainPath(dayDigest.path)}</span>
                       </div>
                       <BrainMarkdown content={dayDigest.markdown} />
                     </section>
@@ -1311,7 +1323,7 @@ export function BrainApp({ data }: { data: DevBoxData }) {
                               <div className="ds-brain-row-sub">{entry.body}</div>
                             </div>
                             <div className="ds-brain-row-right">
-                              <span>{entry.path}</span>
+                              <span>{shortBrainPath(entry.path)}</span>
                             </div>
                           </div>
                         ))}
@@ -1370,7 +1382,10 @@ export function BrainApp({ data }: { data: DevBoxData }) {
                           {availableCurrencies.map((c) => <option key={c} value={c}>{c}</option>)}
                         </select>
                       ) : null}
-                      <span className="ds-brain-band-meta">In vs Out · {chartCurrency}</span>
+                      <span className="ds-brain-legend">
+                        <span><i className="ds-brain-legend-dot is-in" aria-hidden="true" />In</span>
+                        <span><i className="ds-brain-legend-dot is-out" aria-hidden="true" />Out</span>
+                      </span>
                     </div>
                   </div>
                   <MoneyCashflowChart records={filteredMoney} currency={chartCurrency} />
@@ -1398,6 +1413,10 @@ export function BrainApp({ data }: { data: DevBoxData }) {
                             <div className="ds-brain-prop-track" aria-hidden="true">
                               {inPct > 0 ? <div className="ds-brain-prop-fill-in" style={{ width: `${inPct}%` }} /> : null}
                               {outPct > 0 ? <div className="ds-brain-prop-fill-out" style={{ width: `${outPct}%` }} /> : null}
+                            </div>
+                            <div className="ds-brain-prop-sub">
+                              <span>In {fmtMoney(item.inMinor, chartCurrency, true)}</span>
+                              <span>Out {fmtMoney(item.outMinor, chartCurrency, true)}</span>
                             </div>
                           </div>
                         );
@@ -1583,7 +1602,7 @@ export function BrainApp({ data }: { data: DevBoxData }) {
                             <div className="ds-brain-row-sub">{hit.snippet}</div>
                           </div>
                           <div className="ds-brain-row-right">
-                            <span>{hit.path}</span>
+                            <span>{shortBrainPath(hit.path)}</span>
                             <ChevronIcon size={16} direction="right" />
                           </div>
                         </button>

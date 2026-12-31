@@ -121,7 +121,7 @@
   padding: var(--ds-space-5);
   border-radius: var(--ds-radius-sm, 8px);
   border: 1px dashed var(--ds-line-strong);
-  background: var(--ds-surface-soft);
+  background: var(--ds-bg-raise);
   color: var(--ds-text-2);
   font-size: 13px;
   line-height: 1.5;
@@ -133,14 +133,20 @@
 }
 
 /* Section blocks (clean horizontal bands, no generic card grid) */
+.ds-brain .ds-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .ds-brain-band {
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-3);
   padding: var(--ds-space-4);
   border-radius: var(--ds-radius-sm, 8px);
-  border: 1px solid var(--ds-line);
-  background: var(--ds-surface-soft);
+  border: 1px solid var(--ds-line-strong);
+  background: var(--ds-surface-strong);
 }
 
 .ds-brain-band-head {
@@ -187,7 +193,7 @@
   padding: var(--ds-space-3);
   border-radius: 6px;
   border: 1px solid var(--ds-line);
-  background: var(--ds-surface);
+  background: var(--ds-bg-raise);
 }
 
 .ds-brain-kpi-label {
@@ -250,7 +256,7 @@
   box-sizing: border-box;
   border-radius: 6px;
   border: 1px solid var(--ds-line-strong);
-  background: var(--ds-surface);
+  background: var(--ds-bg-raise);
   color: var(--ds-text);
   font-family: var(--ds-font-sans);
   font-size: 13px;
@@ -287,7 +293,7 @@
   border: 1px solid var(--ds-line);
   border-radius: var(--ds-radius-sm, 8px);
   overflow: hidden;
-  background: var(--ds-surface);
+  background: var(--ds-bg-raise);
 }
 
 .ds-brain-row {
@@ -455,10 +461,39 @@ button.ds-brain-row:focus-visible {
 }
 
 .ds-brain-day-btn.is-active {
-  background: var(--ds-accent);
+  background: var(--ds-bg-raise);
   border-color: var(--ds-accent);
-  color: var(--ds-accent-ink, #fff);
-  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--ds-accent);
+  color: var(--ds-text);
+  font-weight: 700;
+}
+
+.ds-brain-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  color: var(--ds-text-2);
+}
+
+.ds-brain-legend-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.ds-brain-legend-dot.is-in { background: var(--ds-ok); }
+.ds-brain-legend-dot.is-out { background: var(--ds-danger); }
+
+.ds-brain-prop-sub {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  color: var(--ds-text-3);
 }
 
 /* Money analytics layout */
@@ -589,4 +624,19 @@ button.ds-brain-row:focus-visible {
   background: #1C1B18;
   border-color: #1C1B18;
   color: #FBF6EA;
+}
+
+[data-theme="sketchbook"] .ds-brain-legend-dot.is-in,
+[data-theme="sketchbook"] .ds-brain-prop-fill-in {
+  background: #166534;
+}
+[data-theme="sketchbook"] .ds-brain-legend-dot.is-out,
+[data-theme="sketchbook"] .ds-brain-prop-fill-out {
+  background: #991B1B;
+}
+[data-theme="sketchbook"] .ds-brain-day-btn.is-active {
+  background: #1E1B18;
+  border-color: #1E1B18;
+  box-shadow: none;
+  color: #FBF8F0;
 }
