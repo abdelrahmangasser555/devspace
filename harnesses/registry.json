@@ -121,6 +121,76 @@
           "notes": "releases/0.1.0.md"
         }
       ]
+    },
+    {
+      "id": "documents",
+      "packageName": "@devspace/harness-documents",
+      "dir": "harnesses/documents",
+      "port": 3109,
+      "currentVersion": "0.1.0",
+      "previousVersion": null,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "notes": "releases/0.1.0.md"
+        }
+      ]
+    },
+    {
+      "id": "diagrams",
+      "packageName": "@devspace/harness-diagrams",
+      "dir": "harnesses/diagrams",
+      "port": 3110,
+      "currentVersion": "0.1.0",
+      "previousVersion": null,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "notes": "releases/0.1.0.md"
+        }
+      ]
+    },
+    {
+      "id": "data",
+      "packageName": "@devspace/harness-data",
+      "dir": "harnesses/data",
+      "port": 3111,
+      "currentVersion": "0.1.0",
+      "previousVersion": null,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "notes": "releases/0.1.0.md"
+        }
+      ]
+    },
+    {
+      "id": "images",
+      "packageName": "@devspace/harness-images",
+      "dir": "harnesses/images",
+      "port": 3112,
+      "currentVersion": "0.1.0",
+      "previousVersion": null,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "notes": "releases/0.1.0.md"
+        }
+      ]
+    },
+    {
+      "id": "audio",
+      "packageName": "@devspace/harness-audio",
+      "dir": "harnesses/audio",
+      "port": 3113,
+      "currentVersion": "0.1.0",
+      "previousVersion": null,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "notes": "releases/0.1.0.md"
+        }
+      ]
     }
   ]
 }
