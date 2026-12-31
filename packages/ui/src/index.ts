@@ -37,6 +37,9 @@ export type {
   ResolvedDesktopApp,
   ResolvedDesktopConfig,
   PreferencesStorage,
+  WindowLayoutMode,
+  ReducedMotionPreference,
+  TextScalePreference,
 } from "./config/types.js";
 
 // Shell
@@ -50,6 +53,12 @@ export { DesktopWindow, SpatialStage, useEscape } from "./shell/SpatialStage.js"
 export { SpatialExpandList } from "./shell/SpatialExpandList.js";
 export type { SpatialExpandItem } from "./shell/SpatialExpandList.js";
 export { IconButton, InfoHint, Toggle, Segmented, MeterBar } from "./shell/controls.js";
+export { ToastProvider, useToast } from "./shell/ToastProvider.js";
+export type { ToastApi, ToastInput, ToastTone } from "./shell/ToastProvider.js";
+export { CommandPalette } from "./shell/CommandPalette.js";
+export type { CommandCategory, CommandSearchItem, CommandSearchProvider, CommandPaletteProps } from "./shell/CommandPalette.js";
+export { OnboardingTour } from "./shell/OnboardingTour.js";
+export type { OnboardingTourProps } from "./shell/OnboardingTour.js";
 
 // Charts (EvilCharts aesthetic)
 export {
