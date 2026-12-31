@@ -43,7 +43,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Linux desktop libraries
-        run: sudo apt-get update && sudo apt-get install -y jq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+        run: sudo apt-get update && sudo apt-get install -y jq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev ffmpeg fonts-dejavu-core
       - uses: pnpm/action-setup@v4
         with:
           version: 10.15.0

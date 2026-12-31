@@ -200,6 +200,57 @@ Internal (gateway secret, not a user session):
 |---|---|
 | POST | `/internal/brain/digest/run` |
 
+Studio (session cookie or DevSpace bearer token, `devboxEnabled` required). Stream GET uses the short-lived ticket as the credential.
+
+| Method | Path |
+|---|---|
+| GET | `/v1/studio/jobs` |
+| GET | `/v1/studio/jobs/:jobId` |
+| POST | `/v1/studio/jobs/:jobId/cancel` |
+| POST | `/v1/studio/stream-ticket` |
+| GET | `/v1/studio/stream/:ticket` |
+| GET | `/v1/studio/file-meta` |
+| GET | `/v1/studio/probe` |
+| GET | `/v1/studio/spreadsheet` |
+| GET | `/v1/studio/report` |
+| GET | `/v1/studio/video` |
+| POST | `/v1/studio/video` |
+| GET | `/v1/studio/video/:id` |
+| PATCH | `/v1/studio/video/:id` |
+| POST | `/v1/studio/video/:id/overlay` |
+| POST | `/v1/studio/video/:id/audio` |
+| POST | `/v1/studio/video/:id/captions` |
+| POST | `/v1/studio/video/:id/preview` |
+| POST | `/v1/studio/video/:id/render` |
+| POST | `/v1/studio/video/:id/restore` |
+| GET | `/v1/studio/presentations` |
+| POST | `/v1/studio/presentations` |
+| GET | `/v1/studio/presentations/:id` |
+| PATCH | `/v1/studio/presentations/:id` |
+| POST | `/v1/studio/presentations/:id/theme` |
+| POST | `/v1/studio/presentations/import` |
+| POST | `/v1/studio/presentations/:id/export` |
+| GET | `/v1/studio/presentations/:id/manifest` |
+| GET | `/v1/studio/presentations/:id/thumbnails/:slideId` |
+| GET | `/v1/studio/finance/actuals` |
+| GET | `/v1/studio/finance/models` |
+| POST | `/v1/studio/finance/models` |
+| GET | `/v1/studio/finance/models/:id` |
+| PATCH | `/v1/studio/finance/models/:id` |
+| POST | `/v1/studio/finance/models/:id/compare` |
+| POST | `/v1/studio/finance/models/:id/export` |
+| POST | `/v1/studio/finance/import/preview` |
+| POST | `/v1/studio/finance/commit` |
+| POST | `/v1/studio/finance/invoices` |
+| POST | `/v1/studio/finance/invoices/:id/transition` |
+
+Internal studio (gateway secret):
+
+| Method | Path |
+|---|---|
+| POST | `/internal/studio/jobs/dispatch` |
+| POST | `/internal/studio/jobs/reap` |
+
 ## Disable behaviour
 
 Disabling a user deletes their sessions and revokes their DevSpace tokens in the same request. The API, Go proxy, and MCP kit all reject the next request. An AI stream that already started is re-checked every 2 seconds and cancelled if the token is no longer allowed. An MCP call already in progress finishes; the next call fails.

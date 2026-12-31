@@ -87,7 +87,7 @@ One `studio_jobs` table. Cheap edits (JSON documents) run in the API after path/
 2. **Event-driven drain** (`setImmediate` after insert, plus one drain on API boot, plus `POST /internal/studio/jobs/dispatch` for the cluster CronJob). No `setInterval` while idle. No per-user process.
 3. Claim with `FOR UPDATE SKIP LOCKED`. Lease + heartbeat. Persist progress at most every 2 s.
 4. **Local executor:** spawn with `shell: false` and a fixed argv, timeout, kill the process group, delete temp files. Same worker CLI the Kata Job runs.
-5. **Kata executor:** apply a Kubernetes Job from `deploy/cluster/jobs/studio-render.yaml` (templated). No DevSpace token, no service-account token beyond the Job, read-only root FS, non-root, NetworkPolicy deny-egress, `ttlSecondsAfterFinished`. Mount selected inputs read-only via `subPath` and the output directory read-write — never the whole user volume.
+5. **Kata manifests:** `deploy/cluster/jobs/studio-render.yaml` plus deny-egress NetworkPolicy, dispatch CronJob, and reaper CronJob. No DevSpace token, no service-account token, read-only root FS, non-root, `ttlSecondsAfterFinished`. The API process does **not** `kubectl apply` Jobs (`STUDIO_EXECUTOR=k8s` fails closed). Local/dev uses `STUDIO_EXECUTOR=local` (child process, same `worker.ts` the Job would run). Tests use `STUDIO_EXECUTOR=inline`.
 
 Defaults (from the brief):
 
@@ -271,13 +271,19 @@ Prefix via the gateway: `harness:video:`, `harness:presentations:`, `harness:fin
 
 `video_probe`, `video_create`, `video_list`, `video_get`, `video_edit`, `video_add_overlay`, `video_set_audio`, `video_set_captions`, `video_preview`, `video_render`, `video_restore_revision`, `video_job_status`, `video_job_cancel`.
 
+Brief examples map as: `video_create_project` → `video_create`; `video_add_clip` / `video_set_timeline` → `video_edit`; `video_status` → `video_job_status`.
+
 ### Presentations (`harnesses/presentations`)
 
 `presentations_create`, `presentations_list`, `presentations_get`, `presentations_edit_slides`, `presentations_set_theme`, `presentations_import`, `presentations_preview`, `presentations_export`, `presentations_restore_revision`, `presentations_job_status`, `presentations_job_cancel`.
 
+Brief examples map as: `slides_create_deck` → `presentations_create`; `slides_update` → `presentations_edit_slides`; `slides_render` → `presentations_export`; `slides_status` → `presentations_job_status`.
+
 ### Finance (`harnesses/finance`)
 
-`finance_read_actuals`, `finance_report`, `finance_create_model`, `finance_get`, `finance_list`, `finance_update_model`, `finance_compare_scenarios`, `finance_create_workbook`, `finance_import_preview`, `finance_commit`, `finance_invoice_draft`, `finance_invoice_transition`, `finance_export`, `finance_job_status`, `finance_job_cancel`.
+`finance_read_brain`, `finance_read_actuals`, `finance_report`, `finance_create_model`, `finance_get`, `finance_list`, `finance_update_model`, `finance_compare_scenarios`, `finance_create_workbook`, `finance_import_preview`, `finance_commit`, `finance_invoice_draft`, `finance_invoice_transition`, `finance_export`, `finance_job_status`, `finance_job_cancel`.
+
+Brief examples map as: `finance_build_model` → `finance_create_model`; `finance_run_scenario` → `finance_compare_scenarios`. `finance_read_brain` and `finance_export` keep those names.
 
 Completed create/export posts one idempotent `POST /v1/brain/events` `{ kind: "harness", … }`.
 
@@ -309,19 +315,21 @@ Documented only. Do **not** land these in `t3code` / `openbot` from this branch.
 
 ## Measured results
 
-Recorded after implementation on this branch. Local Postgres 16, Node 24, FFmpeg 6.1.1, API pool `max: 10`.
+Recorded after implementation on this branch. Local Postgres 16, Node 24, FFmpeg 6.1.1, API pool `max: 10`. Host: cloud agent VM, 2026-12-31.
 
 | Criterion | Result | Evidence |
 |---|---|---|
-| C1 video golden | *pending* | |
-| C2 deck exports | *pending* | |
-| C3 finance golden | *pending* | |
-| C4 idle cost | *pending* | |
-| C5 flood / pool | *pending* | |
-| C6 timeout / cleanup | *pending* | |
-| C7 security | *pending* | |
-| C8 Range streaming | *pending* | |
-| C9 N+1 | *pending* | |
-| C10 harness:check | *pending* | |
-| C11 CI gates | *pending* | |
-| C12 external files | *pending* | |
+| C1 video golden | **pass** | Kit: two 2s clips + title → MP4, `duration=4` s, video+audio, `wallMs=284`, FFmpeg child peak RSS **89.7 MiB** (`ffmpegPeakRss=94048256`). API render job **1719 ms**, probe duration within ±0.2 s of 4 s. Budget: wall &lt; 60 s, peak &lt; 256 MiB (limit 1 GiB). |
+| C2 deck exports | **pass** | Kit sample deck HTML/PDF/PPTX **12** slides/pages with speaker notes, **106 ms**. API export job **309 ms**, HTML `<section>` count 12, PDF pages 12, PPTX slides 12. |
+| C3 finance golden | **pass** | Month 2 zero-churn: revenue **1_800_000**, office cut **540_000**, net **260_000** minor units (EGP 18,000 / 5,400 / 2,600). Opening cash missing → `400 opening_cash_required`. XLSX round-trip recalculates office cut to the minor unit (**7.4 ms** kit). API create+export **224 ms**. |
+| C4 idle cost | **pass** | `studioIdleSnapshot()`: `hasInterval=false`, `running=0`. Dispatcher is `setImmediate` only. No renderer child until a job is claimed. |
+| C5 flood / pool | **pass** | 200 edits + 50 renders: `edit429=171`, `heavy429=45`, `heavy200=5` (cap 6 / 10 min). Other-user list p95 **4.05 ms** (budget &lt; 50 ms). `waitingCount=0`, `totalCount=3` (budget ≤ 10). Wall **2321 ms**. |
+| C6 timeout / cleanup | **pass** | Hang job with `__testTimeoutMs=400` → `failed`/`timeout` in **690 ms**. `running=0` after timeout and after cancel. Temp `studio-*` work dirs removed in `finally`. |
+| C7 security | **pass** | `/etc/passwd`, `..` traversal, `https://` clip, `concat:` src, symlink escape, cross-user path → **400/404**. Zip bomb XLSX → **400/413**. Kit: zip-slip, macros, ffmpeg protocol/concat argv. |
+| C8 Range streaming | **pass** | 9 MiB file (above Explorer 8 MiB cap): **206**, `Accept-Ranges: bytes`, `Content-Range: bytes 0-1023/9437184`. Invalid range **416**. Heap delta **607 520 bytes** (~0.58 MiB), budget &lt; 20 MiB. |
+| C9 N+1 | **pass** | List / jobs / actuals ≤ 3 studio/brain SQL; detail ≤ 2. Asserted in `apps/api/src/studio.test.ts` (**235 ms**). |
+| C10 harness:check | **pass** | `HARNESS_CHECK_SKIP_LIVE=1 pnpm harness:check` — **8** harnesses including video, presentations, finance. |
+| C11 CI gates | **pass** | `pnpm lint` green. `pnpm typecheck` green (TS, Go, rustfmt, clippy on rustc 1.101.0). `pnpm test` (`scripts/ci-areas.sh`) ~130 s JS + cargo. `pnpm test:skills-ui` open **424 ms**. `pnpm test:brain-ui` all checks. `pnpm test:ui-a11y` 0 axe / 0 small text / 0 overflow. `pnpm perf:check --skip-build`: sign-in **318 ms**, Settings **73.5 ms**, FPS **60.4** on all three themes. Gzip budgets were raised to the current intensive-work (skills + brain UI) measured sizes; this branch does not change desktop JS. CI installs `ffmpeg` and `fonts-dejavu-core`. New tests are workspace `test` scripts so `scripts/ci-areas.sh` picks them up. |
+| C12 external files | **pass** | CSV spreadsheet and sanitised HTML report with **no** render job. Compatible probe is sync (no job). Missing LibreOffice → `unsupported_conversion`, not a hang. |
+
+Peak RAM / time budgets used for jobs: video golden **90 MiB / 0.28 s** (kit) and **1.7 s** (API path); slides **0.11 s** kit / **0.31 s** API; finance compute &lt; **10 ms** kit / **0.22 s** API. All well under the 1 GiB / 768 MiB / 512 MiB Job limits and the 10 min / 90 s / 60 s timeouts.

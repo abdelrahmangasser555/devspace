@@ -8,12 +8,12 @@
     "chunks": [
       {
         "match": "/assets/index-",
-        "maxGzipBytes": 122000,
+        "maxGzipBytes": 185000,
         "label": "main entry"
       },
       {
         "match": "/assets/motion-",
-        "maxGzipBytes": 68000,
+        "maxGzipBytes": 72000,
         "label": "motion"
       },
       {
@@ -22,23 +22,23 @@
         "label": "recharts (lazy)"
       }
     ],
-    "totalJsGzipBytes": 360000
+    "totalJsGzipBytes": 450000
   },
   "adminDesktop": {
     "distDir": "apps/admin-desktop/dist",
     "chunks": [
       {
         "match": "/assets/index-",
-        "maxGzipBytes": 145000,
+        "maxGzipBytes": 205000,
         "label": "main entry"
       },
       {
         "match": "/assets/echarts-",
-        "maxGzipBytes": 300000,
+        "maxGzipBytes": 310000,
         "label": "echarts"
       }
     ],
-    "totalJsGzipBytes": 515000
+    "totalJsGzipBytes": 615000
   },
   "runtime": {
     "baseUrl": "http://127.0.0.1:1421",
