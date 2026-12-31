@@ -182,6 +182,7 @@
   100% { transform: translate3d(-27.25vw, 4.6vh, 0); opacity: 0; }
 }
 .ds-backdrop[data-paused="true"] .ds-fan-rotor,
+.ds-backdrop[data-paused="true"] .ds-wg-pulse,
 .ds-backdrop[data-paused="true"] .ds-pulse-bead,
 .ds-backdrop[data-paused="true"] :is(.ds-sketch-pinwheel, .ds-sketch-gear, .ds-sketch-compass, .ds-sketch-steam, .ds-sketch-drift, .ds-sketch-notes, .ds-studio-band) {
   animation-play-state: paused;
@@ -2536,7 +2537,7 @@
 .ds-ws-meta { display: flex; flex-wrap: wrap; gap: 6px; }
 .ds-ws-actions { display: flex; gap: 8px; margin-top: auto; }
 .ds-conn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
-.ds-conn-card { padding: 14px 16px; border: 1px solid var(--ds-line, rgba(255,255,255,0.1)); background: var(--ds-surface, rgba(255,255,255,0.03)); display: flex; flex-direction: column; gap: 8px; }
+.ds-conn-card { padding: 14px 16px; border: 1px solid var(--ds-line, rgba(255,255,255,0.1)); background: rgba(12, 14, 20, 0.92); display: flex; flex-direction: column; gap: 8px; }
 .ds-conn-card h4 { margin: 0; font-family: var(--ds-font-display); font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; }
 .ds-inline-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 12px; border: 1px dashed var(--ds-line, rgba(255,255,255,0.18)); margin-bottom: 14px; }
 .ds-role-badge { font-family: var(--ds-font-display); font-size: 11px; letter-spacing: 0.14em; padding: 2px 6px; border: 1px solid var(--ds-accent); color: var(--ds-accent); text-transform: uppercase; }
@@ -2557,6 +2558,7 @@
 .ds-release-versions strong { font-family: var(--ds-font-mono); font-size: 13px; }
 .ds-source-note { font-size: 11px; color: var(--ds-text-2); font-family: var(--ds-font-mono); }
 [data-theme="sketchbook"] .ds-ws-card, [data-theme="sketchbook"] .ds-conn-card, [data-theme="sketchbook"] .ds-release-card { clip-path: none; border-radius: 12px 16px 11px 15px; border-width: 1.5px; }
+[data-theme="sketchbook"] .ds-conn-card { background: rgba(255, 253, 246, 0.94); }
 [data-theme="studio"] .ds-ws-card, [data-theme="studio"] .ds-conn-card, [data-theme="studio"] .ds-release-card { clip-path: none; border-radius: 16px; }
 
 /* Keep the hovered or active widget above overlapping neighbours so its resize handle and remove button stay reachable. */

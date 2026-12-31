@@ -111,12 +111,13 @@ test("studio render jobs are on-demand Kata Jobs with deny-egress and no tokens"
   assert.match(dispatch, /\/internal\/studio\/jobs\/dispatch/);
 });
 
-test("studio-worker Dockerfile is non-root and lists ffmpeg, LibreOffice, Chromium", () => {
+test("studio-worker Dockerfile is non-root and lists ffmpeg, LibreOffice, Chromium, poppler-utils", () => {
   const docker = read("jobs/studio-worker.Dockerfile");
   assert.match(docker, /USER 1000/);
   assert.match(docker, /ffmpeg/);
   assert.match(docker, /libreoffice-impress/);
   assert.match(docker, /chromium/);
+  assert.match(docker, /poppler-utils/);
 });
 
 test("manifests exclude BuildKit, user-container pods, and real AI credentials", () => {
