@@ -51,7 +51,7 @@ const LazyConnectionsApp = lazy(() => import("./builtin-apps.js").then((m) => ({
 const LazySettingsApp = lazy(() => import("./builtin-apps.js").then((m) => ({ default: m.SettingsApp })));
 
 function AppFallback() {
-  return <div className="ds-app" style={{ padding: 24, opacity: 0.6 }}>Loading…</div>;
+  return <div className="ds-app-loading" style={{ padding: 24, opacity: 0.6 }}>Loading…</div>;
 }
 
 export function devBoxApps(data: DevBoxData): DesktopShellApp[] {

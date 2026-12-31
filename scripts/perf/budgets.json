@@ -2,36 +2,62 @@
   "version": 1,
   "devBox": {
     "distDir": "apps/dev-box/dist",
-    "forbiddenChunkPatterns": ["echarts"],
-    "chunks": [
-      { "match": "/assets/index-", "maxGzipBytes": 145000, "label": "main entry" },
-      { "match": "/assets/motion-", "maxGzipBytes": 72000, "label": "motion" },
-      { "match": "/assets/recharts-", "maxGzipBytes": 155000, "label": "recharts" }
+    "forbiddenChunkPatterns": [
+      "echarts"
     ],
-    "totalJsGzipBytes": 380000
+    "chunks": [
+      {
+        "match": "/assets/index-",
+        "maxGzipBytes": 122000,
+        "label": "main entry"
+      },
+      {
+        "match": "/assets/motion-",
+        "maxGzipBytes": 68000,
+        "label": "motion"
+      },
+      {
+        "match": "/assets/recharts-",
+        "maxGzipBytes": 155000,
+        "label": "recharts (lazy)"
+      }
+    ],
+    "totalJsGzipBytes": 360000
   },
   "adminDesktop": {
     "distDir": "apps/admin-desktop/dist",
     "chunks": [
-      { "match": "/assets/index-", "maxGzipBytes": 160000, "label": "main entry" },
-      { "match": "/assets/echarts-", "maxGzipBytes": 300000, "label": "echarts" }
+      {
+        "match": "/assets/index-",
+        "maxGzipBytes": 145000,
+        "label": "main entry"
+      },
+      {
+        "match": "/assets/echarts-",
+        "maxGzipBytes": 300000,
+        "label": "echarts"
+      }
     ],
-    "totalJsGzipBytes": 520000
+    "totalJsGzipBytes": 515000
   },
   "runtime": {
     "baseUrl": "http://127.0.0.1:1421",
     "adminEmail": "admin@devspace.local",
     "adminPassword": "change-me-admin",
     "fps": {
-      "themes": ["gaming", "sketchbook"],
+      "themes": [
+        "gaming",
+        "sketchbook",
+        "studio"
+      ],
       "sampleSeconds": 2.5,
       "samples": 3,
-      "minMedian": 12,
+      "minMedian": 24,
       "warmupMs": 1200
     },
     "timings": {
-      "signInToDesktopMs": 20000,
-      "openSettingsAppMs": 4000,
+      "signInToDesktopMs": 15000,
+      "openSettingsAppMs": 3000,
       "repeats": 2
     }
   }

@@ -157,9 +157,10 @@ async function runRuntimeChecks() {
   });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
-  await page.addInitScript(() => {
-    sessionStorage.setItem("devspace.boot.played.v1", "1");
-  });
+  await page.addInitScript((apiUrl) => {
+      sessionStorage.setItem("devspace.boot.played.v1", "1");
+      if (apiUrl) localStorage.setItem("devspace-dev-box-api", apiUrl);
+    }, process.env.DEVSPACE_API_URL || "");
 
   try {
     const signInMs = await signIn(page, cfg);
