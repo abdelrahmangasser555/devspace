@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import {
   ActivityIcon,
@@ -18,6 +18,7 @@ import {
   ReleasesLogo,
   Segmented,
   SettingsLogo,
+  SkillsLogo,
   ShieldIcon,
   Toggle,
   DesktopSettings,
@@ -1188,6 +1189,7 @@ const POLICY_APPS: Array<{ id: string; name: string }> = [
   { id: "g3-code", name: "G3 Code" },
   { id: "explorer", name: "Explorer" },
   { id: "usage", name: "Usage" },
+  { id: "skills", name: "Skills" },
   { id: "connections", name: "Connections" },
   { id: "openbot", name: "Devsist" },
 ];
@@ -1293,6 +1295,8 @@ function SettingsApp({ ctx, data }: { ctx: DesktopAppRenderContext; data: AdminD
   );
 }
 
+const LazySkillsModerationApp = lazy(() => import("./skills-moderation.js").then((m) => ({ default: m.SkillsModerationApp })));
+
 export function adminApps(data: AdminData): DesktopShellApp[] {
   return [
     {
@@ -1329,6 +1333,18 @@ export function adminApps(data: AdminData): DesktopShellApp[] {
       adminControllable: false,
       userPinnable: true,
       render: () => <LogsApp data={data} />,
+    },
+    {
+      id: "skills",
+      name: "Skills",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "Skill moderation",
+      icon: <SkillsLogo size={46} />,
+      adminControllable: false,
+      userPinnable: true,
+      render: () => <Suspense fallback={<div style={{ padding: 24, opacity: 0.6 }}>Loading…</div>}><LazySkillsModerationApp data={data} /></Suspense>,
+      info: "Review and approve or reject community skills submitted for the Marketplace.",
     },
     {
       id: "releases",
