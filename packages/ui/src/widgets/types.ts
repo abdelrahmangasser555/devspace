@@ -15,6 +15,17 @@ export type WidgetData = {
   health?: { cpuPercent: number | null; memoryPercent: number | null; gatewayMs: number | null; status: string };
   fleet?: { online: number; total: number; peakTempC: number | null; watts: number | null; activePods: number | null };
   users?: { total: number; active: number; monthlyCostUsd: number | null };
+  brain?: {
+    folderName: string;
+    projectCount: number;
+    latestDigestDay: string | null;
+    prs: number;
+    workItems: number;
+    moneyInMinor: number;
+    moneyOutMinor: number;
+    currency: string;
+    nextItem: string | null;
+  };
 };
 
 export type WidgetRenderContext = {

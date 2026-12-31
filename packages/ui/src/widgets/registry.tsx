@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { MicroSparkline, RadialMeterChart } from "../charts/micro.js";
-import { DevsistLogo, G3CodeLogo } from "../icons/apps/index.js";
+import { BrainLogo, DevsistLogo, G3CodeLogo } from "../icons/apps/index.js";
 import { useDesktopTheme } from "../theme/DesktopThemeProvider.js";
 import type { DesktopWidgetInstance } from "../config/types.js";
 import type { WidgetDefinition, WidgetRenderContext } from "./types.js";
@@ -257,6 +257,10 @@ function QuickLaunch({ data, openApp }: WidgetRenderContext) {
           </button>
         </div>
         <div className="ds-widget-rows ds-wg-hud-rows">
+          <button type="button" className="ds-widget-link" onClick={() => openApp("brain")}>
+            <span>$ {data.brain?.folderName ?? "brain"}/ briefing</span>
+            <strong>{data.brain?.latestDigestDay ?? "TODAY"}</strong>
+          </button>
           {recent.length ? (
             recent.map((w) => (
               <button type="button" className="ds-widget-link" key={w.id} onClick={() => openApp("explorer")}>
@@ -288,6 +292,10 @@ function QuickLaunch({ data, openApp }: WidgetRenderContext) {
           </button>
         </div>
         <div className="ds-widget-rows ds-wg-sketch-rows">
+          <button type="button" className="ds-widget-link" onClick={() => openApp("brain")}>
+            <span>↳ {data.brain?.folderName ?? "brain"}/ briefing</span>
+            <strong>{data.brain?.latestDigestDay ?? "today"}</strong>
+          </button>
           {recent.length ? (
             recent.map((w) => (
               <button type="button" className="ds-widget-link" key={w.id} onClick={() => openApp("explorer")}>
@@ -320,6 +328,10 @@ function QuickLaunch({ data, openApp }: WidgetRenderContext) {
         </button>
       </div>
       <div className="ds-widget-rows ds-wg-studio-rows">
+        <button type="button" className="ds-widget-link" onClick={() => openApp("brain")}>
+          <span>{data.brain?.folderName ?? "brain"}/ briefing</span>
+          <strong>{data.brain?.latestDigestDay ?? "Today"}</strong>
+        </button>
         {recent.length ? (
           recent.map((w) => (
             <button type="button" className="ds-widget-link" key={w.id} onClick={() => openApp("explorer")}>
@@ -478,6 +490,57 @@ function ActiveUsersCost({ data, openApp }: WidgetRenderContext) {
   );
 }
 
+
+function fmtMinorEnGb(minor: number, currency: string) {
+  const value = minor / 100;
+  try {
+    return new Intl.NumberFormat("en-GB", {
+      style: "currency",
+      currency: currency || "EGP",
+      maximumFractionDigits: 0,
+    }).format(value);
+  } catch {
+    return `${currency || "EGP"} ${value.toLocaleString("en-GB", { maximumFractionDigits: 0 })}`;
+  }
+}
+
+function BrainBriefing({ data, openApp }: WidgetRenderContext) {
+  const mode = useWidgetMode();
+  const b = data.brain;
+  const folder = b?.folderName ?? "brain";
+  const netMinor = (b?.moneyInMinor ?? 0) - (b?.moneyOutMinor ?? 0);
+  const currency = b?.currency || "EGP";
+  return (
+    <div className={`ds-widget-body ds-wg-${mode === "gaming" ? "gaming" : mode === "sketchbook" ? "sketch" : "studio"}`}>
+      <WidgetHead
+        mode={mode}
+        code="BRN//DAY"
+        title={`${folder}/ briefing`}
+        meta={b?.latestDigestDay ?? "TODAY"}
+        live={mode === "gaming"}
+      />
+      <div className={`ds-widget-stats ds-wg-stats-${mode}`}>
+        <div><span>Projects</span><strong>{b?.projectCount ?? 0}</strong></div>
+        <div><span>Work items</span><strong>{b?.workItems ?? 0}</strong></div>
+        <div><span>PRs</span><strong>{b?.prs ?? 0}</strong></div>
+        <div><span>Net</span><strong>{fmtMinorEnGb(netMinor, currency)}</strong></div>
+      </div>
+      {b?.nextItem ? (
+        <div className="ds-widget-meta" style={{ marginTop: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          Next: {b.nextItem}
+        </div>
+      ) : null}
+      <button type="button" className="ds-widget-link ds-wg-footer-link" onPointerDown={(e) => e.stopPropagation()} onClick={() => openApp("brain")}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <BrainLogo size={16} />
+          {mode === "gaming" ? `[OPEN ${folder.toUpperCase()}/]` : `Open ${folder}/`}
+        </span>
+        <strong>{mode === "sketchbook" ? "↗" : "→"}</strong>
+      </button>
+    </div>
+  );
+}
+
 export const WIDGET_REGISTRY: Record<string, WidgetDefinition> = {
   "work-activity": {
     type: "work-activity",
@@ -518,6 +581,16 @@ export const WIDGET_REGISTRY: Record<string, WidgetDefinition> = {
     minSize: { w: 240, h: 160 },
     maxSize: { w: 480, h: 320 },
     render: (ctx) => <DevBoxHealth {...ctx} />,
+  },
+  "brain-briefing": {
+    type: "brain-briefing",
+    name: "Morning Briefing",
+    description: "Daily personal brain digest, work items, PRs, and net cashflow",
+    surfaces: ["dev-box"],
+    defaultSize: { w: 320, h: 220 },
+    minSize: { w: 260, h: 180 },
+    maxSize: { w: 520, h: 360 },
+    render: (ctx) => <BrainBriefing {...ctx} />,
   },
   "focus-note": {
     type: "focus-note",

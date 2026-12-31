@@ -20,6 +20,7 @@ export type LogoId =
   | "explorer"
   | "connections"
   | "skills"
+  | "brain"
   | "usage"
   | "settings"
   | "users"
@@ -116,6 +117,16 @@ function Glyph({ id, p }: { id: LogoId; p: Pen }) {
           <path d="M 16.5 13 H 33.5 V 29.5" stroke={p.soft} strokeWidth={p.w - 0.25} {...fill(p.fillB, 0.28)} />
           <rect x="12.5" y="16.5" width="18" height="19" rx={sketch ? 1.2 : 2.2} stroke={p.ink} strokeWidth={p.w} {...fill(p.fillA, 0.34)} />
           <path d="M 21.5 21 L 23.1 24.4 L 26.5 26 L 23.1 27.6 L 21.5 31 L 19.9 27.6 L 16.5 26 L 19.9 24.4 Z" stroke={p.accent} strokeWidth={p.w - 0.2} fill={sketch ? p.fillC : p.accent} fillOpacity={sketch ? 0.55 : 0.22} />
+        </g>
+      );
+    case "brain":
+      return (
+        <g {...S}>
+          <path d="M 12.5 16 H 20 L 22.2 18.6 H 35.5 V 33.5 H 12.5 Z" stroke={p.ink} strokeWidth={p.w} {...fill(p.fillA, 0.34)} />
+          <path d="M 18.5 27.5 L 24 22.5 L 29.5 27.5 M 18.5 27.5 H 29.5" stroke={p.accent} strokeWidth={p.w - 0.3} />
+          <circle cx="24" cy="22.5" r="2.2" stroke={p.accent} strokeWidth={p.w - 0.3} fill={sketch ? p.fillC : p.accent} fillOpacity={sketch ? 0.65 : 0.35} />
+          <circle cx="18.5" cy="27.5" r="2" stroke={p.ink} strokeWidth={p.w - 0.3} {...fill(p.fillB, 0.6)} />
+          <circle cx="29.5" cy="27.5" r="2" stroke={p.ink} strokeWidth={p.w - 0.3} {...fill(p.fillC, 0.6)} />
         </g>
       );
     case "connections":
