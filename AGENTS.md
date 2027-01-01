@@ -26,7 +26,7 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `crates/admin-core` — UI-free admin control crate for desktop and later mobile
 - `apps/dev-box` — Tauri 2 dev-box shell
 - `crates/dev-box-core` — UI-free dev-box API client, session, tokens, and usage
-- `apps/mcp-gateway` — one MCP address for harnesses, the cloud app, and user connections
+- `apps/mcp-gateway` — one MCP address for harnesses, the cloud app, marketplace connections, and G3 Code ↔ Devsist bridges
 - `apps/cloud` — user files and default cloud MCP tools
 - `packages/contracts` — shared types and platform version
 - `packages/api-client` — typed API client with a pluggable transport
@@ -35,6 +35,7 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `packages/db` — Postgres schema and migrations
 - `packages/workspace` — canonical `/workspaces` layout, doctor, and simulated idle wake
 - `packages/mcp-kit` — MCP auth through the API, registry, generated client configs, harness HTTP server
+- `packages/mcp-marketplace` — shared MCP catalogue, PKCE, envelope encryption, stdio sandbox, app MCP configs
 - `packages/skills-kit` — canonical skill format, conversion, zip safety, workspace adapters, curated catalogue
 - `packages/brain-kit` — personal-brain layout, append-only daily logs, adapters, digest markdown, link checker
 - `packages/studio-kit` — video timelines, presentation decks, finance models, zip guards, and the on-demand render worker CLI
@@ -64,6 +65,7 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `scripts` — local start, checks, harness commands (`scripts/dev.mjs` on every OS, `scripts/dev.sh` on Linux)
 - `scripts/windows` — one-time Windows toolchain, WebView2, and local Postgres setup
 - `docs` — handoff (`docs/HANDOFF.md`), roadmap, decisions, architecture, parallel work
+- `docs/integrations/app-contract.md` — G3 Code and Devsist MCP/skills contract (forks consume this; this repo does not vendor them)
 - `docs/intensive-work` — intensive-work phase criteria and measured results
 - `docs/areas` — one docs and decisions folder per later area
 - `docs/parallel-work.md` — four later branches, ownership, merge order
@@ -226,6 +228,7 @@ API 3001, AI proxy 8080, mock CLIProxyAPI 8317, test-echo 3100, admin-control 31
 | 070-079 | Studio (video, presentations, finance) | 070 |
 | 080-089 | Native G3 Code / Devsist launcher | 080 |
 | 090-099 | Platform release manifests; cluster workspace volumes, usage client labels, hot-path indexes | 090-091 |
+| 100-109 | Shared MCP / skills marketplace | 100-101 |
 
 Never edit an applied migration. Add a new file in your area's range. See `packages/db/migrations/README.md`.
 
@@ -401,6 +404,8 @@ Development uses local Postgres or Neon. Production starts with self-hosted Post
 - `docs/deploy/k3s.md` — laptop, Roushdy, and VPS K3s runbook
 - `docs/install/linux.md`, `docs/install/windows.md` — laptop and later Roushdy install
 - `docs/cli-mcp.md` — connecting Claude Code, Codex, Cursor, and Devsist (openbot)
+- `docs/integrations/app-contract.md` — what G3 Code and Devsist must do to consume the shared MCP/skills marketplace
+- `docs/intensive-work/phase15-marketplace.md` — marketplace backend pass criteria and measured results
 - `docs/cli-connect.md`, `docs/cursor-proxy-test.md` — CLI and proxy checks
 - `docs/api-permissions.md` — API and permission contract
 - `docs/regions-identity.md` — regions and identity

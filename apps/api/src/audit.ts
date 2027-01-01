@@ -14,6 +14,10 @@ const SECRET_KEYS = new Set([
   "idToken",
   "authorization",
   "credential",
+  "apiKey",
+  "accessKeyId",
+  "secretAccessKey",
+  "sessionToken",
 ]);
 
 export type AuditEntry = {

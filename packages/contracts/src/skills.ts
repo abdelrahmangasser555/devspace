@@ -1,12 +1,12 @@
 /** Skills library and marketplace. */
 
-export const SKILL_VISIBILITIES = ["private", "public"] as const;
+export const SKILL_VISIBILITIES = ["private", "public", "org"] as const;
 export type SkillVisibility = (typeof SKILL_VISIBILITIES)[number];
 
 export const SKILL_STATUSES = ["draft", "pending", "approved", "rejected"] as const;
 export type SkillStatus = (typeof SKILL_STATUSES)[number];
 
-export const SKILL_ORIGINS = ["curated", "upload"] as const;
+export const SKILL_ORIGINS = ["curated", "upload", "org"] as const;
 export type SkillOrigin = (typeof SKILL_ORIGINS)[number];
 
 export const SKILL_SOURCE_FORMATS = [
@@ -76,6 +76,8 @@ export type SkillListQuery = {
   origin?: SkillOrigin;
   visibility?: SkillVisibility;
   ownerUserId?: string;
+  /** Set by the API from the session. Not a client query parameter. */
+  viewerCompanyId?: string | null;
 };
 
 export type SkillListResponse = {

@@ -10,3 +10,4 @@ export * from "./release.js";
 export * from "./workspace.js";
 
 export * from "./launcher-splash.js";
+export * from "./marketplace.js";

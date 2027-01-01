@@ -60,6 +60,7 @@ export type DevBoxData = {
 const LazyExplorerApp = lazy(() => import("./explorer.js").then((m) => ({ default: m.ExplorerApp })));
 const LazyUsageApp = lazy(() => import("./builtin-apps.js").then((m) => ({ default: m.UsageApp })));
 const LazyConnectionsApp = lazy(() => import("./builtin-apps.js").then((m) => ({ default: m.ConnectionsApp })));
+const LazyMarketplaceApp = lazy(() => import("./marketplace-app.js").then((m) => ({ default: m.MarketplaceApp })));
 const LazySkillsApp = lazy(() => import("./skills-app.js").then((m) => ({ default: m.SkillsApp })));
 const LazyBrainApp = lazy(() => import("./brain-app.js").then((m) => ({ default: m.BrainApp })));
 const LazyVideoApp = lazy(() => import("./video-app.js").then((m) => ({ default: m.VideoApp })));
@@ -120,6 +121,18 @@ export function devBoxApps(data: DevBoxData): DesktopShellApp[] {
       userPinnable: true,
       render: () => <Suspense fallback={<AppFallback />}><LazyUsageApp data={data} /></Suspense>,
       info: "Each provider is one locked default subscription. Values are percentages remaining.",
+    },
+    {
+      id: "marketplace",
+      name: "Marketplace",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "MCP connectors & skills",
+      icon: <ConnectionsLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazyMarketplaceApp data={data} /></Suspense>,
+      info: "Shared MCP connector and skills marketplace for G3 Code and Devsist. Supports multiple accounts per connector and custom MCP servers.",
     },
     {
       id: "skills",

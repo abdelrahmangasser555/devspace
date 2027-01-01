@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CloseIcon, SearchIcon, SparklesIcon } from "../icons/animated/index.js";
 
-export type CommandCategory = "all" | "apps" | "actions" | "files" | "skills" | "brain" | "studio";
+export type CommandCategory = "all" | "apps" | "actions" | "files" | "marketplace" | "skills" | "brain" | "studio";
 
 export type CommandSearchItem = {
   id: string;
@@ -33,6 +33,7 @@ const CATEGORY_LABELS: Array<{ id: CommandCategory; label: string }> = [
   { id: "apps", label: "Apps" },
   { id: "actions", label: "Actions" },
   { id: "files", label: "Files" },
+  { id: "marketplace", label: "Marketplace" },
   { id: "skills", label: "Skills" },
   { id: "brain", label: "Brain" },
   { id: "studio", label: "Studio" },

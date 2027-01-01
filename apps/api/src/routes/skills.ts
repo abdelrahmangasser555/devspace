@@ -44,7 +44,7 @@ export function registerSkillRoutes({ app, pool, auth }: AppContext) {
   app.get("/v1/skills/catalogue", async (request, reply) => {
     const user = await requireUser(auth, pool, request, reply, USER_OPTS);
     if (!user) return;
-    return listCatalogue(pool, queryOf(request));
+    return listCatalogue(pool, { ...queryOf(request), viewerCompanyId: user.companyId });
   });
 
   app.get("/v1/skills/catalogue/:id", async (request, reply) => {
@@ -52,7 +52,7 @@ export function registerSkillRoutes({ app, pool, auth }: AppContext) {
     if (!user) return;
     const { id } = request.params as { id: string };
     const row = await getCatalogueSkill(pool, id, user.id);
-    if (!row || !canViewSkill(row, user.id, false)) {
+    if (!row || !canViewSkill(row, user.id, false, user.companyId)) {
       return reply.code(404).send({ error: "Skill not found." });
     }
     return { skill: detail(row) };
@@ -71,7 +71,7 @@ export function registerSkillRoutes({ app, pool, auth }: AppContext) {
     try {
       const { id } = request.params as { id: string };
       const row = await getCatalogueSkill(pool, id, user.id);
-      if (!row || !canViewSkill(row, user.id, false)) {
+      if (!row || !canViewSkill(row, user.id, false, user.companyId)) {
         return reply.code(404).send({ error: "Skill not found." });
       }
       const installed = await countInstalls(pool, user.id);

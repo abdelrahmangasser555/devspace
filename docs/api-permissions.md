@@ -37,7 +37,8 @@ Each permission is granted for one region or for every region (`regionId: null`)
 | `defaults.manage` | Change default setup. Global defaults need an all-region grant. A region admin may change that region's defaults. |
 | `quotas.view` | See provider quota scaffolding |
 | `quotas.manage` | Set provider quota scaffolding |
-| `skills.moderate` | Approve or reject uploaded skills for the public catalogue. Requires an all-region grant. |
+| `skills.moderate` | Approve or reject uploaded skills for the public catalogue, and org-publish a skill to a company. Requires an all-region grant. |
+| `marketplace.manage` | Add or update admin MCP catalogue entries, and allow private/custom MCP URLs. Requires an all-region grant. |
 
 The owner holds every permission in every region. Nobody except the owner can change the owner. A caller cannot put a permission or region on a role, or assign a role, unless they already hold that same grant.
 
@@ -139,6 +140,8 @@ Assigning or removing a role writes the membership change and the history row in
 | GET | `/v1/admin/skills/pending` | `skills.moderate`, all regions |
 | POST | `/v1/admin/skills/:id/approve` | `skills.moderate`, all regions |
 | POST | `/v1/admin/skills/:id/reject` | `skills.moderate`, all regions |
+| POST | `/v1/admin/skills/:id/org-publish` | `skills.moderate`, all regions |
+| POST | `/v1/admin/marketplace/catalogue` | `marketplace.manage`, all regions |
 
 `POST /v1/admin/users` returns the setup link once when password sign-in is allowed. No email is sent in this stage.
 
@@ -176,6 +179,19 @@ These still need a session (or a DevSpace bearer token), completed 2FA, and `dev
 | POST | `/v1/skills/installed/:slug/update` |
 | POST | `/v1/skills/upload` |
 | POST | `/v1/skills/:id/publish` |
+| GET | `/v1/marketplace/catalogue` |
+| GET | `/v1/marketplace/catalogue/:id` |
+| GET | `/v1/marketplace/connections` |
+| GET | `/v1/marketplace/connections/:id` |
+| POST | `/v1/marketplace/connections` |
+| PATCH | `/v1/marketplace/connections/:id` |
+| POST | `/v1/marketplace/connections/:id/enable` |
+| DELETE | `/v1/marketplace/connections/:id` |
+| POST | `/v1/marketplace/connections/:id/test` |
+| POST | `/v1/marketplace/connections/:id/oauth/start` |
+| GET | `/v1/marketplace/oauth/callback` |
+| POST | `/v1/marketplace/connections/:id/oauth/refresh` |
+| GET | `/v1/apps/:appId/mcp-config` |
 | POST | `/v1/brain/ensure` |
 | GET | `/v1/brain` |
 | GET | `/v1/brain/tree` |

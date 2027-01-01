@@ -87,6 +87,9 @@ importers:
       '@devspace/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@devspace/mcp-marketplace':
+        specifier: workspace:*
+        version: link:../../packages/mcp-marketplace
       '@devspace/release':
         specifier: workspace:*
         version: link:../../packages/release
@@ -213,6 +216,12 @@ importers:
       '@devspace/mcp-kit':
         specifier: workspace:*
         version: link:../../packages/mcp-kit
+      '@devspace/mcp-marketplace':
+        specifier: workspace:*
+        version: link:../../packages/mcp-marketplace
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.17.4
+        version: 1.32.3(zod@4.6.7)
       fastify:
         specifier: ^5.4.0
         version: 5.12.10
@@ -563,6 +572,18 @@ importers:
       zod:
         specifier: 3.25.76
         version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.30
+        version: 22.20.8
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.16
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  packages/mcp-marketplace:
     devDependencies:
       '@types/node':
         specifier: ^22.15.30

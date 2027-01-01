@@ -99,6 +99,9 @@ Each user has a markdown brain at `/workspaces/.devspace/brain/` (same `.devspac
 ## Update 2027-01-01 — one-command K3s host
 
 `deploy/k3s` is the operator path for Decision #3 (laptop → Roushdy → VPS). `pnpm deploy:k3s up` builds or pulls images, creates secrets from `.env.k3s`, applies the overlay, runs a migrate Job (schema + create-admin, never seed), and prints Ingress URLs. `DATABASE_MODE=in-cluster` starts Postgres 16 + PgBouncer; `external` uses Neon. TLS is Traefik HTTP by default and cert-manager when `TLS_MODE=cert-manager`. G3 Code and Devsist stay in their forks; this repo only builds images from a pinned git ref. Local development without a cluster is `pnpm dev:all`. Criteria: `docs/intensive-work/phase14-k3s.md`. Runbook: `docs/deploy/k3s.md`.
+## Update 2027-01-01 — shared MCP and skills marketplace
+
+One catalogue (`packages/mcp-marketplace/catalogue/registry.json` + `mcp_catalogue_entries`) and one multi-account connection store (`mcp_marketplace_connections`) feed the MCP gateway. G3 Code and Devsist load `GET /v1/apps/:appId/mcp-config` and point at `POST /mcp` with a per-app `dsp_` token. Tools are `{slug}__{tool}`. OAuth is PKCE on the API. Stdio MCP is sandboxed in the gateway. The gateway caches `POST /internal/gateway/session` for 2 s per instance and reads the JSON-RPC body in parallel with that lookup. Org skills auto-install per company. Forks are unchanged; see `docs/integrations/app-contract.md`. Criteria: `docs/intensive-work/phase15-marketplace.md`.
 
 ## Update 2026-12-31 — shared skills library
 

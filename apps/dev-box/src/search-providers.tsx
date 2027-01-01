@@ -5,6 +5,9 @@ import { requestOpenInStudio } from "./studio-bridge.js";
 type FsListRes = {
   entries: Array<{ name: string; path: string; kind: "file" | "dir" | "project"; branch?: string | null }>;
 };
+type MarketplaceCatRes = {
+  entries: Array<{ id: string; slug: string; name: string; publisher: string; description: string; status: string; categories: string[] }>;
+};
 type SkillsListRes = {
   skills: Array<{ id: string; slug: string; name: string; summary?: string; category?: string }>;
 };
@@ -45,6 +48,28 @@ export function createDevBoxSearchProviders(opts: {
               keywords: `explorer file folder project ${e.name} ${e.branch ?? ""}`,
               onSelect: () => openApp("explorer"),
             }));
+        } catch {
+          return [];
+        }
+      },
+    },
+    {
+      id: "marketplace-connectors",
+      category: "marketplace",
+      label: "Marketplace",
+      async search(query) {
+        try {
+          const qs = query ? `?q=${encodeURIComponent(query)}&limit=8` : "?limit=6";
+          const data = await apiRequest<MarketplaceCatRes>(`/v1/marketplace/catalogue${qs}`);
+          return (data.entries ?? []).slice(0, 8).map<CommandSearchItem>((c) => ({
+            id: `mcp:${c.id}`,
+            category: "marketplace",
+            title: c.name,
+            subtitle: `${c.publisher} · ${c.description}`,
+            badge: c.status === "verified" ? "Verified MCP" : "MCP",
+            keywords: `marketplace mcp connector ${c.slug} ${c.name} ${c.publisher} ${c.categories.join(" ")}`,
+            onSelect: () => openApp("marketplace"),
+          }));
         } catch {
           return [];
         }

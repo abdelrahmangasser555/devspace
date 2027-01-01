@@ -54,7 +54,8 @@
     "release:sbom": "node scripts/release/sbom.mjs",
     "workspace:doctor": "tsx packages/workspace/src/cli.ts",
     "test:extra-harnesses-ui": "node scripts/extra-harnesses-ui-test.mjs",
-    "test:admin-phase16": "node scripts/admin-phase16-test.mjs"
+    "test:admin-phase16": "node scripts/admin-phase16-test.mjs",
+    "test:marketplace-ui": "node scripts/marketplace-ui-test.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

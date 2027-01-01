@@ -241,6 +241,69 @@ test("usage detail and workspace doctor call the typed routes", async () => {
   assert.equal(calls[2]?.path, "/v1/admin/users/usr_1/workspace/doctor");
 });
 
+test("marketplace methods call catalogue, connections, oauth, mcp-config, and admin routes", async () => {
+  const calls: Array<{ path: string; init?: RequestInit }> = [];
+  const transport: ApiTransport = {
+    async request(path, init) {
+      calls.push({ path, init });
+      return jsonResponse(200, {
+        entries: [],
+        nextCursor: null,
+        total: 0,
+        entry: { id: "github" },
+        connections: [],
+        connection: { id: "mcc_1" },
+        ok: true,
+        health: { ok: true },
+        authorizeUrl: "https://example.com",
+        state: "st",
+        connectionId: "mcc_1",
+        appId: "g3-code",
+        skill: { id: "skl_1" },
+      });
+    },
+  };
+  const client = createApiClient(transport);
+  await client.listMcpCatalogue({ q: "git", limit: 20 });
+  await client.getMcpCatalogueEntry("github");
+  await client.listMarketplaceConnections();
+  await client.createMarketplaceConnection({ label: "AWS prod", url: "https://example.com/mcp", idempotencyKey: "k1" });
+  await client.getMarketplaceConnection("mcc_1");
+  await client.updateMarketplaceConnection("mcc_1", { enabled: true });
+  await client.enableMarketplaceConnection("mcc_1", { enabledApps: { "g3-code": true, openbot: false } });
+  await client.testMarketplaceConnection("mcc_1");
+  await client.startMarketplaceOAuth("mcc_1");
+  await client.refreshMarketplaceOAuth("mcc_1");
+  await client.getAppMcpConfig("g3-code");
+  await client.getAppMcpConfig("openbot");
+  await client.upsertAdminMcpCatalogue({
+    slug: "custom",
+    name: "Custom",
+    publisher: "Acme",
+    description: "Custom MCP",
+    transport: { kind: "remote", url: "https://example.com/mcp" },
+    auth: { type: "none" },
+  });
+  await client.orgPublishSkill("skl_1", { autoInstall: true });
+  await client.deleteMarketplaceConnection("mcc_1");
+  assert.equal(calls[0]?.path, "/v1/marketplace/catalogue?q=git&limit=20");
+  assert.equal(calls[1]?.path, "/v1/marketplace/catalogue/github");
+  assert.equal(calls[2]?.path, "/v1/marketplace/connections");
+  assert.equal(calls[3]?.path, "/v1/marketplace/connections");
+  assert.equal(calls[3]?.init?.method, "POST");
+  assert.equal((calls[3]?.init?.headers as Record<string, string> | undefined)?.["Idempotency-Key"], "k1");
+  assert.equal(calls[4]?.path, "/v1/marketplace/connections/mcc_1");
+  assert.equal(calls[6]?.path, "/v1/marketplace/connections/mcc_1/enable");
+  assert.equal(calls[7]?.path, "/v1/marketplace/connections/mcc_1/test");
+  assert.equal(calls[8]?.path, "/v1/marketplace/connections/mcc_1/oauth/start");
+  assert.equal(calls[10]?.path, "/v1/apps/g3-code/mcp-config");
+  assert.equal(calls[11]?.path, "/v1/apps/openbot/mcp-config");
+  assert.equal(calls[12]?.path, "/v1/admin/marketplace/catalogue");
+  assert.equal(calls[13]?.path, "/v1/admin/skills/skl_1/org-publish");
+  assert.equal(calls[14]?.path, "/v1/marketplace/connections/mcc_1");
+  assert.equal(calls[14]?.init?.method, "DELETE");
+});
+
 test("failed responses become ApiError", async () => {
   const transport: ApiTransport = {
     async request() {

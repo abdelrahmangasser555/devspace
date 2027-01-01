@@ -20,6 +20,7 @@ import {
   ReleasesLogo,
   Segmented,
   SettingsLogo,
+  ConnectionsLogo,
   SkillsLogo,
   ShieldIcon,
   Toggle,
@@ -1434,6 +1435,7 @@ const POLICY_APPS: Array<{ id: string; name: string }> = [
   { id: "g3-code", name: "G3 Code" },
   { id: "explorer", name: "Explorer" },
   { id: "usage", name: "Usage" },
+  { id: "marketplace", name: "Marketplace" },
   { id: "skills", name: "Skills" },
   { id: "connections", name: "Connections" },
   { id: "openbot", name: "Devsist" },
@@ -1543,6 +1545,7 @@ function SettingsApp({ ctx, data }: { ctx: DesktopAppRenderContext; data: AdminD
 const LazySkillsModerationApp = lazy(() => import("./skills-moderation.js").then((m) => ({ default: m.SkillsModerationApp })));
 const LazyProxySubscriptionsApp = lazy(() => import("./proxy-subscriptions.js").then((m) => ({ default: m.ProxySubscriptionsApp })));
 const LazySystemDbApp = lazy(() => import("./system-db.js").then((m) => ({ default: m.SystemDbApp })));
+const LazyMarketplaceAdminApp = lazy(() => import("./marketplace-admin.js").then((m) => ({ default: m.MarketplaceAdminApp })));
 
 export function adminApps(data: AdminData): DesktopShellApp[] {
   return [
@@ -1604,6 +1607,18 @@ export function adminApps(data: AdminData): DesktopShellApp[] {
       adminControllable: false,
       userPinnable: true,
       render: () => <LogsApp data={data} />,
+    },
+    {
+      id: "marketplace",
+      name: "Marketplace",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "MCP catalogue & org skills",
+      icon: <ConnectionsLogo size={46} />,
+      adminControllable: false,
+      userPinnable: true,
+      render: () => <Suspense fallback={<div style={{ padding: 20, opacity: 0.6 }}>Loading…</div>}><LazyMarketplaceAdminApp data={data} /></Suspense>,
+      info: "Manage the shared MCP connector catalogue and org-publish skills to all company developers.",
     },
     {
       id: "skills",
