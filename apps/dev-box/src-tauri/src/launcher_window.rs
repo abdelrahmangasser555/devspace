@@ -32,6 +32,8 @@ pub struct OpenExternalWindowInput {
     pub url: String,
     pub ticket: Option<String>,
     pub native_app_path: Option<String>,
+    #[serde(default)]
+    pub preferences: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -185,7 +187,7 @@ fn write_temp_token_file(app_id: &str, ticket: &str) -> Result<PathBuf, String> 
     Ok(file)
 }
 
-fn bounds_store_path(app: &AppHandle) -> PathBuf {
+pub(crate) fn bounds_store_path(app: &AppHandle) -> PathBuf {
     let base = app
         .path()
         .app_config_dir()
@@ -219,6 +221,7 @@ pub fn open_launcher_external_window(
         }
         cmd.spawn()
             .map_err(|err| format!("Failed to launch native app: {err}"))?;
+        crate::launcher_splash::close_splash(&app, &input.app_id);
         return Ok(OpenExternalWindowResult {
             mode: "native_binary".to_string(),
             label,
@@ -229,6 +232,7 @@ pub fn open_launcher_external_window(
 
     // 2. Single-instance focus for existing Tauri WebviewWindow
     if let Some(existing) = app.get_webview_window(&label) {
+        crate::launcher_splash::close_splash(&app, &input.app_id);
         let _ = existing.unminimize();
         let _ = existing.show();
         let _ = existing.set_focus();
@@ -257,10 +261,42 @@ pub fn open_launcher_external_window(
     {
         builder = builder.initialization_script(build_bootstrap_init_script(&origin, ticket));
     }
+    if let Some(preferences) = input.preferences.as_ref() {
+        builder = builder.initialization_script(
+            crate::launcher_splash::destination_preferences_script(&origin, preferences),
+        );
+    }
+    builder = builder.background_color(tauri::window::Color(6, 7, 10, 255));
+    let has_splash = crate::launcher_splash::has_splash(&app, &input.app_id);
+    let revealed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    if has_splash {
+        let load_app = app.clone();
+        let load_id = input.app_id.clone();
+        let load_origin = origin.clone();
+        let load_revealed = revealed.clone();
+        builder = builder
+            .visible(false)
+            .on_page_load(move |_window, payload| {
+                if payload.event() == tauri::webview::PageLoadEvent::Finished
+                    && payload.url().origin().ascii_serialization() == load_origin
+                {
+                    crate::launcher_splash::reveal_app(&load_app, &load_id, &load_revealed);
+                }
+            });
+    }
     let window = builder
         .build()
         .map_err(|err| format!("Failed to create external window: {err}"))?;
-    let _ = window.set_focus();
+    if has_splash {
+        let fallback_app = app.clone();
+        let fallback_id = input.app_id.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            crate::launcher_splash::reveal_app(&fallback_app, &fallback_id, &revealed);
+        });
+    } else {
+        let _ = window.set_focus();
+    }
 
     let app_for_events = app.clone();
     let app_id_for_events = input.app_id.clone();
@@ -316,12 +352,13 @@ pub fn focus_launcher_external_window(app: AppHandle, app_id: String) -> Result<
         let _ = existing.set_focus();
         return Ok(true);
     }
-    Ok(false)
+    Ok(crate::launcher_splash::focus_splash(&app, &app_id))
 }
 
 #[tauri::command]
 pub fn close_launcher_external_window(app: AppHandle, app_id: String) -> Result<bool, String> {
     let label = launcher_window_label(&app_id)?;
+    crate::launcher_splash::close_splash(&app, &app_id);
     if let Some(existing) = app.get_webview_window(&label) {
         existing
             .close()

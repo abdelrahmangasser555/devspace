@@ -32,7 +32,8 @@ export type LauncherErrorCode = (typeof LAUNCHER_ERROR_CODES)[number];
 
 export const LAUNCHER_LIMITS = {
   idleMs: 5 * 60 * 1000,
-  readyMs: 3000,
+  // Cold starts may take longer than three seconds; the launch splash shows progress.
+  readyMs: 15_000,
   backoffMs: 200,
   backoffCapMs: 5000,
   maxRestarts: 5,

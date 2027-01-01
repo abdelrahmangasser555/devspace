@@ -1,3 +1,4 @@
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -29,6 +30,7 @@ import {
   versionFor,
 } from "./apps.js";
 import { emitLauncherEvent } from "./events.js";
+import { installLaunchSplash } from "./splash.js";
 import { LauncherError } from "./error.js";
 import { issueHandoff, mintHandoffTicket } from "./handoff.js";
 import { allocatePort } from "./ports.js";
@@ -51,6 +53,8 @@ type Runtime = {
   state: LauncherState;
   port: number | null;
   origin: string | null;
+  mcpPort: number | null;
+  mcpToken: string | null;
   pid: number | null;
   child: ChildProcess | null;
   tokenDir: string | null;
@@ -67,6 +71,35 @@ type Runtime = {
 };
 
 const runtimes = new Map<string, Runtime>();
+const userG3McpTokens = new Map<string, { token: string; userName: string }>();
+
+function ensureUserG3McpToken(userId: string, userName: string): string {
+  const existing = userG3McpTokens.get(userId);
+  if (existing) {
+    if (userName) existing.userName = userName;
+    return existing.token;
+  }
+  const token = randomBytes(32).toString("base64url");
+  userG3McpTokens.set(userId, { token, userName });
+  return token;
+}
+
+export function resolveG3McpTargetByToken(
+  candidate: string,
+): { userId: string; userName: string; mcpOrigin: string | null; mcpToken: string } | null {
+  if (!candidate) return null;
+  const candidateBuf = Buffer.from(candidate);
+  for (const [userId, entry] of userG3McpTokens.entries()) {
+    const expectedBuf = Buffer.from(entry.token);
+    if (candidateBuf.length === expectedBuf.length && timingSafeEqual(candidateBuf, expectedBuf)) {
+      const g3Rt = runtimes.get(rk(userId, "g3-code"));
+      const mcpOrigin =
+        g3Rt && g3Rt.state === "ready" && g3Rt.mcpPort ? `http://127.0.0.1:${g3Rt.mcpPort}` : null;
+      return { userId, userName: entry.userName, mcpOrigin, mcpToken: entry.token };
+    }
+  }
+  return null;
+}
 const crashedAt = new Map<string, LauncherAppStatus>();
 const startLocks = new Map<string, Promise<{ app: LauncherAppStatus; handoff: LauncherHandoff }>>();
 let poolRef: Pool | null = null;
@@ -108,6 +141,7 @@ export function stopLauncherSupervisor(): void {
     killChild(rt);
   }
   runtimes.clear();
+  userG3McpTokens.clear();
   crashedAt.clear();
   startLocks.clear();
   poolRef = null;
@@ -325,12 +359,16 @@ async function spawnLocal(rt: Runtime, ticket: string): Promise<void> {
   const cwd = resolved.cwd ?? workspaceCwd;
   const port = await allocatePort(preferredPort(rt.appId));
   const origin = `http://127.0.0.1:${port}`;
+  const g3McpToken = ensureUserG3McpToken(rt.userId, rt.userName);
+  const g3McpPort = rt.appId === "g3-code" ? await allocatePort(3103) : null;
   const token = await writeTokenFile(ticket);
   rt.tokenDir = token.dir;
   rt.port = port;
   rt.origin = origin;
+  rt.mcpPort = g3McpPort;
+  rt.mcpToken = g3McpToken;
   const command = resolved.command;
-  const args = resolved.args;
+  let args = resolved.args;
   const profile = await launcherUserProfile(rt.userId);
   const env = spawnEnv({
     userId: rt.userId,
@@ -341,7 +379,14 @@ async function spawnLocal(rt: Runtime, ticket: string): Promise<void> {
     token: ticket,
     userName: profile.name,
     userEmail: profile.email,
+    g3McpPort,
+    g3McpToken,
   });
+  try {
+    args = await installLaunchSplash({ appId: rt.appId, command, args, env, dir: token.dir });
+  } catch (err) {
+    pushLog(rt, "launch splash unavailable: " + (err instanceof Error ? err.message : String(err)));
+  }
   const child = spawn(command, args, {
     cwd,
     env,
@@ -517,6 +562,8 @@ async function startLocked(
     state: "starting",
     port: null,
     origin: null,
+    mcpPort: null,
+    mcpToken: null,
     pid: null,
     child: null,
     tokenDir: null,
