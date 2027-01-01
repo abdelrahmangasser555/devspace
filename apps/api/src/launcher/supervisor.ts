@@ -1,4 +1,5 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
+import { resolveUserProviderEnv } from "../routes/user-subscriptions.js";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -39,7 +40,7 @@ import { allocatePort } from "./ports.js";
 import { processAlive, rssBytesForPid } from "./ram.js";
 import { redactLauncherSecrets } from "./redact.js";
 import { insertAudit, insertHandoff, insertSession, writeSession } from "./store.js";
-import { workspaceRootFor } from "./paths.js";
+import { aiProxyUrl, workspaceRootFor } from "./paths.js";
 
 
 export type K8sApplicator = {
@@ -51,6 +52,7 @@ export type K8sApplicator = {
     userEmail?: string | null;
     g3McpToken?: string | null;
     publicOrigin: string;
+    providerEnv?: Record<string, string>;
   }): Promise<{ origin: string; probeOrigin?: string; mcpOrigin?: string | null; pid?: number | null }>;
   remove(input: { userId: string; appId: LauncherAppId }): Promise<void>;
 };
@@ -428,6 +430,7 @@ async function spawnLocal(rt: Runtime, ticket: string): Promise<void> {
   const command = resolved.command;
   let args = resolved.args;
   const profile = await launcherUserProfile(rt.userId);
+  const providerEnv = poolRef ? await resolveUserProviderEnv(poolRef, rt.userId, aiProxyUrl(), ticket) : {};
   const env = spawnEnv({
     userId: rt.userId,
     appId: rt.appId,
@@ -439,6 +442,7 @@ async function spawnLocal(rt: Runtime, ticket: string): Promise<void> {
     userEmail: profile.email,
     g3McpPort,
     g3McpToken,
+    providerEnv,
   });
   try {
     args = await installLaunchSplash({ appId: rt.appId, command, args, env, dir: token.dir });
@@ -472,6 +476,7 @@ async function spawnK8s(rt: Runtime, ticket: string): Promise<void> {
   const g3McpToken = ensureUserG3McpToken(rt.userId, rt.userName);
   rt.mcpToken = g3McpToken;
   const publicOrigin = launcherPublicOrigin(rt.appId);
+  const providerEnv = poolRef ? await resolveUserProviderEnv(poolRef, rt.userId, aiProxyUrl(), ticket) : {};
   const applied = await k8sApplicator.apply({
     userId: rt.userId,
     appId: rt.appId,
@@ -480,6 +485,7 @@ async function spawnK8s(rt: Runtime, ticket: string): Promise<void> {
     userEmail: profile.email,
     g3McpToken,
     publicOrigin,
+    providerEnv,
   });
   rt.origin = applied.origin;
   rt.probeOrigin = applied.probeOrigin ?? applied.origin;

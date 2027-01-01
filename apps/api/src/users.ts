@@ -4,7 +4,7 @@ import { roleInScope, type EffectiveAccess } from "./access.js";
 export async function loadAdminUser(pool: Pool, userId: string) {
   const user = await pool.query(
     `SELECT id, email, name, disabled, "companyId", "regionId", "isOwner",
-            "twoFactorEnforced", "twoFactorEnabled", "devboxEnabled", "createdAt", "updatedAt"
+            "twoFactorEnforced", "twoFactorEnabled", "devboxEnabled", allowed_providers AS "allowedProviders", "createdAt", "updatedAt"
      FROM "user" WHERE id = $1`,
     [userId],
   );
@@ -54,6 +54,7 @@ export function publicUser(row: Record<string, unknown>) {
     twoFactorEnforced: row.twoFactorEnforced,
     twoFactorEnabled: row.twoFactorEnabled,
     devboxEnabled: row.devboxEnabled,
+    allowedProviders: row.allowedProviders ?? null,
     createdAt: row.createdAt,
   };
 }

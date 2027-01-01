@@ -388,6 +388,7 @@ export function createK8sApplicator(config?: K8sConfig | null): K8sApplicator {
         g3McpPort: input.appId === "g3-code" ? 3103 : null,
         g3McpToken: input.g3McpToken,
         bindHost: "0.0.0.0",
+        providerEnv: input.providerEnv,
       });
       env.DEVSPACE_WORKSPACE_ROOT = "/workspaces";
       env.DEVSPACE_WORKSPACES_DIR = "/workspaces";

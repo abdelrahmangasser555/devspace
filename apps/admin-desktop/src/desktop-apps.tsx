@@ -45,6 +45,7 @@ export type AdminUser = {
   twoFactorEnabled: boolean;
   twoFactorEnforced?: boolean;
   devboxEnabled: boolean;
+  allowedProviders?: string[] | null;
   createdAt?: string;
   role?: UserRole;
   quotas?: Array<{ provider: string; period: string; limitUnits: number; usedUnits: number }>;
@@ -101,6 +102,12 @@ export type FleetLog = { id: string; seq: number; node: string; nodeId: string; 
 export type AdminData = {
   users: AdminUser[];
   usersError: string | null;
+  usersQuery: string;
+  usersPage: number;
+  usersTotal: number;
+  usersTotalPages: number;
+  onUsersQueryChange: (q: string) => void;
+  onUsersPageChange: (p: number) => void;
   nodes: ClusterNode[];
   logs: LogLine[];
   releases: ReleaseRow[];
@@ -118,7 +125,10 @@ export type AdminData = {
   setUserApp: (userId: string, appId: string, enabled: boolean) => Promise<void>;
   setUserChannel: (userId: string, appId: string, channel: string) => Promise<void>;
   api: <T>(path: string, method?: string, body?: unknown) => Promise<T>;
-  createUser: (input: { name: string; email: string; regionId: string; preset: string; devboxEnabled: boolean }) => Promise<void>;
+  createUser: (input: { name: string; email: string; password?: string; regionId: string; preset: string; devboxEnabled: boolean; allowedProviders?: string[] | null }) => Promise<{ id: string; setupUrl?: string | null }>;
+  updateUser: (userId: string, patch: { name?: string; email?: string; allowedProviders?: string[] | null }) => Promise<void>;
+  resetUserPassword: (userId: string, input: { password?: string; mode?: "password" | "invite" }) => Promise<{ ok: boolean; mode: string; setupUrl?: string }>;
+  deleteUser: (userId: string, confirmEmail: string) => Promise<void>;
   setUserRole: (userId: string, preset: string, regions: string[]) => Promise<void>;
   releaseApps: ReleaseApp[];
   promoteRelease: (app: string, channel: string) => Promise<void>;
@@ -141,17 +151,12 @@ function initials(name: string) {
 type SaveState = "idle" | "saving" | "saved" | "error";
 
 const PROVIDERS: Array<{ id: string; label: string }> = [
-  { id: "anthropic", label: "Claude" },
-  { id: "openai", label: "Codex" },
-  { id: "google", label: "Gemini" },
+  { id: "claude", label: "Claude" },
+  { id: "codex", label: "Codex" },
+  { id: "grok", label: "Grok" },
 ];
 
-const FALLBACK_REGIONS = ["roushdy", "cairo", "alex"];
-
-function seedLevel(user: AdminUser, index: number) {
-  const base = (user.name.length * 11 + index * 23 + user.id.length * 7) % 60;
-  return 30 + base;
-}
+const FALLBACK_REGIONS = ["local", "roushdy", "cairo", "alex"];
 
 function StatusRing(props: { tone: "ok" | "warn" | "off" }) {
   const color = props.tone === "ok" ? "var(--ds-ok)" : props.tone === "warn" ? "var(--ds-warn)" : "var(--ds-text-3)";
@@ -167,7 +172,7 @@ function StatusRing(props: { tone: "ok" | "warn" | "off" }) {
 function UserHud(props: { user: AdminUser; data: AdminData; onClose: () => void }) {
   const { user, data } = props;
   const [levels, setLevels] = useState<Record<string, number>>(() =>
-    Object.fromEntries(PROVIDERS.map((p, i) => [p.id, seedLevel(user, i)])),
+    Object.fromEntries(PROVIDERS.map((p) => [p.id, 0])),
   );
   const [units, setUnits] = useState<Record<string, number | null>>({});
   const [region, setRegion] = useState<string | null>(user.regionId);
@@ -189,7 +194,20 @@ function UserHud(props: { user: AdminUser; data: AdminData; onClose: () => void 
     audit?: Array<{ id: string; action: string; created_at: string; actor_user_id?: string | null }>;
     tokens?: Array<{ id: string; name: string; token_prefix: string; created_at: string; last_used_at?: string | null; revoked_at?: string | null }>;
     usage?: Array<{ provider: string; units: number }>;
+    workspace?: { pvc_name?: string; sleep_state?: string; last_wake_ms?: number | null; quota_bytes?: string | number; used_bytes?: string | number } | null;
+    launcherSessions?: Array<{ id: string; app_id: string; state: string; pid?: number | null; port?: number | null; rss_bytes?: string | number | null; last_activity_at?: string }>;
+    providerModes?: Array<{ provider: string; mode: "pooled" | "own"; hasCredential: boolean; credentialLast4?: string; baseUrl?: string | null }>;
   } | null>(null);
+  const [editName, setEditName] = useState(user.name);
+  const [editEmail, setEditEmail] = useState(user.email);
+  const [allowedProviders, setAllowedProviders] = useState<string[]>(user.allowedProviders ?? ["claude", "codex", "grok"]);
+  const [resetPw, setResetPw] = useState("");
+  const [resetMsg, setResetMsg] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteEmailInput, setDeleteEmailInput] = useState("");
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [newTokenName, setNewTokenName] = useState("");
+  const [mintedSecret, setMintedSecret] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -256,9 +274,9 @@ function UserHud(props: { user: AdminUser; data: AdminData; onClose: () => void 
   }
 
   const recorded7d = (user.usage7d ?? []).reduce((sum, row) => sum + row.units, 0);
-  const usage = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day, i) => ({
-    day,
-    units: recorded7d > 0 ? Math.round(recorded7d / 7) : 20 + ((user.name.length * 7 + i * 13) % 60),
+  const usage = PROVIDERS.map((p) => ({
+    day: p.label,
+    units: Number((detail?.usage ?? []).find((u) => u.provider === p.id)?.units ?? (user.usage7d ?? []).find((u) => u.provider === p.id)?.units ?? 0),
   }));
   const [rolePreset, setRolePreset] = useState<string>(user.role?.preset ?? (user.isOwner ? "owner" : "developer"));
   const [roleRegions, setRoleRegions] = useState<string[]>((user.role?.regions ?? []).filter((r) => r !== "*"));
@@ -351,6 +369,124 @@ function UserHud(props: { user: AdminUser; data: AdminData; onClose: () => void 
               <span className="ds-setting-label">Account active</span>
               <Toggle label="Account active" checked={active} onChange={(next) => { setActive(next); void persist(() => data.setUserActive(user.id, next)); }} />
             </div>
+
+            <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+              <span className="ds-setting-label">Edit profile</span>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <input className="ds-input" aria-label="Edit user name" value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Full name" />
+                <input className="ds-input" aria-label="Edit user email" type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} placeholder="Email" />
+                <button
+                  className="ds-btn"
+                  type="button"
+                  data-testid="uhud-save-profile"
+                  onClick={() => void persist(() => data.updateUser(user.id, { name: editName.trim(), email: editEmail.trim(), allowedProviders }))}
+                >
+                  Save profile
+                </button>
+              </div>
+            </div>
+
+            <div style={{ marginTop: 10 }}>
+              <span className="ds-setting-label">Allowed AI providers</span>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
+                {PROVIDERS.map((p) => {
+                  const checked = allowedProviders.includes(p.id);
+                  const modeInfo = (detail?.providerModes ?? []).find((m) => m.provider === p.id);
+                  const modeLabel = modeInfo?.mode === "own" ? "own key" : "pooled";
+                  return (
+                    <label key={p.id} style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12 }}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          const next = e.target.checked
+                            ? [...new Set([...allowedProviders, p.id])]
+                            : allowedProviders.filter((id) => id !== p.id);
+                          setAllowedProviders(next);
+                          void persist(() => data.updateUser(user.id, { allowedProviders: next }));
+                        }}
+                      />
+                      <span>{p.label}</span>
+                      <span className="ds-muted">({modeLabel})</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 6 }}>
+              <span className="ds-setting-label">Reset password</span>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <input
+                  className="ds-input"
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="New password (min 8 chars)"
+                  value={resetPw}
+                  onChange={(e) => setResetPw(e.target.value)}
+                  aria-label="Reset user password"
+                  data-testid="uhud-reset-password-input"
+                />
+                <button
+                  className="ds-btn"
+                  type="button"
+                  data-testid="uhud-reset-password-btn"
+                  onClick={async () => {
+                    try {
+                      const res = await data.resetUserPassword(user.id, resetPw.length >= 8 ? { password: resetPw, mode: "password" } : { mode: "invite" });
+                      setResetPw("");
+                      setResetMsg(res.setupUrl ? `Setup link: ${res.setupUrl}` : "Password updated and active sessions revoked.");
+                    } catch (err) {
+                      setResetMsg(err instanceof Error ? err.message : "Could not reset password.");
+                    }
+                  }}
+                >
+                  {resetPw.length >= 8 ? "Set password" : "Send invite link"}
+                </button>
+              </div>
+              {resetMsg ? <div className="ds-mono ds-muted" style={{ fontSize: 11, wordBreak: "break-all" }} data-testid="uhud-reset-msg">{resetMsg}</div> : null}
+            </div>
+
+            {!user.isOwner ? (
+              <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--ds-border)" }}>
+                {!confirmDelete ? (
+                  <button className="ds-btn" type="button" onClick={() => setConfirmDelete(true)} data-testid="uhud-delete-btn">
+                    Delete user
+                  </button>
+                ) : (
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                    <input
+                      className="ds-input"
+                      placeholder={`Type ${user.email} to confirm`}
+                      value={deleteEmailInput}
+                      onChange={(e) => setDeleteEmailInput(e.target.value)}
+                      aria-label="Confirm user email to delete"
+                      data-testid="uhud-delete-confirm-input"
+                    />
+                    <button
+                      className="ds-btn"
+                      type="button"
+                      data-testid="uhud-delete-confirm-btn"
+                      onClick={async () => {
+                        setDeleteError(null);
+                        try {
+                          await data.deleteUser(user.id, deleteEmailInput.trim());
+                          props.onClose();
+                        } catch (err) {
+                          setDeleteError(err instanceof Error ? err.message : "Could not delete user.");
+                        }
+                      }}
+                    >
+                      Confirm delete
+                    </button>
+                    <button className="ds-btn" type="button" onClick={() => { setConfirmDelete(false); setDeleteEmailInput(""); }}>
+                      Cancel
+                    </button>
+                    {deleteError ? <span style={{ color: "var(--ds-warn)", fontSize: 12 }}>{deleteError}</span> : null}
+                  </div>
+                )}
+              </div>
+            ) : null}
           </>
         ) : null}
 
@@ -428,7 +564,25 @@ function UserHud(props: { user: AdminUser; data: AdminData; onClose: () => void 
         ) : null}
 
         {tab === "workspace" ? (
-          <WorkspaceDoctorPanel userId={user.id} userName={user.name} api={data.api} />
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div className="ds-uhud-table">
+              <div className="ds-kv">
+                <span>Workspace state</span>
+                <strong>{detail?.workspace?.sleep_state ?? "sleeping"}{detail?.workspace?.last_wake_ms ? ` · wake ${detail.workspace.last_wake_ms} ms` : ""}</strong>
+              </div>
+              <div className="ds-kv">
+                <span>Launcher sessions</span>
+                <strong>{(detail?.launcherSessions ?? []).length}</strong>
+              </div>
+              {(detail?.launcherSessions ?? []).map((ls) => (
+                <div className="ds-kv" key={ls.id}>
+                  <span>{ls.app_id} · {ls.state}{ls.port ? ` (:${ls.port})` : ""}</span>
+                  <strong>{ls.rss_bytes ? `${Math.round(Number(ls.rss_bytes) / (1024 * 1024))} MB` : "—"}</strong>
+                </div>
+              ))}
+            </div>
+            <WorkspaceDoctorPanel userId={user.id} userName={user.name} api={data.api} />
+          </div>
         ) : null}
 
         {tab === "servers" ? (
@@ -456,12 +610,61 @@ function UserHud(props: { user: AdminUser; data: AdminData; onClose: () => void 
         ) : null}
 
         {tab === "tokens" ? (
-          <div className="ds-uhud-table">
-            {(detail?.tokens ?? []).length === 0 ? <p className="ds-muted">No DevSpace tokens.</p> : null}
+          <div className="ds-uhud-table" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <input
+                className="ds-input"
+                placeholder="Key label (e.g. tester-laptop)"
+                value={newTokenName}
+                onChange={(e) => setNewTokenName(e.target.value)}
+                aria-label="New API key label"
+                data-testid="uhud-token-name"
+              />
+              <button
+                className="ds-btn"
+                type="button"
+                data-testid="uhud-token-issue"
+                onClick={async () => {
+                  const res = await data.api<{ token: { id: string; name: string; token_prefix: string; secret: string; created_at: string } }>(
+                    `/v1/admin/users/${user.id}/tokens`,
+                    "POST",
+                    { name: newTokenName.trim() || "admin-issued" },
+                  );
+                  setMintedSecret(res.token.secret);
+                  setNewTokenName("");
+                  const refreshed = await data.api<typeof detail>("/v1/admin/users/" + user.id);
+                  setDetail(refreshed);
+                }}
+              >
+                Issue dsp_ key
+              </button>
+            </div>
+            {mintedSecret ? (
+              <div className="ds-chip" style={{ wordBreak: "break-all", fontSize: 11 }} data-testid="uhud-token-secret">
+                Copy now (shown once): <code className="ds-mono">{mintedSecret}</code>
+              </div>
+            ) : null}
+            {(detail?.tokens ?? []).length === 0 ? <p className="ds-muted">No DevSpace API keys.</p> : null}
             {(detail?.tokens ?? []).map((token) => (
               <div className="ds-kv" key={token.id}>
-                <span>{token.name} · {token.token_prefix}</span>
-                <strong>{token.revoked_at ? "revoked" : token.last_used_at ? "used" : "unused"}</strong>
+                <span>{token.name} · <code className="ds-mono">{token.token_prefix}…</code></span>
+                <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
+                  <strong>{token.revoked_at ? "revoked" : token.last_used_at ? "active" : "unused"}</strong>
+                  {!token.revoked_at ? (
+                    <button
+                      className="ds-btn"
+                      type="button"
+                      data-testid={`uhud-token-revoke-${token.id}`}
+                      onClick={async () => {
+                        await data.api(`/v1/admin/users/${user.id}/tokens/${token.id}/revoke`, "POST", {});
+                        const refreshed = await data.api<typeof detail>("/v1/admin/users/" + user.id);
+                        setDetail(refreshed);
+                      }}
+                    >
+                      Revoke
+                    </button>
+                  ) : null}
+                </span>
               </div>
             ))}
           </div>
@@ -531,15 +734,23 @@ function UserHud(props: { user: AdminUser; data: AdminData; onClose: () => void 
 
 function UsersApp({ data }: { data: AdminData }) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const users = data.users.filter((u) => `${u.name} ${u.email}`.toLowerCase().includes(query.toLowerCase()));
+  const users = data.users;
   const expanded = users.find((u) => u.id === expandedId) ?? null;
   const [podLevels, setPodLevels] = useState<Record<string, number[]>>({});
   const [creating, setCreating] = useState(false);
-  const [draft, setDraft] = useState({ name: "", email: "", regionId: "roushdy", preset: "developer", devboxEnabled: true });
-  const [createError, setCreateError] = useState<string | null>(null);
-  const [savingNew, setSavingNew] = useState(false);
   const regionChoices = data.regions.length ? data.regions : FALLBACK_REGIONS;
+  const [draft, setDraft] = useState({
+    name: "",
+    email: "",
+    password: "",
+    regionId: regionChoices[0] ?? "local",
+    preset: "developer",
+    devboxEnabled: true,
+    allowedProviders: ["claude", "codex", "grok"] as string[],
+  });
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [createdNotice, setCreatedNotice] = useState<string | null>(null);
+  const [savingNew, setSavingNew] = useState(false);
 
   async function submitNew(event: { preventDefault: () => void }) {
     event.preventDefault();
@@ -547,11 +758,36 @@ function UsersApp({ data }: { data: AdminData }) {
       setCreateError("Name and email are required.");
       return;
     }
+    if (draft.password && draft.password.length < 8) {
+      setCreateError("Initial password must be at least 8 characters (or leave blank for an invite link).");
+      return;
+    }
     setSavingNew(true);
     try {
-      await data.createUser({ ...draft, name: draft.name.trim(), email: draft.email.trim() });
+      const res = await data.createUser({
+        name: draft.name.trim(),
+        email: draft.email.trim(),
+        ...(draft.password ? { password: draft.password } : {}),
+        regionId: draft.regionId,
+        preset: draft.preset,
+        devboxEnabled: draft.devboxEnabled,
+        allowedProviders: draft.allowedProviders,
+      });
       setCreating(false);
-      setDraft({ name: "", email: "", regionId: regionChoices[0] ?? "roushdy", preset: "developer", devboxEnabled: true });
+      setCreatedNotice(
+        res.setupUrl
+          ? `User created. Invite link: ${res.setupUrl}`
+          : `User ${draft.email.trim()} created and ready to sign in.`,
+      );
+      setDraft({
+        name: "",
+        email: "",
+        password: "",
+        regionId: regionChoices[0] ?? "local",
+        preset: "developer",
+        devboxEnabled: true,
+        allowedProviders: ["claude", "codex", "grok"],
+      });
       setCreateError(null);
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : "Could not create user.");
@@ -606,15 +842,15 @@ function UsersApp({ data }: { data: AdminData }) {
     <div className="ds-users">
       <div className="ds-users-bar">
         <div className="ds-users-count">
-          <span className="ds-big">{data.users.length}</span>
+          <span className="ds-big">{data.usersTotal}</span>
           <span className="ds-hud-title">users</span>
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <input
             className="ds-input"
             placeholder="Filter"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            value={data.usersQuery}
+            onChange={(e) => data.onUsersQueryChange(e.target.value)}
             aria-label="Filter users"
             style={{ width: 200 }}
           />
@@ -625,10 +861,12 @@ function UsersApp({ data }: { data: AdminData }) {
         </div>
       </div>
       {data.usersError ? <div className="ds-chip warn">{data.usersError}</div> : null}
+      {createdNotice ? <div className="ds-chip" data-testid="users-created-notice" style={{ wordBreak: "break-all" }}>{createdNotice}</div> : null}
       {creating ? (
         <form className="ds-inline-form" onSubmit={(e) => void submitNew(e)} aria-label="Create user">
           <input className="ds-input" placeholder="Full name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} aria-label="New user name" autoFocus />
-          <input className="ds-input" placeholder="Email" type="email" value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} aria-label="New user email" style={{ minWidth: 240 }} />
+          <input className="ds-input" placeholder="Email" type="email" value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} aria-label="New user email" style={{ minWidth: 220 }} />
+          <input className="ds-input" placeholder="Initial password (or blank = invite)" type="password" autoComplete="new-password" value={draft.password} onChange={(e) => setDraft({ ...draft, password: e.target.value })} aria-label="New user initial password" style={{ minWidth: 220 }} />
           <Segmented label="Role preset" value={draft.preset} options={[{ value: "developer", label: "Developer" }, { value: "operator", label: "Operator" }, { value: "region_admin", label: "Region Admin" }]} onChange={(preset) => setDraft({ ...draft, preset })} />
           <Segmented label="Region" value={draft.regionId} options={regionChoices.map((r) => ({ value: r, label: r.toUpperCase() }))} onChange={(regionId) => setDraft({ ...draft, regionId })} />
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Toggle label="DevBox access" checked={draft.devboxEnabled} onChange={(devboxEnabled) => setDraft({ ...draft, devboxEnabled })} /> <span className="ds-muted">DevBox</span></span>
@@ -642,7 +880,7 @@ function UsersApp({ data }: { data: AdminData }) {
           {users.length === 0 ? <div className="ds-empty">No users</div> : null}
           {users.map((user) => {
             const isExpanded = expanded?.id === user.id;
-            const levels = podLevels[user.id] ?? PROVIDERS.map((_, i) => seedLevel(user, i));
+            const levels = podLevels[user.id] ?? PROVIDERS.map((_, i) => 0);
             const avg = Math.round(levels.reduce((a, b) => a + b, 0) / levels.length);
             return (
               <div key={user.id} className={`ds-pod-slot ${isExpanded ? "is-expanded" : ""}`}>
@@ -1303,6 +1541,8 @@ function SettingsApp({ ctx, data }: { ctx: DesktopAppRenderContext; data: AdminD
 }
 
 const LazySkillsModerationApp = lazy(() => import("./skills-moderation.js").then((m) => ({ default: m.SkillsModerationApp })));
+const LazyProxySubscriptionsApp = lazy(() => import("./proxy-subscriptions.js").then((m) => ({ default: m.ProxySubscriptionsApp })));
+const LazySystemDbApp = lazy(() => import("./system-db.js").then((m) => ({ default: m.SystemDbApp })));
 
 export function adminApps(data: AdminData): DesktopShellApp[] {
   return [
@@ -1317,6 +1557,30 @@ export function adminApps(data: AdminData): DesktopShellApp[] {
       userPinnable: true,
       render: () => <UsersApp data={data} />,
       info: "Each user is a spatial pod. Open one to set quota power, region, access, and channels.",
+    },
+    {
+      id: "subscriptions",
+      name: "Subscriptions",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "Pooled AI proxy accounts",
+      icon: <ClusterLogo size={46} />,
+      adminControllable: false,
+      userPinnable: true,
+      render: () => <Suspense fallback={<div style={{ padding: 24, opacity: 0.6 }}>Loading…</div>}><LazyProxySubscriptionsApp data={data} /></Suspense>,
+      info: "Manage encrypted pooled Claude, Codex and Grok accounts for the AI proxy.",
+    },
+    {
+      id: "system",
+      name: "System",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "Database & system status",
+      icon: <LogsLogo size={46} />,
+      adminControllable: false,
+      userPinnable: true,
+      render: () => <Suspense fallback={<div style={{ padding: 24, opacity: 0.6 }}>Loading…</div>}><LazySystemDbApp data={data} /></Suspense>,
+      info: "Live PostgreSQL connection status, migrations, pool stats and query latency.",
     },
     {
       id: "cluster",

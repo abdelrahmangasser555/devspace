@@ -273,6 +273,7 @@ export function spawnEnv(input: {
   g3McpPort?: number | null;
   g3McpToken?: string | null;
   bindHost?: string;
+  providerEnv?: Record<string, string>;
 }): NodeJS.ProcessEnv {
   const workspace = workspaceRootFor(input.userId);
   const apiUrl = process.env.DEVSPACE_API_URL?.trim() || (isFixtureEnabled() ? "" : `http://127.0.0.1:${apiEnv.port}`);
@@ -313,6 +314,7 @@ export function spawnEnv(input: {
           DEVSPACE_G3CODE_MCP_TOKEN: input.g3McpToken,
         }
       : {}),
+    ...(input.providerEnv ?? {}),
   };
   if (input.appId === "g3-code") {
     // Only the G3 Code server runs here; its web client runs on the user's device.
@@ -330,10 +332,14 @@ const POD_ENV_KEYS = new Set(["PORT", "HOST", "NODE_ENV"]);
 /** Isolated env for a user pod. Never copies API secrets such as DATABASE_URL. */
 export function launcherPodEnv(input: Parameters<typeof spawnEnv>[0]): Record<string, string> {
   const full = spawnEnv(input);
+  const providerKeys = new Set(Object.keys(input.providerEnv ?? {}));
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(full)) {
     if (value == null || value === "") continue;
-    const allow = POD_ENV_KEYS.has(key) || POD_ENV_PREFIXES.some((prefix) => key.startsWith(prefix));
+    const allow =
+      POD_ENV_KEYS.has(key) ||
+      POD_ENV_PREFIXES.some((prefix) => key.startsWith(prefix)) ||
+      providerKeys.has(key);
     if (!allow) continue;
     out[key] = String(value);
   }
