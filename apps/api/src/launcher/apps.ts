@@ -62,8 +62,47 @@ export function executorMode(): "local" | "k8s" | "inline" {
 }
 
 export function launcherPublicOrigin(appId: LauncherAppId): string {
+  const explicit =
+    appId === "g3-code"
+      ? process.env.LAUNCHER_PUBLIC_ORIGIN_G3?.trim()
+      : process.env.LAUNCHER_PUBLIC_ORIGIN_OPENBOT?.trim();
+  if (explicit) return explicit.replace(/\/$/, "");
+  const vhost = process.env.LAUNCHER_APP_VHOST?.trim();
+  if (vhost === "1" || vhost === "true") {
+    const auth = (process.env.BETTER_AUTH_URL?.trim() || `http://127.0.0.1:${apiEnv.port}`).replace(/\/$/, "");
+    let domain = process.env.DEVSPACE_DOMAIN?.trim() || "";
+    let proto = "http";
+    try {
+      const parsed = new URL(auth);
+      proto = parsed.protocol.replace(":", "") || "http";
+      if (!domain) domain = parsed.hostname.replace(/^api\./, "");
+    } catch {
+      domain = domain || "devspace.lan";
+    }
+    const host = appId === "g3-code" ? `g3-code.${domain}` : `openbot.${domain}`;
+    const port = process.env.LAUNCHER_PUBLIC_PORT?.trim();
+    const portPart = port && port !== "80" && port !== "443" ? `:${port}` : "";
+    return `${proto}://${host}${portPart}`;
+  }
   const base = (process.env.BETTER_AUTH_URL?.trim() || `http://127.0.0.1:${apiEnv.port}`).replace(/\/$/, "");
   return `${base}/v1/launcher/apps/${appId}/proxy`;
+}
+
+export function launcherAppIdFromHost(hostHeader: string | string[] | undefined): LauncherAppId | null {
+  const host = (Array.isArray(hostHeader) ? hostHeader[0] : hostHeader)?.split(":")[0]?.toLowerCase() ?? "";
+  if (!host) return null;
+  if (host === "g3-code" || host.startsWith("g3-code.") || host.startsWith("g3.")) return "g3-code";
+  if (host === "openbot" || host.startsWith("openbot.") || host.startsWith("devsist.")) return "openbot";
+  return null;
+}
+
+export function rewriteLauncherVhostUrl(hostHeader: string | string[] | undefined, url: string | undefined): string {
+  const appId = launcherAppIdFromHost(hostHeader);
+  const raw = url && url.length > 0 ? url : "/";
+  if (!appId) return raw;
+  if (raw.startsWith("/v1/launcher/apps/")) return raw;
+  const prefix = `/v1/launcher/apps/${appId}/proxy`;
+  return raw.startsWith("/") ? `${prefix}${raw}` : `${prefix}/${raw}`;
 }
 
 export function isFixtureEnabled(): boolean {
@@ -78,6 +117,8 @@ export function frameAncestors(): string[] {
   const extra = [
     process.env.DEVBOX_ORIGIN,
     process.env.DEVSPACE_DEVBOX_ORIGIN,
+    process.env.LAUNCHER_PUBLIC_ORIGIN_G3,
+    process.env.LAUNCHER_PUBLIC_ORIGIN_OPENBOT,
     ...(devboxPort ? [`http://127.0.0.1:${devboxPort}`, `http://localhost:${devboxPort}`] : []),
   ].filter((v): v is string => Boolean(v && v.trim()));
   return [

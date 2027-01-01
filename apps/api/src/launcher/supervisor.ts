@@ -39,9 +39,21 @@ import { issueHandoff, mintHandoffTicket } from "./handoff.js";
 import { allocatePort } from "./ports.js";
 import { processAlive, rssBytesForPid } from "./ram.js";
 import { redactLauncherSecrets } from "./redact.js";
-import { insertAudit, insertHandoff, insertSession, writeSession } from "./store.js";
+import { insertAudit, insertHandoff, insertSession, latestLiveSession, writeSession } from "./store.js";
 import { aiProxyUrl, workspaceRootFor } from "./paths.js";
 
+
+export type LiveLaunch = {
+  name: string;
+  userId: string;
+  appId: LauncherAppId | string;
+  replicas: number;
+  origin?: string | null;
+  probeOrigin?: string | null;
+  mcpOrigin?: string | null;
+  g3McpToken?: string | null;
+  ready?: boolean;
+};
 
 export type K8sApplicator = {
   apply(input: {
@@ -54,8 +66,13 @@ export type K8sApplicator = {
     publicOrigin: string;
     providerEnv?: Record<string, string>;
   }): Promise<{ origin: string; probeOrigin?: string; mcpOrigin?: string | null; pid?: number | null }>;
-  remove(input: { userId: string; appId: LauncherAppId }): Promise<void>;
+  remove(input: { userId: string; appId: LauncherAppId; name?: string }): Promise<void>;
+  listLive?(): Promise<LiveLaunch[]>;
 };
+
+function isLauncherAppId(value: string): value is LauncherAppId {
+  return (LAUNCHER_APP_IDS as readonly string[]).includes(value);
+}
 
 type Runtime = {
   userId: string;
@@ -126,12 +143,162 @@ function rk(userId: string, appId: LauncherAppId): string {
   return `${userId}:${appId}`;
 }
 
+/** G3 Code / Devsist consume the ticket during process start, which races k8s Ready. */
+function k8sHandoffTtlMs(): number {
+  const wait = Number(process.env.LAUNCHER_K8S_WAIT_MS ?? 90_000);
+  const waitMs = Number.isFinite(wait) && wait > 0 ? wait : 90_000;
+  return Math.max(LAUNCHER_LIMITS.handoffTtlMs, waitMs + 60_000);
+}
+
 export function setLauncherPool(pool: Pool | null): void {
   poolRef = pool;
 }
 
 export function setLauncherK8sApplicator(applicator: K8sApplicator | null): void {
   k8sApplicator = applicator;
+}
+
+/**
+ * On API startup, adopt in-cluster launcher Deployments labelled with app + user,
+ * resume idle tracking, and scale orphans (unlabelled, unknown user, leftover replicas) to 0.
+ */
+export async function reconcileLauncherFromCluster(): Promise<{ adopted: number; scaledDown: number }> {
+  if (!k8sApplicator?.listLive) return { adopted: 0, scaledDown: 0 };
+  let live: LiveLaunch[] = [];
+  try {
+    live = await k8sApplicator.listLive();
+  } catch (err) {
+    process.stderr.write(
+      `[launcher] reconcile listLive failed: ${err instanceof Error ? err.message : String(err)}\n`,
+    );
+    return { adopted: 0, scaledDown: 0 };
+  }
+  let adopted = 0;
+  let scaledDown = 0;
+  for (const item of live) {
+    if (item.replicas <= 0) continue;
+    const rawApp = String(item.appId);
+    const appId: LauncherAppId | null = isLauncherAppId(rawApp) ? rawApp : null;
+    const userId = item.userId?.trim() ?? "";
+    const knownUser = await userExists(userId);
+    if (!appId || !userId || !knownUser) {
+      await k8sApplicator
+        .remove({
+          userId: userId || "orphan",
+          appId: appId ?? "g3-code",
+          name: item.name,
+        })
+        .catch(() => undefined);
+      scaledDown += 1;
+      continue;
+    }
+    const key = rk(userId, appId);
+    if (runtimes.has(key)) continue;
+    const remaining = await remainingIdleMs(userId, appId);
+    if (remaining <= 0) {
+      await k8sApplicator.remove({ userId, appId, name: item.name }).catch(() => undefined);
+      if (poolRef) {
+        const existing = await latestLiveSession(poolRef, userId, appId).catch(() => null);
+        if (existing) {
+          await writeSession(poolRef, existing.id, {
+            state: "stopped",
+            stoppedAt: new Date(),
+          }).catch(() => undefined);
+        }
+      }
+      scaledDown += 1;
+      continue;
+    }
+    await adoptLiveLaunch(item, appId, remaining);
+    adopted += 1;
+  }
+  return { adopted, scaledDown };
+}
+
+async function userExists(userId: string): Promise<boolean> {
+  if (!userId) return false;
+  if (!poolRef) return true;
+  try {
+    const found = await poolRef.query(`SELECT 1 FROM "user" WHERE id = $1`, [userId]);
+    return Boolean(found.rowCount);
+  } catch {
+    return true;
+  }
+}
+
+async function remainingIdleMs(userId: string, appId: LauncherAppId): Promise<number> {
+  const idle = idleTimeoutMs();
+  if (!poolRef) return idle;
+  const existing = await latestLiveSession(poolRef, userId, appId).catch(() => null);
+  if (!existing?.last_activity_at) return idle;
+  const elapsed = Date.now() - new Date(existing.last_activity_at).getTime();
+  return idle - elapsed;
+}
+
+async function adoptLiveLaunch(item: LiveLaunch, appId: LauncherAppId, remainingMs: number): Promise<void> {
+  const userId = item.userId;
+  const profile = await launcherUserProfile(userId);
+  const userName = profile.name ?? userId;
+  if (item.g3McpToken) {
+    userG3McpTokens.set(userId, { token: item.g3McpToken, userName });
+  } else {
+    ensureUserG3McpToken(userId, userName);
+  }
+  const existing = poolRef ? await latestLiveSession(poolRef, userId, appId).catch(() => null) : null;
+  const sessionId = existing?.id ?? newId("lns");
+  const origin = item.origin || launcherPublicOrigin(appId);
+  const rt: Runtime = {
+    userId,
+    userName,
+    appId,
+    sessionId,
+    state: item.ready === false ? "starting" : "ready",
+    port: preferredPort(appId),
+    origin,
+    probeOrigin: item.probeOrigin ?? origin,
+    splashStage: item.ready === false ? "loading" : "ready",
+    mcpPort: appId === "g3-code" ? 3103 : null,
+    mcpOrigin: item.mcpOrigin ?? null,
+    mcpToken: userG3McpTokens.get(userId)?.token ?? null,
+    pid: null,
+    child: null,
+    tokenDir: null,
+    restartCount: existing?.restart_count ?? 0,
+    lastError: null,
+    logs: ["reconciled from cluster"],
+    lastActivityAt: existing?.last_activity_at ? new Date(existing.last_activity_at).getTime() : Date.now(),
+    idleTimer: null,
+    restartTimer: null,
+    stopping: false,
+    version: versionFor(appId),
+    lastOpen: null,
+    idleMs: idleTimeoutMs(),
+  };
+  try {
+    const url = new URL(rt.probeOrigin ?? origin);
+    if (url.port) rt.port = Number(url.port);
+  } catch {
+    // keep preferred port
+  }
+  runtimes.set(rk(userId, appId), rt);
+  if (poolRef && !existing) {
+    await insertSession(poolRef, {
+      id: sessionId,
+      userId,
+      appId,
+      state: rt.state,
+      port: rt.port,
+      origin: rt.origin,
+      pid: null,
+      executor: "k8s",
+      version: rt.version,
+    }).catch(() => undefined);
+  }
+  if (rt.state === "ready") {
+    armIdle(rt, remainingMs);
+  }
+  publish(rt);
+  await persist(rt, { touch: false });
 }
 
 export function launcherIdleSnapshot(): {
@@ -261,12 +428,13 @@ function publish(rt: Runtime): LauncherAppStatus {
   return status;
 }
 
-function armIdle(rt: Runtime): void {
+function armIdle(rt: Runtime, delayMs?: number): void {
   if (rt.idleTimer) clearTimeout(rt.idleTimer);
+  const delay = delayMs ?? rt.idleMs;
   rt.idleTimer = setTimeout(() => {
     rt.idleTimer = null;
     void stopApp(rt.userId, rt.appId, { reason: "idle" }).catch(() => undefined);
-  }, rt.idleMs);
+  }, Math.max(1, delay));
 }
 
 export function touchRuntime(userId: string, appId: LauncherAppId): void {
@@ -319,23 +487,20 @@ async function probeReady(rt: Runtime, timeoutMs: number): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
-      const response = await fetch(`${origin}/health`, { signal: AbortSignal.timeout(400) });
-      if (response.status === 401 || response.status === 403) {
-        setSplash(rt, "signing-in");
-      } else if (response.ok) {
-        setSplash(rt, "loading");
-        if (rt.appId === "openbot") {
-          try {
-            const readiness = await fetch(`${origin}/devspace/readiness`, { signal: AbortSignal.timeout(400) });
-            if (readiness.ok) {
-              setSplash(rt, "ready");
-              return true;
-            }
-            setSplash(rt, "signing-in");
-          } catch {
-            setSplash(rt, "loading");
-          }
-        } else {
+      if (rt.appId === "openbot") {
+        const readiness = await fetch(`${origin}/devspace/readiness`, { signal: AbortSignal.timeout(400) });
+        if (readiness.ok) {
+          setSplash(rt, "ready");
+          return true;
+        }
+        if (readiness.status === 401 || readiness.status === 403 || readiness.status === 503) {
+          setSplash(rt, "signing-in");
+        }
+      } else {
+        const response = await fetch(`${origin}/health`, { signal: AbortSignal.timeout(400) });
+        if (response.status === 401 || response.status === 403) {
+          setSplash(rt, "signing-in");
+        } else if (response.ok) {
           setSplash(rt, "ready");
           return true;
         }
@@ -526,7 +691,7 @@ async function onUnexpectedExit(rt: Runtime): Promise<void> {
 
 async function restartRuntime(rt: Runtime): Promise<void> {
   if (rt.stopping) return;
-  const ticket = `dsh_restart_${newId("rst")}`;
+  const minted = mintHandoffTicket();
   try {
     rt.state = "starting";
     publish(rt);
@@ -539,9 +704,19 @@ async function restartRuntime(rt: Runtime): Promise<void> {
       return;
     }
     if (executorMode() === "k8s") {
-      await spawnK8s(rt, ticket);
+      if (poolRef) {
+        await insertHandoff(poolRef, {
+          sessionId: rt.sessionId,
+          userId: rt.userId,
+          appId: rt.appId,
+          tokenHash: minted.hash,
+          origin: launcherPublicOrigin(rt.appId),
+          expiresAt: new Date(Date.now() + k8sHandoffTtlMs()),
+        });
+      }
+      await spawnK8s(rt, minted.ticket);
     } else {
-      await spawnLocal(rt, ticket);
+      await spawnLocal(rt, minted.ticket);
     }
     const ok = await probeReady(rt, readyTimeoutMs());
     if (!ok) throw new LauncherError("unready", "App did not become ready.", 503);
@@ -681,28 +856,43 @@ async function startLocked(
   publish(rt);
 
   const minted = mintHandoffTicket();
+  const k8s = executorMode() === "k8s";
+  const expiresAt = new Date(Date.now() + (k8s ? k8sHandoffTtlMs() : LAUNCHER_LIMITS.handoffTtlMs));
   try {
     if (executorMode() === "inline") {
       rt.port = preferredPort(appId);
       rt.origin = `http://127.0.0.1:${rt.port}`;
       rt.probeOrigin = rt.origin;
       rt.splashStage = "ready";
-    } else if (executorMode() === "k8s") {
+    } else if (k8s) {
+      // Real G3 Code / Devsist consume the ticket during process start. Insert
+      // before apply() so waitUntilReady is not racing an unknown token.
+      const origin = launcherPublicOrigin(appId);
+      rt.origin = origin;
+      await insertHandoff(poolRef, {
+        sessionId,
+        userId,
+        appId,
+        tokenHash: minted.hash,
+        origin,
+        expiresAt,
+      });
       await spawnK8s(rt, minted.ticket);
     } else {
       await spawnLocal(rt, minted.ticket);
       rt.probeOrigin = rt.origin;
     }
     const origin = rt.origin ?? `http://127.0.0.1:${preferredPort(appId)}`;
-    const expiresAt = new Date(Date.now() + LAUNCHER_LIMITS.handoffTtlMs);
-    await insertHandoff(poolRef, {
-      sessionId,
-      userId,
-      appId,
-      tokenHash: minted.hash,
-      origin,
-      expiresAt,
-    });
+    if (!k8s) {
+      await insertHandoff(poolRef, {
+        sessionId,
+        userId,
+        appId,
+        tokenHash: minted.hash,
+        origin,
+        expiresAt,
+      });
+    }
     const handoff: LauncherHandoff = {
       ticket: minted.ticket,
       expiresAt: expiresAt.toISOString(),

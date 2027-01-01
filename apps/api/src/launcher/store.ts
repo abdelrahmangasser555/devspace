@@ -109,6 +109,21 @@ export async function latestSessions(pool: Pool, userId: string): Promise<Sessio
   return result.rows;
 }
 
+export async function latestLiveSession(
+  pool: Pool,
+  userId: string,
+  appId: LauncherAppId,
+): Promise<SessionRow | null> {
+  const result = await pool.query<SessionRow>(
+    `SELECT * FROM launcher_sessions
+     WHERE user_id = $1 AND app_id = $2 AND state IN ('starting', 'ready', 'unhealthy')
+     ORDER BY created_at DESC
+     LIMIT 1`,
+    [userId, appId],
+  );
+  return result.rows[0] ?? null;
+}
+
 export async function getSession(pool: Pool, id: string): Promise<SessionRow | null> {
   const result = await pool.query<SessionRow>(`SELECT * FROM launcher_sessions WHERE id = $1`, [id]);
   return result.rows[0] ?? null;

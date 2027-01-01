@@ -34,3 +34,19 @@ export function launchLabels(appId: LauncherAppId, userId: string, name: string)
     "devspace.io/on-demand": "true",
   };
 }
+
+export function launchAnnotations(appId: LauncherAppId, userId: string): Record<string, string> {
+  return {
+    "devspace.io/user-id": userId,
+    "devspace.io/app": appId,
+  };
+}
+
+/** Recover the original user id from a DNS-safe label when the annotation is missing. */
+export function recoverUserId(label: string | undefined, annotation?: string | undefined): string {
+  const fromAnnotation = annotation?.trim();
+  if (fromAnnotation) return fromAnnotation;
+  if (!label) return "";
+  if (label.startsWith("usr-")) return `usr_${label.slice(4).replace(/-/g, "_")}`;
+  return label;
+}

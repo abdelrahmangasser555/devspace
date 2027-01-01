@@ -17,6 +17,7 @@ import {
   listApps,
   metricsApp,
   openApp,
+  reconcileLauncherFromCluster,
   resolveG3McpTargetByToken,
   runtimeLogs,
   setLauncherPool,
@@ -68,6 +69,9 @@ export function registerLauncherRoutes({ app, pool, auth }: AppContext) {
   setLauncherPool(pool);
   tryRegisterLauncherK8sApplicator();
   registerLauncherProxy({ app, pool, auth });
+  app.addHook("onReady", async () => {
+    await reconcileLauncherFromCluster();
+  });
   app.addHook("onClose", async () => {
     stopLauncherSupervisor();
   });

@@ -63,7 +63,7 @@ Add the printed line to `/etc/hosts` (or enable `DEVSPACE_WRITE_HOSTS=1`):
 
 Open **http://admin.devspace.lan** and **http://box.devspace.lan**. Sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Native Tauri apps use **http://api.devspace.lan** as the API address.
 
-Kata and Longhorn are **not** required on the laptop overlay. Opening G3 Code or Devsist scales a per-user Deployment 0→1 (`ds-g3-*` / `ds-ob-*`) with the user's `/workspaces` PVC. Idle stop scales it back to 0. The laptop overlay uses the unstyled fixture image (`LAUNCHER_K8S_USE_FIXTURE=1`); set that to `0` and pin fork refs to run the real servers.
+Kata and Longhorn are **not** required on the laptop overlay. Opening G3 Code or Devsist scales a per-user Deployment 0→1 (`ds-g3-*` / `ds-ob-*`) with the user's `/workspaces` PVC. Idle stop scales it back to 0. Overlays default to the real fork images (`LAUNCHER_K8S_USE_FIXTURE=0`). Pin `DEVSPACE_G3_CODE_REF` / `DEVSPACE_DEVSIST_REF`. The unstyled fixture is only for CI (`LAUNCHER_K8S_USE_FIXTURE=1`). The API reverse-proxies HTTP and WebSocket and reconciles labelled Deployments on restart.
 
 ## Roushdy cluster (2+ PCs)
 

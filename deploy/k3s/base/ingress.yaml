@@ -22,6 +22,26 @@ spec:
                 name: devspace-api
                 port:
                   number: 3001
+    - host: g3-code.devspace.lan
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: devspace-api
+                port:
+                  number: 3001
+    - host: openbot.devspace.lan
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: devspace-api
+                port:
+                  number: 3001
     - host: admin.devspace.lan
       http:
         paths:

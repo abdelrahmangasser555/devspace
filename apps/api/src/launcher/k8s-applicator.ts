@@ -4,8 +4,15 @@ import {
 } from "@devspace/contracts";
 import { executorMode, launcherPodEnv, launcherPublicOrigin, preferredPort } from "./apps.js";
 import { K8sClient, k8sConfigured, loadK8sConfig, type K8sConfig } from "./k8s-client.js";
-import { launchLabels, launchResourceName, launchSecretName, workspacePvcName } from "./k8s-names.js";
-import type { K8sApplicator } from "./supervisor.js";
+import {
+  launchAnnotations,
+  launchLabels,
+  launchResourceName,
+  launchSecretName,
+  recoverUserId,
+  workspacePvcName,
+} from "./k8s-names.js";
+import type { K8sApplicator, LiveLaunch } from "./supervisor.js";
 import { setLauncherK8sApplicator } from "./supervisor.js";
 
 type ForkImages = {
@@ -26,6 +33,28 @@ type PodList = {
 
 type ServiceBody = {
   spec?: { clusterIP?: string; ports?: Array<{ port?: number; name?: string }> };
+};
+
+type DeploymentList = {
+  items?: Array<{
+    metadata?: {
+      name?: string;
+      labels?: Record<string, string>;
+      annotations?: Record<string, string>;
+    };
+    spec?: {
+      replicas?: number;
+      template?: {
+        spec?: {
+          containers?: Array<{
+            env?: Array<{ name: string; value?: string }>;
+            ports?: Array<{ name?: string; containerPort?: number }>;
+          }>;
+        };
+      };
+    };
+    status?: { readyReplicas?: number };
+  }>;
 };
 
 function envFlag(name: string, fallback = ""): string {
@@ -54,12 +83,22 @@ function pvcSize(): string {
   return envFlag("LAUNCHER_PVC_SIZE", "4Gi");
 }
 
-function memoryRequest(): string {
-  return envFlag("LAUNCHER_POD_MEMORY_REQUEST", "64Mi");
+function memoryRequest(appId?: LauncherAppId): string {
+  if (useFixtureImage()) return envFlag("LAUNCHER_POD_MEMORY_REQUEST", "64Mi");
+  if (appId === "g3-code") return envFlag("LAUNCHER_POD_MEMORY_REQUEST_G3", envFlag("LAUNCHER_POD_MEMORY_REQUEST", "256Mi"));
+  if (appId === "openbot") {
+    return envFlag("LAUNCHER_POD_MEMORY_REQUEST_OPENBOT", envFlag("LAUNCHER_POD_MEMORY_REQUEST", "128Mi"));
+  }
+  return envFlag("LAUNCHER_POD_MEMORY_REQUEST", "128Mi");
 }
 
-function memoryLimit(): string {
-  return envFlag("LAUNCHER_POD_MEMORY_LIMIT", "384Mi");
+function memoryLimit(appId?: LauncherAppId): string {
+  if (useFixtureImage()) return envFlag("LAUNCHER_POD_MEMORY_LIMIT", "384Mi");
+  if (appId === "g3-code") return envFlag("LAUNCHER_POD_MEMORY_LIMIT_G3", envFlag("LAUNCHER_POD_MEMORY_LIMIT", "768Mi"));
+  if (appId === "openbot") {
+    return envFlag("LAUNCHER_POD_MEMORY_LIMIT_OPENBOT", envFlag("LAUNCHER_POD_MEMORY_LIMIT", "512Mi"));
+  }
+  return envFlag("LAUNCHER_POD_MEMORY_LIMIT", "512Mi");
 }
 
 function runtimeClass(): string | undefined {
@@ -114,6 +153,12 @@ function containerCommand(appId: LauncherAppId): { command: string[]; args: stri
         "apps/server/dist/bin.mjs",
         "devspace",
         "start",
+        "--subscription",
+        "pooled",
+        "--workspaces",
+        "/workspaces",
+        "--host",
+        "0.0.0.0",
       ],
       args: [],
       workingDir: "/app",
@@ -122,7 +167,7 @@ function containerCommand(appId: LauncherAppId): { command: string[]; args: stri
   const extra = envFlag("LAUNCHER_DEVSIST_ARGS");
   if (extra) return { command: ["sh", "-c", extra], args: [] };
   return {
-    command: ["bun", "run", "scripts/devspace/serve.ts"],
+    command: ["bun", "run", "/app/serve.js"],
     args: [],
     workingDir: "/app",
   };
@@ -238,7 +283,20 @@ function deploymentManifest(input: {
   secret: string;
 }): Record<string, unknown> {
   const labels = launchLabels(input.appId, input.userId, input.name);
-  const cmd = containerCommand(input.appId);
+  const annotations = launchAnnotations(input.appId, input.userId);
+  const inner = containerCommand(input.appId);
+  const cmd = {
+    command: [
+      "sh",
+      "-c",
+      'if [ -f /etc/devspace/token ]; then install -m 600 /etc/devspace/token /tmp/devspace-token; export DEVSPACE_TOKEN_FILE=/tmp/devspace-token; fi; exec "$@"',
+      "devspace-launch",
+      ...inner.command,
+      ...inner.args,
+    ],
+    args: [] as string[],
+    workingDir: inner.workingDir,
+  };
   const ports: Array<Record<string, unknown>> = [{ name: "http", containerPort: input.port }];
   if (input.appId === "g3-code") ports.push({ name: "mcp", containerPort: 3103 });
   const runtime = runtimeClass();
@@ -249,12 +307,13 @@ function deploymentManifest(input: {
       name: input.name,
       namespace: "",
       labels,
+      annotations,
     },
     spec: {
       replicas: 1,
       selector: { matchLabels: { "devspace.io/launch": input.name } },
       template: {
-        metadata: { labels },
+        metadata: { labels, annotations },
         spec: {
           ...(runtime ? { runtimeClassName: runtime } : {}),
           automountServiceAccountToken: false,
@@ -283,8 +342,8 @@ function deploymentManifest(input: {
                 failureThreshold: 30,
               },
               resources: {
-                requests: { cpu: "50m", memory: memoryRequest() },
-                limits: { cpu: "1", memory: memoryLimit() },
+                requests: { cpu: "50m", memory: memoryRequest(input.appId) },
+                limits: { cpu: "1", memory: memoryLimit(input.appId) },
               },
               securityContext: {
                 runAsUser: 1000,
@@ -299,6 +358,7 @@ function deploymentManifest(input: {
               name: "token",
               secret: {
                 secretName: input.secret,
+                defaultMode: 0o600,
                 items: [
                   { key: "token", path: "token" },
                   { key: "mcp.json", path: "mcp.json" },
@@ -397,6 +457,16 @@ export function createK8sApplicator(config?: K8sConfig | null): K8sApplicator {
       env.DEVSPACE_AI_PROXY_URL = internalProxyUrl();
       env.DEVSPACE_MCP_CONFIG = "/etc/devspace/mcp.json";
       env.DEVSPACE_LAUNCHER_ORIGIN = publicOrigin;
+      env.DEVSPACE_TOKEN_FILE = "/tmp/devspace-token";
+      if (input.appId === "g3-code") {
+        env.NODE_PATH = "/app/node_modules/.pnpm/node_modules";
+      }
+      if (input.appId === "openbot") {
+        env.OPENBOT_DEVSPACE_RENDERER_DIR = envFlag(
+          "OPENBOT_DEVSPACE_RENDERER_DIR",
+          "/app/out/renderer",
+        );
+      }
       if (input.appId === "openbot" && input.g3McpToken) {
         env.DEVSPACE_G3CODE_MCP_URL = `${internalApiUrl()}/v1/devbox/apps/g3-code/mcp`;
         env.DEVSPACE_G3CODE_WAKE_URL = `${internalApiUrl()}/v1/devbox/apps/g3-code/wake`;
@@ -437,7 +507,7 @@ export function createK8sApplicator(config?: K8sConfig | null): K8sApplicator {
     },
 
     async remove(input) {
-      const name = launchResourceName(input.appId, input.userId);
+      const name = input.name || launchResourceName(input.appId, input.userId);
       const ns = client.ns();
       const existing = await client.get(`/apis/apps/v1/namespaces/${ns}/deployments/${name}`);
       if (existing.status === 404) return;
@@ -447,6 +517,44 @@ export function createK8sApplicator(config?: K8sConfig | null): K8sApplicator {
       if (patched.status >= 400 && patched.status !== 404) {
         throw new Error(`k8s scale 0 ${name} → ${patched.status}: ${patched.text.slice(0, 300)}`);
       }
+    },
+
+    async listLive() {
+      const ns = client.ns();
+      const selector = encodeURIComponent("app.kubernetes.io/component=launcher");
+      const list = await getJson<DeploymentList>(
+        client,
+        `/apis/apps/v1/namespaces/${ns}/deployments?labelSelector=${selector}`,
+      );
+      const out: LiveLaunch[] = [];
+      for (const item of list?.items ?? []) {
+        const name = item.metadata?.name ?? "";
+        if (!name) continue;
+        const labels = item.metadata?.labels ?? {};
+        const annotations = item.metadata?.annotations ?? {};
+        const appId = annotations["devspace.io/app"] || labels["devspace.io/app"] || "";
+        const userId = recoverUserId(labels["devspace.io/user"], annotations["devspace.io/user-id"]);
+        const replicas = Number(item.spec?.replicas ?? 0);
+        const env = item.spec?.template?.spec?.containers?.[0]?.env ?? [];
+        const envOf = (key: string) => env.find((e) => e.name === key)?.value;
+        const port =
+          item.spec?.template?.spec?.containers?.[0]?.ports?.find((p) => p.name === "http")?.containerPort ??
+          preferredPort(appId === "openbot" ? "openbot" : "g3-code");
+        const probeOrigin = replicas > 0 ? await serviceProbeOrigin(client, name, port) : null;
+        const g3McpToken = envOf("DEVSPACE_G3CODE_MCP_TOKEN") || envOf("DEVSPACE_MCP_TOKEN") || null;
+        out.push({
+          name,
+          userId,
+          appId,
+          replicas,
+          origin: launcherPublicOrigin(appId === "openbot" ? "openbot" : "g3-code"),
+          probeOrigin,
+          mcpOrigin: appId === "g3-code" ? `http://${name}.${ns}.svc:3103` : null,
+          g3McpToken,
+          ready: replicas > 0 && (item.status?.readyReplicas ?? 0) > 0,
+        });
+      }
+      return out;
     },
   };
 }

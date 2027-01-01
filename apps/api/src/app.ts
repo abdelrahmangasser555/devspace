@@ -32,6 +32,7 @@ import { registerPlatformReleaseRoutes } from "./routes/platform-release.js";
 import { registerWorkspaceRoutes } from "./routes/workspace.js";
 import { registerObservability } from "./observability.js";
 import { localAppOrigins } from "./origins.js";
+import { rewriteLauncherVhostUrl } from "./launcher/apps.js";
 
 export type AppDeps = {
   pool?: DbPool;
@@ -49,6 +50,7 @@ export async function buildApp(deps: AppDeps = {}) {
       return given && String(given).trim() ? String(given).trim() : `req_${Math.random().toString(36).slice(2, 10)}`;
     },
     requestIdHeader: "x-request-id",
+    rewriteUrl: (req) => rewriteLauncherVhostUrl(req.headers.host, req.url),
   });
   registerObservability(app, pool);
 
