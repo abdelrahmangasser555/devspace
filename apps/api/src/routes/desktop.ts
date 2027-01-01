@@ -437,22 +437,36 @@ export function registerDesktopRoutes({ app, pool, auth }: AppContext) {
   app.get("/v1/admin/rbac/users", async (request, reply) => {
     const admin = await requireCapability(auth, pool, request, reply, "users:read");
     if (!admin) return;
+    const query = (request.query ?? {}) as { q?: string; page?: string; pageSize?: string };
+    const q = String(query.q ?? "").trim().toLowerCase();
+    const page = Math.max(1, Number.parseInt(String(query.page ?? "1"), 10) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number.parseInt(String(query.pageSize ?? "50"), 10) || 50));
+    const offset = (page - 1) * pageSize;
     const scope = regionsFor(admin.access, "users.view");
     const params: unknown[] = [];
-    let where = "";
+    const whereParts: string[] = [];
     if (!admin.access.isOwner && scope !== "all") {
       if (scope.length === 0) {
-        // fall back to any region where the actor can read servers/usage
-        return { users: [] };
+        return { users: [], total: 0, page, pageSize, totalPages: 1 };
       }
       params.push(scope);
-      where = `WHERE u."regionId" = ANY($1)`;
+      whereParts.push(`u."regionId" = ANY($${params.length})`);
     }
+    if (q) {
+      params.push(`%${q}%`);
+      whereParts.push(`(lower(u.name) LIKE $${params.length} OR lower(u.email) LIKE $${params.length})`);
+    }
+    const where = whereParts.length ? `WHERE ${whereParts.join(" AND ")}` : "";
+    const countRes = await pool.query<{ count: string }>(`SELECT count(*)::text AS count FROM "user" u ${where}`, params);
+    const total = Number(countRes.rows[0]?.count ?? 0);
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const listParams = [...params, pageSize, offset];
     const users = await pool.query(
       `SELECT u.id, u.email, u.name, u.disabled, u."regionId", u."isOwner", u."twoFactorEnforced", u."twoFactorEnabled",
-              u."devboxEnabled", u."createdAt"
-       FROM "user" u ${where} ORDER BY u."isOwner" DESC, u."createdAt" ASC`,
-      params,
+              u."devboxEnabled", u.allowed_providers AS "allowedProviders", u."createdAt"
+       FROM "user" u ${where} ORDER BY u."isOwner" DESC, u."createdAt" ASC
+       LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
+      listParams,
     );
     const ids = users.rows.map((row) => row.id as string);
     const [quotaRows, usageRows, roleRows, grantRows] = ids.length
@@ -525,7 +539,7 @@ export function registerDesktopRoutes({ app, pool, auth }: AppContext) {
         grants: accessGrants,
       };
     });
-    return { users: out };
+    return { users: out, total, page, pageSize, totalPages };
   });
 
   app.put("/v1/admin/users/:id/roles", async (request, reply) => {

@@ -175,6 +175,17 @@ export function registerAdminAccessRoutes({ app, pool, auth }: AppContext) {
            updated_at = now()`,
         [newId("pqa"), id, provider, body.period, body.limitUnits],
       );
+      const proxyProvider = provider === "anthropic" ? "claude" : provider === "openai" ? "codex" : provider;
+      if (proxyProvider === "claude" || proxyProvider === "codex" || proxyProvider === "grok") {
+        await client.query(
+          `INSERT INTO allowances (id, user_id, provider, meter_id, kind, label, limit_units)
+           VALUES ($1,$2,$3,$4,$4,$5,$6)
+           ON CONFLICT (user_id, provider, meter_id) DO UPDATE SET
+             limit_units = EXCLUDED.limit_units,
+             updated_at = now()`,
+          [newId("alw"), id, proxyProvider, body.period, `${proxyProvider} ${body.period}`, body.limitUnits],
+        );
+      }
       await recordAction(client, {
         actorUserId: admin.id,
         action: "quotas.update",

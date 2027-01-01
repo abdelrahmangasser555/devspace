@@ -267,6 +267,7 @@ export function spawnEnv(input: {
   userEmail?: string | null;
   g3McpPort?: number | null;
   g3McpToken?: string | null;
+  providerEnv?: Record<string, string>;
 }): NodeJS.ProcessEnv {
   const workspace = workspaceRootFor(input.userId);
   const apiUrl = process.env.DEVSPACE_API_URL?.trim() || (isFixtureEnabled() ? "" : `http://127.0.0.1:${apiEnv.port}`);
@@ -307,6 +308,7 @@ export function spawnEnv(input: {
           DEVSPACE_G3CODE_MCP_TOKEN: input.g3McpToken,
         }
       : {}),
+    ...(input.providerEnv ?? {}),
   };
   if (input.appId === "g3-code") {
     // Only the G3 Code server runs here; its web client runs on the user's device.

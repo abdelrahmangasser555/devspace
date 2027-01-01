@@ -60,6 +60,7 @@ type Server struct {
 	inflightMu         sync.Mutex
 	inflightTotal      int
 	inflightUser       map[string]int
+	accountInflight    map[string]int
 }
 
 type identity struct {
@@ -84,11 +85,13 @@ func New(pool *pgxpool.Pool, cliproxyURL, cliproxyKey string) http.Handler {
 		maxInflight:        envInt("AI_PROXY_MAX_INFLIGHT", 64),
 		maxInflightPerUser: envInt("AI_PROXY_MAX_INFLIGHT_PER_USER", 2),
 		inflightUser:       map[string]int{},
+		accountInflight:    map[string]int{},
 	}
 	s.mux.HandleFunc("/health", s.health)
 	s.mux.HandleFunc("/ready", s.ready)
 	s.mux.HandleFunc("/metrics", s.metrics)
 	s.mux.HandleFunc("/v1/usage", s.usage)
+	s.mux.HandleFunc("/internal/test-account", s.handleInternalTestAccount)
 	s.mux.HandleFunc("/anthropic/", s.forward("claude", "/anthropic"))
 	s.mux.HandleFunc("/codex/", s.forward("codex", "/codex"))
 	s.mux.HandleFunc("/grok/", s.forward("grok", "/grok"))
@@ -202,6 +205,54 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 			return
 		}
 		defer s.releaseInflight(id.UserID)
+		allowed, allowErr := s.checkUserAllowedProvider(r.Context(), id.UserID, provider)
+		if allowErr != nil {
+			log.Printf("allowed_providers check failed: %v", allowErr)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Could not verify provider access."})
+			return
+		}
+		if !allowed {
+			writeJSON(w, http.StatusForbidden, map[string]any{
+				"type": "error",
+				"error": map[string]any{
+					"type":    "provider_not_allowed",
+					"message": "Your account is not enabled for this AI provider.",
+				},
+			})
+			return
+		}
+		pooledAcc, poolErr := s.pickPooledAccount(r.Context(), provider)
+		if poolErr != nil {
+			if errors.Is(poolErr, errAllAccountsCoolingDown) {
+				w.Header().Set("Retry-After", "30")
+				writeJSON(w, http.StatusTooManyRequests, map[string]any{
+					"type": "error",
+					"error": map[string]any{
+						"type":    "provider_cooldown",
+						"message": "All pooled subscription accounts for this provider are temporarily rate-limited.",
+					},
+				})
+				return
+			}
+			if errors.Is(poolErr, errAllAccountsBusy) {
+				writeJSON(w, http.StatusTooManyRequests, map[string]any{
+					"type": "error",
+					"error": map[string]any{
+						"type":    "in_flight_limit",
+						"message": "All pooled subscription accounts for this provider are currently at capacity.",
+					},
+				})
+				return
+			}
+			log.Printf("pick pooled account failed: %v", poolErr)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Could not select upstream account."})
+			return
+		}
+		pooledAccID := ""
+		if pooledAcc != nil {
+			pooledAccID = pooledAcc.ID
+			defer s.releaseAccountInflight(pooledAcc.ID)
+		}
 		if r.ContentLength > maxRequestBody {
 			writeTooLarge(w)
 			return
@@ -335,18 +386,27 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 			}
 		}()
 
-		proxy := httputil.NewSingleHostReverseProxy(s.upstream)
+		targetUpstream := s.upstream
+		if pooledAcc != nil && pooledAcc.UpstreamURL != nil {
+			targetUpstream = pooledAcc.UpstreamURL
+		}
+		var upstreamRetryAfter string
+		proxy := httputil.NewSingleHostReverseProxy(targetUpstream)
 		proxy.Transport = &http.Transport{DisableCompression: true}
 		originalDirector := proxy.Director
 		proxy.Director = func(req *http.Request) {
 			originalDirector(req)
 			req.URL.Path = upstreamPath
 			req.URL.RawPath = ""
-			req.Host = s.upstream.Host
-			req.Header.Del("Authorization")
-			req.Header.Del("X-Api-Key")
-			req.Header.Set("Authorization", "Bearer "+s.upstreamKey)
-			req.Header.Set("X-Api-Key", s.upstreamKey)
+			req.Host = targetUpstream.Host
+			if pooledAcc != nil {
+				applyProviderAuthHeaders(req, pooledAcc.Provider, pooledAcc.AuthType, pooledAcc.Credential)
+			} else {
+				req.Header.Del("Authorization")
+				req.Header.Del("X-Api-Key")
+				req.Header.Set("Authorization", "Bearer "+s.upstreamKey)
+				req.Header.Set("X-Api-Key", s.upstreamKey)
+			}
 			req.Header.Del("Accept-Encoding")
 		}
 		proxy.FlushInterval = -1
@@ -365,6 +425,9 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 		}
 
 		proxy.ModifyResponse = func(resp *http.Response) error {
+			if resp.StatusCode == http.StatusTooManyRequests {
+				upstreamRetryAfter = resp.Header.Get("Retry-After")
+			}
 			for _, h := range hopHeaders {
 				resp.Header.Del(h)
 			}
@@ -436,6 +499,13 @@ func (s *Server) forward(provider, prefix string) http.HandlerFunc {
 			status = "error"
 			units = 0
 			estimated = false
+		}
+		if pooledAccID != "" {
+			outcomeErr := ""
+			if rec.status >= 400 {
+				outcomeErr = fmt.Sprintf("HTTP %d", rec.status)
+			}
+			s.recordAccountOutcome(context.Background(), pooledAccID, rec.status, upstreamRetryAfter, units, outcomeErr)
 		}
 		if err := s.settle(context.Background(), id, provider, reservationIDs, units, inTok, outTok, status, estimated); err != nil {
 			log.Printf("settle failed: %v", err)

@@ -1,4 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
+import { aiProxyUrl } from "./paths.js";
+import { resolveUserProviderEnv } from "../routes/user-subscriptions.js";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -370,6 +372,7 @@ async function spawnLocal(rt: Runtime, ticket: string): Promise<void> {
   const command = resolved.command;
   let args = resolved.args;
   const profile = await launcherUserProfile(rt.userId);
+  const providerEnv = poolRef ? await resolveUserProviderEnv(poolRef, rt.userId, aiProxyUrl(), ticket) : {};
   const env = spawnEnv({
     userId: rt.userId,
     appId: rt.appId,
@@ -381,6 +384,7 @@ async function spawnLocal(rt: Runtime, ticket: string): Promise<void> {
     userEmail: profile.email,
     g3McpPort,
     g3McpToken,
+    providerEnv,
   });
   try {
     args = await installLaunchSplash({ appId: rt.appId, command, args, env, dir: token.dir });
