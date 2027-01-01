@@ -17,6 +17,7 @@ import {
   listApps,
   metricsApp,
   openApp,
+  resolveG3McpTargetByToken,
   runtimeLogs,
   setLauncherPool,
   startApp,
@@ -320,6 +321,57 @@ export function registerLauncherRoutes({ app, pool, auth }: AppContext) {
       },
     };
   });
+
+  const extractBearer = (header: string | undefined): string => {
+    const match = /^Bearer\s+(.+)$/i.exec(header?.trim() ?? "");
+    return match?.[1]?.trim() ?? "";
+  };
+
+  app.post("/v1/devbox/apps/g3-code/wake", async (request, reply) => {
+    const target = resolveG3McpTargetByToken(extractBearer(request.headers.authorization));
+    if (!target) return reply.code(401).send({ error: "Unauthorized.", code: "unauthorized" });
+    try {
+      const started = await startApp(target.userId, target.userName, "g3-code");
+      return { ok: true, ready: started.app.ready, state: started.app.state };
+    } catch (err) {
+      return launcherError(reply, err);
+    }
+  });
+
+  app.route({
+    method: ["POST", "DELETE"],
+    url: "/v1/devbox/apps/g3-code/mcp",
+    handler: async (request, reply) => {
+      const target = resolveG3McpTargetByToken(extractBearer(request.headers.authorization));
+      if (!target) return reply.code(401).send({ error: "Unauthorized.", code: "unauthorized" });
+      if (!target.mcpOrigin) {
+        return reply.code(503).send({ error: "G3 Code is not running.", code: "g3_not_running" });
+      }
+      touchRuntime(target.userId, "g3-code");
+      const headers: Record<string, string> = {
+        authorization: `Bearer ${target.mcpToken}`,
+        accept: String(request.headers.accept ?? "application/json, text/event-stream"),
+      };
+      if (request.headers["content-type"]) headers["content-type"] = String(request.headers["content-type"]);
+      if (request.headers["mcp-session-id"]) headers["mcp-session-id"] = String(request.headers["mcp-session-id"]);
+      if (request.headers["mcp-protocol-version"]) {
+        headers["mcp-protocol-version"] = String(request.headers["mcp-protocol-version"]);
+      }
+      const upstream = await fetch(`${target.mcpOrigin}/mcp`, {
+        method: request.method,
+        headers,
+        ...(request.method === "POST" ? { body: JSON.stringify(request.body ?? {}) } : {}),
+        signal: AbortSignal.timeout(30_000),
+      });
+      const text = await upstream.text();
+      const sessionId = upstream.headers.get("mcp-session-id");
+      if (sessionId) reply.header("mcp-session-id", sessionId);
+      const contentType = upstream.headers.get("content-type");
+      if (contentType && text.length > 0) reply.header("content-type", contentType);
+      return reply.code(upstream.status).send(text.length > 0 ? text : undefined);
+    },
+  });
+
 }
 
 /** Display name and email handed to the launched app so it shows the person, not the raw user id. */
