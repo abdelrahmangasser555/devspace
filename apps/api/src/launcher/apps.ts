@@ -265,6 +265,8 @@ export function spawnEnv(input: {
   token?: string;
   userName?: string | null;
   userEmail?: string | null;
+  g3McpPort?: number | null;
+  g3McpToken?: string | null;
 }): NodeJS.ProcessEnv {
   const workspace = workspaceRootFor(input.userId);
   const apiUrl = process.env.DEVSPACE_API_URL?.trim() || (isFixtureEnabled() ? "" : `http://127.0.0.1:${apiEnv.port}`);
@@ -296,6 +298,15 @@ export function spawnEnv(input: {
     T3CODE_DEVSPACE: input.appId === "g3-code" ? "1" : (process.env.T3CODE_DEVSPACE ?? ""),
     OPENBOT_DEVSPACE: input.appId === "openbot" ? "1" : (process.env.OPENBOT_DEVSPACE ?? ""),
     DEVSPACE_LAUNCHER: "1",
+    ...(input.appId === "g3-code" && input.g3McpPort ? { DEVSPACE_MCP_PORT: String(input.g3McpPort) } : {}),
+    ...(input.appId === "g3-code" && input.g3McpToken ? { DEVSPACE_MCP_TOKEN: input.g3McpToken } : {}),
+    ...(input.appId === "openbot" && input.g3McpToken && apiUrl
+      ? {
+          DEVSPACE_G3CODE_MCP_URL: `${apiUrl}/v1/devbox/apps/g3-code/mcp`,
+          DEVSPACE_G3CODE_WAKE_URL: `${apiUrl}/v1/devbox/apps/g3-code/wake`,
+          DEVSPACE_G3CODE_MCP_TOKEN: input.g3McpToken,
+        }
+      : {}),
   };
   // The sandbox/CI may disable Node's module compile cache; launched apps start faster with it on.
   delete env.NODE_DISABLE_COMPILE_CACHE;
