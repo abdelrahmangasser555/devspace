@@ -1,4 +1,4 @@
-const SECRET = /(?:dsh_|dsp_)[A-Za-z0-9_-]+/g;
+const SECRET = /(?:dsh_|dsp_|sk-ant-|sk-or-|sk-|xai-)[A-Za-z0-9_-]+/g;
 const BEARER = /Bearer\s+\S+/gi;
 const TICKET_JSON = /("(?:ticket|token|secret|authorization)"\s*:\s*")[^"]+"/gi;
 

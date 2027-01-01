@@ -1,3 +1,5 @@
+import { aiProxyUrl } from "./paths.js";
+import { resolveUserProviderEnv } from "../routes/user-subscriptions.js";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -332,6 +334,7 @@ async function spawnLocal(rt: Runtime, ticket: string): Promise<void> {
   const command = resolved.command;
   const args = resolved.args;
   const profile = await launcherUserProfile(rt.userId);
+  const providerEnv = poolRef ? await resolveUserProviderEnv(poolRef, rt.userId, aiProxyUrl(), ticket) : {};
   const env = spawnEnv({
     userId: rt.userId,
     appId: rt.appId,
@@ -341,6 +344,7 @@ async function spawnLocal(rt: Runtime, ticket: string): Promise<void> {
     token: ticket,
     userName: profile.name,
     userEmail: profile.email,
+    providerEnv,
   });
   const child = spawn(command, args, {
     cwd,

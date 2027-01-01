@@ -85,7 +85,10 @@ export async function apiRequest<T>(path: string, method = "GET", body?: unknown
       headers: { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    if (!response.ok) throw new Error(`Request failed (${response.status})`);
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(payload?.error || `Request failed (${response.status})`);
+    }
     return response.json() as Promise<T>;
   }
   const result = await invoke<ApiResult>("api_request", {

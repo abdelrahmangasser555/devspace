@@ -1,6 +1,7 @@
 import { Suspense, lazy } from "react";
 import { isQuotaMessage } from "./quota.js";
 const LazyRunningAppsPanel = lazy(() => import("./running-apps-panel.js").then((m) => ({ default: m.RunningAppsPanel })));
+const LazyMySubscriptionsPanel = lazy(() => import("./my-subscriptions.js").then((m) => ({ default: m.MySubscriptionsPanel })));
 import { useEffect, useState, type FormEvent } from "react";
 import {
   CheckIcon,
@@ -435,6 +436,9 @@ export function SettingsApp({ ctx, data }: { ctx: DesktopAppRenderContext; data:
               <LazyRunningAppsPanel />
             </Suspense>
           </div>
+          <Suspense fallback={<div style={{ fontSize: 12, opacity: 0.7 }}>Loading subscriptions…</div>}>
+            <LazyMySubscriptionsPanel />
+          </Suspense>
           <TokensBlock data={data} />
           {data.onSignOut ? (
             <div style={{ marginTop: 16 }}>

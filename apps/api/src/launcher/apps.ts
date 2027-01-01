@@ -265,6 +265,7 @@ export function spawnEnv(input: {
   token?: string;
   userName?: string | null;
   userEmail?: string | null;
+  providerEnv?: Record<string, string>;
 }): NodeJS.ProcessEnv {
   const workspace = workspaceRootFor(input.userId);
   const apiUrl = process.env.DEVSPACE_API_URL?.trim() || (isFixtureEnabled() ? "" : `http://127.0.0.1:${apiEnv.port}`);
@@ -296,6 +297,7 @@ export function spawnEnv(input: {
     T3CODE_DEVSPACE: input.appId === "g3-code" ? "1" : (process.env.T3CODE_DEVSPACE ?? ""),
     OPENBOT_DEVSPACE: input.appId === "openbot" ? "1" : (process.env.OPENBOT_DEVSPACE ?? ""),
     DEVSPACE_LAUNCHER: "1",
+    ...(input.providerEnv ?? {}),
   };
   // The sandbox/CI may disable Node's module compile cache; launched apps start faster with it on.
   delete env.NODE_DISABLE_COMPILE_CACHE;

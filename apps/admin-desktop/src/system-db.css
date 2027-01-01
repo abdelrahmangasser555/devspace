@@ -1,0 +1,67 @@
+.ds-sys {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px 24px;
+  background: color-mix(in srgb, var(--ds-bg, #0b0d12) 97%, var(--ds-text, #ffffff) 3%);
+  min-height: 100%;
+}
+
+.ds-sys-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ds-sys-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.ds-sys-card {
+  background: color-mix(in srgb, var(--ds-bg, #0b0d12) 92%, var(--ds-text, #ffffff) 8%);
+  border: 1px solid var(--ds-border);
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ds-sys-stat {
+  font-size: 22px;
+  font-weight: 700;
+  font-family: var(--ds-font-mono, monospace);
+}
+
+.ds-sys-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  border: 1px solid var(--ds-border);
+}
+
+.ds-sys-pill.is-ok {
+  color: var(--ds-ok);
+  border-color: var(--ds-ok);
+}
+
+.ds-sys-pill.is-bad {
+  color: var(--ds-warn);
+  border-color: var(--ds-warn);
+}
+
+.ds-sys-migs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
