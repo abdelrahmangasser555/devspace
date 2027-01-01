@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import type { Deck } from "./deck.js";
 import { deckToMarkdown } from "./deck.js";
@@ -85,9 +86,21 @@ ${deckToMarkdown(deck)}
 `;
     await writeFile(mdPath, markdown, "utf8");
     const enginePath = path.join(dir, "offline-engine.mjs");
+    // Marp CLI loads this engine outside the tsx loader. A .ts import fails there
+    // ("The specified engine has not resolved"), and the PDF then falls back to pdf-lib.
+    const resourcesPath = path.join(dir, "deck-resources.mjs");
+    const { build } = await import("esbuild");
+    await build({
+      entryPoints: [fileURLToPath(new URL("./deck-resources" + (import.meta.url.endsWith(".ts") ? ".ts" : ".js"), import.meta.url))],
+      bundle: true,
+      format: "esm",
+      platform: "node",
+      outfile: resourcesPath,
+      logLevel: "silent",
+    });
     await writeFile(enginePath,
       [
-        "import { restrictDeckResources } from " + JSON.stringify(new URL("./deck-resources" + (import.meta.url.endsWith(".ts") ? ".ts" : ".js"), import.meta.url).href) + ";",
+        "import { restrictDeckResources } from " + JSON.stringify(pathToFileURL(resourcesPath).href) + ";",
         "export default ({ marp }) => {",
         "  marp.use(restrictDeckResources);",
         "  marp.use((md) => {",
