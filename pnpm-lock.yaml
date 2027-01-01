@@ -229,6 +229,8 @@ importers:
 
   deploy/cluster: {}
 
+  deploy/k3s: {}
+
   deploy/mock-cliproxy:
     devDependencies:
       '@types/node':

@@ -6,6 +6,9 @@ coverage/
 *.log
 .env
 .env.local
+.env.k3s
+deploy/k3s/.work/
+deploy/k3s/.work-check/
 .DS_Store
 .turbo/
 apps/ai-proxy/ai-proxy

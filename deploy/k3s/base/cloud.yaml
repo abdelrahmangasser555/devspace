@@ -1,0 +1,77 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devspace-cloud
+  namespace: devspace
+  labels:
+    app: devspace-cloud
+    app.kubernetes.io/part-of: devspace
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: devspace-cloud
+  template:
+    metadata:
+      labels:
+        app: devspace-cloud
+        app.kubernetes.io/part-of: devspace
+    spec:
+      containers:
+        - name: cloud
+          image: ghcr.io/abdelrahmangasser555/devspace-cloud:0.1.0
+          imagePullPolicy: IfNotPresent
+          workingDir: /repo/apps/cloud
+          command:
+            - node
+            - --max-old-space-size=48
+            - --max-semi-space-size=2
+            - dist/index.js
+          ports:
+            - name: http
+              containerPort: 3201
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: CLOUD_PORT
+              value: "3201"
+            - name: API_URL
+              value: http://devspace-api:3001
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: devspace-api
+                  key: DATABASE_URL
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: "25m"
+              memory: 48Mi
+            limits:
+              cpu: "250m"
+              memory: 80Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: devspace-cloud
+  namespace: devspace
+  labels:
+    app: devspace-cloud
+    app.kubernetes.io/part-of: devspace
+spec:
+  selector:
+    app: devspace-cloud
+  ports:
+    - name: http
+      port: 3201
+      targetPort: http

@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: devspace
+spec:
+  hard:
+    pods: "32"
+    requests.memory: 6Gi
+    limits.memory: 12Gi
+    persistentvolumeclaims: "16"
+    requests.storage: 120Gi

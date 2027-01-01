@@ -1,0 +1,77 @@
+# Safe schema apply + first admin. Does not wipe users.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: devspace-migrate
+  namespace: devspace
+  labels:
+    app: devspace-migrate
+    app.kubernetes.io/part-of: devspace
+spec:
+  backoffLimit: 4
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: devspace-migrate
+        app.kubernetes.io/part-of: devspace
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: migrate
+          image: ghcr.io/abdelrahmangasser555/devspace-api:0.1.0
+          imagePullPolicy: IfNotPresent
+          workingDir: /repo
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              echo "devspace-migrate: applying packages/db migrations (no user wipe)"
+              cd /repo/packages/db
+              node --import tsx src/migrate.ts
+              cd /repo/apps/api
+              node --import tsx src/create-admin.ts
+              echo "devspace-migrate: complete"
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: devspace-api
+                  key: DATABASE_URL_DIRECT
+            - name: DATABASE_URL_DIRECT
+              valueFrom:
+                secretKeyRef:
+                  name: devspace-api
+                  key: DATABASE_URL_DIRECT
+            - name: BETTER_AUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: devspace-api
+                  key: BETTER_AUTH_SECRET
+            - name: ADMIN_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: devspace-api
+                  key: ADMIN_EMAIL
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: devspace-api
+                  key: ADMIN_PASSWORD
+            - name: ADMIN_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: devspace-api
+                  key: ADMIN_NAME
+            - name: DEVSPACE_LOCAL_DIR
+              value: /tmp
+          resources:
+            requests:
+              cpu: "50m"
+              memory: 256Mi
+            limits:
+              cpu: "500m"
+              memory: 512Mi

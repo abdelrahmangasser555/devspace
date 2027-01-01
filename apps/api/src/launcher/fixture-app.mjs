@@ -160,6 +160,11 @@ const server = createServer(async (req, res) => {
     res.end(JSON.stringify({ ok: true, ready: true, appId, readyAt }));
     return;
   }
+  if (req.method === "GET" && url.pathname === "/devspace/readiness") {
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ ok: true, ready: true, stage: "ready", appId, readyAt }));
+    return;
+  }
   if (req.method === "GET" && url.pathname === "/open") {
     res.setHeader("Content-Type", "application/json");
     res.end(JSON.stringify({ open: lastOpen }));

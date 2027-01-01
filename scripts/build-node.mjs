@@ -25,6 +25,8 @@ const heavy = [
   "pdf-lib",
   "playwright",
   "playwright-core",
+  "@napi-rs/canvas",
+  "sharp",
 ];
 
 await esbuild.build({
@@ -45,4 +47,15 @@ await esbuild.build({
     js: 'import { createRequire as __dsCreateRequire } from "node:module"; import { fileURLToPath as __dsFileURLToPath } from "node:url"; import { dirname as __dsDirname } from "node:path"; const require = __dsCreateRequire(import.meta.url); const __filename = __dsFileURLToPath(import.meta.url); const __dirname = __dsDirname(__filename);',
   },
   external: ["pg", "pg-native", ...heavy],
+  plugins: [
+    {
+      name: "external-native-addons",
+      setup(build) {
+        build.onResolve({ filter: /\.node$/ }, (args) => ({
+          path: args.path,
+          external: true,
+        }));
+      },
+    },
+  ],
 });

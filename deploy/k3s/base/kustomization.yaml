@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: devspace
+resources:
+  - launcher-rbac.yaml
+  - api.yaml
+  - mcp-gateway.yaml
+  - ai-proxy.yaml
+  - cloud.yaml
+  - harnesses.yaml
+  - admin-ui.yaml
+  - dev-box-ui.yaml
+  - ingress.yaml
+  - fork-images.yaml

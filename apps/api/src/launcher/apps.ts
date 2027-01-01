@@ -61,6 +61,11 @@ export function executorMode(): "local" | "k8s" | "inline" {
   return "local";
 }
 
+export function launcherPublicOrigin(appId: LauncherAppId): string {
+  const base = (process.env.BETTER_AUTH_URL?.trim() || `http://127.0.0.1:${apiEnv.port}`).replace(/\/$/, "");
+  return `${base}/v1/launcher/apps/${appId}/proxy`;
+}
+
 export function isFixtureEnabled(): boolean {
   const flag = process.env.DEVSPACE_LAUNCHER_FIXTURE?.trim();
   if (flag === "1" || flag === "true") return true;
@@ -267,6 +272,7 @@ export function spawnEnv(input: {
   userEmail?: string | null;
   g3McpPort?: number | null;
   g3McpToken?: string | null;
+  bindHost?: string;
   providerEnv?: Record<string, string>;
 }): NodeJS.ProcessEnv {
   const workspace = workspaceRootFor(input.userId);
@@ -275,7 +281,7 @@ export function spawnEnv(input: {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     PORT: String(input.port),
-    HOST: "127.0.0.1",
+    HOST: input.bindHost?.trim() || "127.0.0.1",
     DEVSPACE_APP_ID: input.appId,
     DEVSPACE_APP_NAME: launcherAppName(input.appId),
     DEVSPACE_USER_ID: input.userId,
@@ -318,4 +324,24 @@ export function spawnEnv(input: {
   // The sandbox/CI may disable Node's module compile cache; launched apps start faster with it on.
   delete env.NODE_DISABLE_COMPILE_CACHE;
   return env;
+}
+
+const POD_ENV_PREFIXES = ["DEVSPACE_", "T3CODE_", "OPENBOT_"];
+const POD_ENV_KEYS = new Set(["PORT", "HOST", "NODE_ENV"]);
+
+/** Isolated env for a user pod. Never copies API secrets such as DATABASE_URL. */
+export function launcherPodEnv(input: Parameters<typeof spawnEnv>[0]): Record<string, string> {
+  const full = spawnEnv(input);
+  const providerKeys = new Set(Object.keys(input.providerEnv ?? {}));
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(full)) {
+    if (value == null || value === "") continue;
+    const allow =
+      POD_ENV_KEYS.has(key) ||
+      POD_ENV_PREFIXES.some((prefix) => key.startsWith(prefix)) ||
+      providerKeys.has(key);
+    if (!allow) continue;
+    out[key] = String(value);
+  }
+  return out;
 }
