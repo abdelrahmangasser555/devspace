@@ -95,7 +95,8 @@ jobs:
           # The end-to-end step leaves the API on :3001 with the default workspace root.
           fuser -k 3001/tcp >/dev/null 2>&1 || true
           sleep 1
-          pnpm --filter @devspace/api start >/tmp/api-perf.log 2>&1 &
+          # The launcher UI test exercises the deterministic external-app fixtures.
+          DEVSPACE_LAUNCHER_FIXTURE=1 pnpm --filter @devspace/api start >/tmp/api-perf.log 2>&1 &
           pnpm --filter @devspace/dev-box exec vite preview --host 127.0.0.1 --port 1421 >/tmp/preview.log 2>&1 &
           for i in $(seq 1 45); do
             if curl -fsS http://127.0.0.1:3001/health >/dev/null && curl -fsS http://127.0.0.1:1421/ >/dev/null; then
@@ -115,6 +116,10 @@ jobs:
           DEVSPACE_WORKSPACE_ROOT=/tmp/ci-skills-ws node scripts/skills-ui-test.mjs
           DEVSPACE_WORKSPACE_ROOT=/tmp/ci-skills-ws node scripts/brain-ui-test.mjs
           DEVSPACE_WORKSPACE_ROOT=/tmp/ci-skills-ws node scripts/studio-ui-test.mjs
-          DEVSPACE_WORKSPACE_ROOT=/tmp/ci-skills-ws node scripts/launcher-ui-test.mjs
+          # Port 1451, the test's local default, is not started or allowed by CORS in CI.
+          # Use the Dev Box preview and API that this job already started and checked.
+          curl -fsS --retry 5 --retry-connrefused --retry-delay 1 http://127.0.0.1:1421/ >/dev/null
+          curl -fsS --retry 5 --retry-connrefused --retry-delay 1 http://127.0.0.1:3001/health >/dev/null
+          DEVSPACE_WORKSPACE_ROOT=/tmp/ci-skills-ws DEVBOX_URL=http://127.0.0.1:1421 DEVSPACE_API_URL=http://127.0.0.1:3001 node scripts/launcher-ui-test.mjs
           node scripts/ui-a11y-test.mjs
           node scripts/ux-test.mjs
