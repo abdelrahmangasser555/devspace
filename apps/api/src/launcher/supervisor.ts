@@ -14,6 +14,7 @@ import {
   type LauncherHandoff,
   type LauncherOpenRequest,
   type LauncherState,
+  type SplashStage,
 } from "@devspace/contracts";
 import { utcDay } from "@devspace/brain-kit";
 import { appendBrainLog } from "../brain/workspace.js";
@@ -28,6 +29,7 @@ import {
   readyTimeoutMs,
   spawnEnv,
   versionFor,
+  launcherPublicOrigin,
 } from "./apps.js";
 import { emitLauncherEvent } from "./events.js";
 import { installLaunchSplash } from "./splash.js";
@@ -41,7 +43,15 @@ import { workspaceRootFor } from "./paths.js";
 
 
 export type K8sApplicator = {
-  apply(input: { userId: string; appId: LauncherAppId }): Promise<{ origin: string; pid?: number | null }>;
+  apply(input: {
+    userId: string;
+    appId: LauncherAppId;
+    ticket: string;
+    userName: string;
+    userEmail?: string | null;
+    g3McpToken?: string | null;
+    publicOrigin: string;
+  }): Promise<{ origin: string; probeOrigin?: string; mcpOrigin?: string | null; pid?: number | null }>;
   remove(input: { userId: string; appId: LauncherAppId }): Promise<void>;
 };
 
@@ -53,7 +63,10 @@ type Runtime = {
   state: LauncherState;
   port: number | null;
   origin: string | null;
+  probeOrigin: string | null;
+  splashStage: SplashStage;
   mcpPort: number | null;
+  mcpOrigin: string | null;
   mcpToken: string | null;
   pid: number | null;
   child: ChildProcess | null;
@@ -94,7 +107,9 @@ export function resolveG3McpTargetByToken(
     if (candidateBuf.length === expectedBuf.length && timingSafeEqual(candidateBuf, expectedBuf)) {
       const g3Rt = runtimes.get(rk(userId, "g3-code"));
       const mcpOrigin =
-        g3Rt && g3Rt.state === "ready" && g3Rt.mcpPort ? `http://127.0.0.1:${g3Rt.mcpPort}` : null;
+        g3Rt && g3Rt.state === "ready"
+          ? (g3Rt.mcpOrigin ?? (g3Rt.mcpPort ? `http://127.0.0.1:${g3Rt.mcpPort}` : null))
+          : null;
       return { userId, userName: entry.userName, mcpOrigin, mcpToken: entry.token };
     }
   }
@@ -218,7 +233,24 @@ function statusOf(rt: Runtime | undefined, appId: LauncherAppId): LauncherAppSta
     rssBytes: null,
     lastActivityAt: new Date(rt.lastActivityAt).toISOString(),
     idleTimeoutMs: rt.idleMs,
+    splashStage: rt.splashStage,
+    ...installFields,
   };
+}
+
+function setSplash(rt: Runtime, stage: SplashStage): void {
+  if (rt.splashStage === stage) return;
+  rt.splashStage = stage;
+  publish(rt);
+}
+
+export function getLauncherRuntime(
+  userId: string,
+  appId: LauncherAppId,
+): { origin: string | null; probeOrigin: string | null; state: LauncherState } | null {
+  const rt = runtimes.get(rk(userId, appId));
+  if (!rt) return null;
+  return { origin: rt.origin, probeOrigin: rt.probeOrigin ?? rt.origin, state: rt.state };
 }
 
 function publish(rt: Runtime): LauncherAppStatus {
@@ -274,16 +306,42 @@ async function brainEvent(rt: Runtime, phase: "start" | "stop"): Promise<void> {
   }
 }
 
-async function probeReady(origin: string, timeoutMs: number): Promise<boolean> {
+function probeUrl(rt: Runtime): string | null {
+  return rt.probeOrigin ?? rt.origin;
+}
+
+async function probeReady(rt: Runtime, timeoutMs: number): Promise<boolean> {
+  const origin = probeUrl(rt);
+  if (!origin) return false;
+  setSplash(rt, "starting");
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
-      const response = await fetch(`${origin}/health`, { signal: AbortSignal.timeout(250) });
-      if (response.ok) return true;
+      const response = await fetch(`${origin}/health`, { signal: AbortSignal.timeout(400) });
+      if (response.status === 401 || response.status === 403) {
+        setSplash(rt, "signing-in");
+      } else if (response.ok) {
+        setSplash(rt, "loading");
+        if (rt.appId === "openbot") {
+          try {
+            const readiness = await fetch(`${origin}/devspace/readiness`, { signal: AbortSignal.timeout(400) });
+            if (readiness.ok) {
+              setSplash(rt, "ready");
+              return true;
+            }
+            setSplash(rt, "signing-in");
+          } catch {
+            setSplash(rt, "loading");
+          }
+        } else {
+          setSplash(rt, "ready");
+          return true;
+        }
+      }
     } catch {
       // not yet
     }
-    await new Promise((r) => setTimeout(r, 25));
+    await new Promise((r) => setTimeout(r, 50));
   }
   return false;
 }
@@ -405,15 +463,35 @@ async function spawnLocal(rt: Runtime, ticket: string): Promise<void> {
   });
 }
 
-async function spawnK8s(rt: Runtime): Promise<void> {
+async function spawnK8s(rt: Runtime, ticket: string): Promise<void> {
   if (!k8sApplicator) {
     throw new LauncherError("unready", "Kubernetes applicator is not configured.", 503);
   }
-  const applied = await k8sApplicator.apply({ userId: rt.userId, appId: rt.appId });
+  setSplash(rt, "starting");
+  const profile = await launcherUserProfile(rt.userId);
+  const g3McpToken = ensureUserG3McpToken(rt.userId, rt.userName);
+  rt.mcpToken = g3McpToken;
+  const publicOrigin = launcherPublicOrigin(rt.appId);
+  const applied = await k8sApplicator.apply({
+    userId: rt.userId,
+    appId: rt.appId,
+    ticket,
+    userName: profile.name ?? rt.userName,
+    userEmail: profile.email,
+    g3McpToken,
+    publicOrigin,
+  });
   rt.origin = applied.origin;
+  rt.probeOrigin = applied.probeOrigin ?? applied.origin;
+  rt.mcpOrigin = applied.mcpOrigin ?? null;
+  rt.mcpPort = rt.appId === "g3-code" ? 3103 : null;
   rt.pid = applied.pid ?? null;
-  const url = new URL(applied.origin);
-  rt.port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
+  try {
+    const url = new URL(rt.probeOrigin ?? applied.origin);
+    rt.port = url.port ? Number(url.port) : preferredPort(rt.appId);
+  } catch {
+    rt.port = preferredPort(rt.appId);
+  }
 }
 
 async function onUnexpectedExit(rt: Runtime): Promise<void> {
@@ -455,11 +533,11 @@ async function restartRuntime(rt: Runtime): Promise<void> {
       return;
     }
     if (executorMode() === "k8s") {
-      await spawnK8s(rt);
+      await spawnK8s(rt, ticket);
     } else {
       await spawnLocal(rt, ticket);
     }
-    const ok = rt.origin ? await probeReady(rt.origin, readyTimeoutMs()) : false;
+    const ok = await probeReady(rt, readyTimeoutMs());
     if (!ok) throw new LauncherError("unready", "App did not become ready.", 503);
     rt.state = "ready";
     rt.lastError = null;
@@ -562,7 +640,10 @@ async function startLocked(
     state: "starting",
     port: null,
     origin: null,
+    probeOrigin: null,
+    splashStage: "starting",
     mcpPort: null,
+    mcpOrigin: null,
     mcpToken: null,
     pid: null,
     child: null,
@@ -598,10 +679,13 @@ async function startLocked(
     if (executorMode() === "inline") {
       rt.port = preferredPort(appId);
       rt.origin = `http://127.0.0.1:${rt.port}`;
+      rt.probeOrigin = rt.origin;
+      rt.splashStage = "ready";
     } else if (executorMode() === "k8s") {
-      await spawnK8s(rt);
+      await spawnK8s(rt, minted.ticket);
     } else {
       await spawnLocal(rt, minted.ticket);
+      rt.probeOrigin = rt.origin;
     }
     const origin = rt.origin ?? `http://127.0.0.1:${preferredPort(appId)}`;
     const expiresAt = new Date(Date.now() + LAUNCHER_LIMITS.handoffTtlMs);
@@ -621,10 +705,10 @@ async function startLocked(
       frameAncestors: frameAncestors(),
       header: { name: "Authorization", value: `Bearer ${minted.ticket}` },
     };
-    const ready =
-      executorMode() === "inline" ? true : rt.origin ? await probeReady(rt.origin, readyTimeoutMs()) : false;
+    const ready = executorMode() === "inline" ? true : await probeReady(rt, readyTimeoutMs());
     if (!ready) throw new LauncherError("unready", "App did not become ready in time.", 503);
     rt.state = "ready";
+    rt.splashStage = "ready";
     rt.lastError = null;
     armIdle(rt);
     if (opts.open) await forwardOpen(rt, opts.open);
@@ -643,6 +727,7 @@ async function startLocked(
   } catch (err) {
     rt.lastError = err instanceof Error ? err.message : "start failed";
     rt.state = "crashed";
+    rt.splashStage = "error";
     publish(rt);
     await persist(rt, { stoppedAt: new Date() });
     await cleanupRuntime(rt, { crashed: true });
@@ -653,9 +738,10 @@ async function startLocked(
 
 async function forwardOpen(rt: Runtime, open: LauncherOpenRequest): Promise<void> {
   rt.lastOpen = open;
-  if (!rt.origin || rt.state !== "ready") return;
+  const origin = probeUrl(rt);
+  if (!origin || rt.state !== "ready") return;
   try {
-    await fetch(`${rt.origin}/open`, {
+    await fetch(`${origin}/open`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(open),

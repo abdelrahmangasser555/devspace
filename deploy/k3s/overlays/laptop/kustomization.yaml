@@ -9,3 +9,4 @@ patches:
     target:
       kind: ResourceQuota
       name: devspace
+  - path: api-launcher-patch.yaml

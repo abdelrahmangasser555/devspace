@@ -28,6 +28,8 @@ import {
 } from "../launcher/supervisor.js";
 import { issueHandoff } from "../launcher/handoff.js";
 import { frameAncestors } from "../launcher/apps.js";
+import { tryRegisterLauncherK8sApplicator } from "../launcher/k8s-applicator.js";
+import { registerLauncherProxy } from "../launcher/proxy.js";
 
 const USER_OPTS = { requireDevbox: true, allowBearer: true } as const;
 
@@ -64,6 +66,8 @@ function parseOpen(body: unknown): LauncherOpenRequest | undefined {
 
 export function registerLauncherRoutes({ app, pool, auth }: AppContext) {
   setLauncherPool(pool);
+  tryRegisterLauncherK8sApplicator();
+  registerLauncherProxy({ app, pool, auth });
   app.addHook("onClose", async () => {
     stopLauncherSupervisor();
   });

@@ -63,7 +63,7 @@ Add the printed line to `/etc/hosts` (or enable `DEVSPACE_WRITE_HOSTS=1`):
 
 Open **http://admin.devspace.lan** and **http://box.devspace.lan**. Sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Native Tauri apps use **http://api.devspace.lan** as the API address.
 
-Kata and Longhorn are **not** required on the laptop overlay. User G3 Code / Devsist pods stay templates until the launcher applicator is injected.
+Kata and Longhorn are **not** required on the laptop overlay. Opening G3 Code or Devsist scales a per-user Deployment 0→1 (`ds-g3-*` / `ds-ob-*`) with the user's `/workspaces` PVC. Idle stop scales it back to 0. The laptop overlay uses the unstyled fixture image (`LAUNCHER_K8S_USE_FIXTURE=1`); set that to `0` and pin fork refs to run the real servers.
 
 ## Roushdy cluster (2+ PCs)
 
@@ -169,7 +169,9 @@ docker build -f deploy/k3s/images/devsist.Dockerfile --build-arg GIT_REF=<sha> \
   -t ghcr.io/abdelrahmangasser555/openbot:devspace .
 ```
 
-Set `DEVSPACE_G3_CODE_REF` / `DEVSPACE_DEVSIST_REF` (defaults from `docs/releases/compatibility.json`). `FORK_PREPULL=1` runs a DaemonSet that pulls those tags onto every node. The API launcher still needs an injected Kubernetes applicator (`LAUNCHER_EXECUTOR=k8s`); without it, start returns 503 by design.
+Set `DEVSPACE_G3_CODE_REF` / `DEVSPACE_DEVSIST_REF` (defaults from `docs/releases/compatibility.json`). `FORK_PREPULL=1` runs a DaemonSet that pulls those tags onto every node.
+
+In-cluster, `LAUNCHER_EXECUTOR=k8s` and the API ServiceAccount (`deploy/k3s/base/launcher-rbac.yaml`) apply a per-user Deployment + Service. The local-process launcher remains the default outside Kubernetes. Idle stop scales replicas to 0 and keeps the workspace PVC. Browser traffic reaches the pod through `GET/POST /v1/launcher/apps/:appId/proxy`.
 
 ## Local development (no cluster)
 

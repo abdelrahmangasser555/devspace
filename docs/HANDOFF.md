@@ -192,7 +192,7 @@ Skills marketplace UI, brain UI, and studio players live on `intensive-work`. St
    - Platform manifests, Windows/Linux bundles, updater, `devspace://`, and container images are on `intensive-work-06-packaging`. See `docs/intensive-work/phase6-packaging.md`.
    - Remaining: profile packaged idle RSS on a machine with a display; macOS notarisation; replace development signing public keys with production CI secrets; add macOS and Windows process discovery in Devsist's local launcher.
 5. **Hardware Cluster Rollout & Stress Testing:**
-   - One-command K3s path is on `intensive-work-14-k3s`: `sudo bash deploy/k3s/install-k3s.sh` then `pnpm deploy:k3s up`. Runbook: `docs/deploy/k3s.md`. Criteria: `docs/intensive-work/phase14-k3s.md`. Remaining on owner hardware: Kata + Longhorn on Roushdy, real CLIProxyAPI, and the launcher k8s applicator.
+   - One-command K3s path is on `intensive-work-14-k3s`: `sudo bash deploy/k3s/install-k3s.sh` then `pnpm deploy:k3s up`. Runbook: `docs/deploy/k3s.md`. Criteria: `docs/intensive-work/phase14-k3s.md`. In-cluster G3 Code / Devsist launch uses the API Kubernetes applicator (per-user Deployment 0↔1). Remaining on owner hardware: Kata + Longhorn on Roushdy, and a real CLIProxyAPI.
    - Deploy and stress-test full stack (K3s + Kata + Longhorn RWX + API + `ai-proxy` + user pods) on owner's spare Ubuntu laptop (16 GB RAM, 500 GB SSD).
    - Scale to 2-PC cluster (verify Longhorn replication & failover), then 5-PC Roushdy cluster for the initial 10 testers.
    - Host the stateless central API on the owner's laptop first, then on the Roushdy k3s cluster during testing, then move the same container to a 24/7 VPS when scaling.

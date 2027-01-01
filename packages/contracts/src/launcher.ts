@@ -66,6 +66,7 @@ export type LauncherAppStatus = {
   installMode?: LauncherInstallMode;
   resolvedPath?: string | null;
   installHint?: string | null;
+  splashStage?: "starting" | "signing-in" | "loading" | "ready" | "error";
 };
 
 export type LauncherHandoff = {

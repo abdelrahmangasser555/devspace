@@ -60,7 +60,7 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `crates/installer` — SSH installer for K3s, Kata, and Longhorn
 - `deploy` — local mock and cluster files
 - `deploy/cluster` — K3s, Kata, Longhorn V1, kustomize overlays (`laptop`, `roushdy-cluster`, `vps`), and on-demand Devsist (openbot) and G3 Code (t3code) pods
-- `deploy/k3s` — one-command K3s install, control-plane overlays, Postgres/PgBouncer, Ingress, migrate Job, GHCR image entry
+- `deploy/k3s` — one-command K3s install, control-plane overlays, Postgres/PgBouncer, Ingress, migrate Job, GHCR image entry, API launcher ServiceAccount/Role
 - `scripts` — local start, checks, harness commands (`scripts/dev.mjs` on every OS, `scripts/dev.sh` on Linux)
 - `scripts/windows` — one-time Windows toolchain, WebView2, and local Postgres setup
 - `docs` — handoff (`docs/HANDOFF.md`), roadmap, decisions, architecture, parallel work

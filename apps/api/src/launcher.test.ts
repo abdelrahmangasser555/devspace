@@ -9,7 +9,7 @@ import { localBaseUrl, reserveLocalPort, resetTestDatabase } from "./test-harnes
 import { setLauncherTestIdleMs } from "./launcher/apps.js";
 import { containsLauncherSecret } from "./launcher/redact.js";
 import { resetLauncherRateLimits } from "./launcher/rate-limit.js";
-import { launcherIdleSnapshot } from "./launcher/supervisor.js";
+import { launcherIdleSnapshot, setLauncherK8sApplicator } from "./launcher/supervisor.js";
 import { processAlive as pidAlive } from "./launcher/ram.js";
 
 process.env.NODE_ENV = "test";
@@ -369,6 +369,60 @@ test("k8s executor without applicator fails closed", async () => {
     assert.equal(started.json?.code, "unready");
   } finally {
     process.env.LAUNCHER_EXECUTOR = prev;
+  }
+});
+
+test("k8s executor with applicator reaches ready, proxies, and idle-stops to scale 0", async () => {
+  const { createServer } = await import("node:http");
+  const user = await createUser("launch-k8s-app@devspace.test", "launch-pass-k8s-app");
+  const prev = process.env.LAUNCHER_EXECUTOR;
+  let scaled = 0;
+  let hits = 0;
+  const upstream = createServer((req, res) => {
+    hits += 1;
+    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (url.pathname === "/health" || url.pathname === "/devspace/readiness") {
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ ok: true, ready: true }));
+      return;
+    }
+    res.statusCode = 200;
+    res.end("ok");
+  });
+  await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", () => resolve()));
+  const addr = upstream.address();
+  const port = typeof addr === "object" && addr ? addr.port : 0;
+  const origin = `http://127.0.0.1:${port}`;
+  setLauncherK8sApplicator({
+    apply: async () => {
+      scaled = 1;
+      return { origin, probeOrigin: origin, pid: null };
+    },
+    remove: async () => {
+      scaled = 0;
+    },
+  });
+  process.env.LAUNCHER_EXECUTOR = "k8s";
+  setLauncherTestIdleMs(400);
+  try {
+    const started = await api("/v1/launcher/apps/g3-code/start", { method: "POST", cookie: user.cookie, body: {} });
+    assert.equal(started.status, 200, JSON.stringify(started.json));
+    const app = started.json?.app as Json;
+    assert.equal(app.ready, true);
+    assert.equal(app.splashStage, "ready");
+    assert.equal(scaled, 1);
+    const proxied = await fetch(`${base}/v1/launcher/apps/g3-code/proxy/health`, { headers: { cookie: user.cookie } });
+    assert.equal(proxied.status, 200, await proxied.text());
+    assert.ok(hits >= 1);
+    await new Promise((r) => setTimeout(r, 900));
+    assert.equal(scaled, 0);
+    const status = await api("/v1/launcher/apps/g3-code", { cookie: user.cookie });
+    assert.equal((status.json?.app as Json)?.state, "stopped");
+  } finally {
+    setLauncherTestIdleMs(null);
+    setLauncherK8sApplicator(null);
+    process.env.LAUNCHER_EXECUTOR = prev;
+    await new Promise<void>((resolve) => upstream.close(() => resolve()));
   }
 });
 

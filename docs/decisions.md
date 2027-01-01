@@ -206,6 +206,7 @@ Decisions #1 and #2 and the desktop UI rules stay locked as they were. The owner
 - Images are GHCR (`ghcr.io/abdelrahmangasser555/devspace-*:<sha>`) or a local node-stack import. G3 Code and Devsist images clone pinned git refs; they are not vendored.
 - Ingress is K3s Traefik. TLS is off on the laptop, optional cert-manager on a public VPS.
 - `pnpm dev:all` is `scripts/dev.mjs --ui` (same as `pnpm open`).
+- Per-user G3 Code / Devsist on K3s is a Deployment scaled 0↔1 (not a sidecar on a workspace pod). The API talks to the Kubernetes REST API with an in-cluster ServiceAccount (`devspace-launcher` Role). Local `LAUNCHER_EXECUTOR=local` is unchanged. User pods never receive `DATABASE_URL`. Public origin is the API reverse proxy; probes use the ClusterIP Service.
 
 ## Cluster storage, Grok proxy, architecture (2026-12-31)
 

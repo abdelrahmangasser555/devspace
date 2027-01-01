@@ -14,11 +14,12 @@ RUN apt-get update \
   && git remote add origin https://github.com/abdelrahmangasser555/t3code.git \
   && git fetch --depth 1 origin "${GIT_REF}" \
   && git checkout FETCH_HEAD
-RUN corepack enable && (pnpm install --frozen-lockfile || npm ci || npm install)
+RUN corepack enable && (pnpm install --frozen-lockfile || npm ci || npm install) \
+  && (pnpm --filter ./apps/server build || pnpm build || true)
 
 FROM node:22-bookworm-slim
-RUN useradd -u 1000 -m devspace \
-  && apt-get update \
+# node:22-bookworm-slim already has uid 1000 (`node`).
+RUN apt-get update \
   && apt-get install -y --no-install-recommends git ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
@@ -27,7 +28,9 @@ USER 1000
 ENV HOST=0.0.0.0
 ENV PORT=3773
 ENV T3CODE_DEVSPACE=1
+ENV DEVSPACE_LAUNCH_WINDOW=none
+ENV T3CODE_NO_BROWSER=1
 ENV DEVSPACE_CODE_APP_NAME="G3 Code"
 EXPOSE 3773
-# Fork start script; launcher templates do not override command.
-CMD ["sh", "-c", "if [ -f package.json ]; then npm start -- --hostname 0.0.0.0 --port ${PORT:-3773}; else node .; fi"]
+# Server-only: t3 `devspace start`. Web client runs on the user's device.
+CMD ["node", "--max-old-space-size=384", "--max-semi-space-size=8", "apps/server/dist/bin.mjs", "devspace", "start"]

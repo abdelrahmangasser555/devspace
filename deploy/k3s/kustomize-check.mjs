@@ -85,6 +85,10 @@ resources:
     assert.ok(built.includes("devspace-ai-proxy"), `${name} missing proxy`);
     assert.ok(built.includes("devspace-mcp-gateway"), `${name} missing gateway`);
     assert.ok(built.includes("kind: Ingress"), `${name} missing Ingress`);
+    assert.ok(built.includes("kind: ServiceAccount"), `${name} missing API ServiceAccount`);
+    assert.ok(built.includes("kind: Role"), `${name} missing launcher Role`);
+    assert.ok(built.includes("devspace-launcher"), `${name} missing launcher RBAC name`);
+    assert.ok(built.includes("serviceAccountName: devspace-api"), `${name} API missing serviceAccountName`);
     assert.ok(built.includes("devspace-postgres"), `${name} missing postgres`);
     assert.doesNotMatch(built, /^\s*pnpm seed/m);
     assert.doesNotMatch(built, /src\/seed\.ts/);

@@ -18,6 +18,8 @@ spec:
         app: devspace-api
         app.kubernetes.io/part-of: devspace
     spec:
+      serviceAccountName: devspace-api
+      automountServiceAccountToken: true
       containers:
         - name: api
           image: ghcr.io/abdelrahmangasser555/devspace-api:0.1.0
@@ -38,6 +40,24 @@ spec:
               value: "3001"
             - name: LAUNCHER_EXECUTOR
               value: k8s
+            - name: LAUNCHER_NAMESPACE
+              value: devspace
+            - name: LAUNCHER_STORAGE_CLASS
+              value: devspace-workspaces
+            - name: LAUNCHER_PVC_SIZE
+              value: 4Gi
+            - name: LAUNCHER_POD_MEMORY_REQUEST
+              value: 64Mi
+            - name: LAUNCHER_POD_MEMORY_LIMIT
+              value: 384Mi
+            - name: LAUNCHER_READY_MS
+              value: "120000"
+            - name: LAUNCHER_API_INTERNAL_URL
+              value: http://devspace-api:3001
+            - name: LAUNCHER_MCP_INTERNAL_URL
+              value: http://devspace-mcp-gateway:3200/mcp
+            - name: LAUNCHER_PROXY_INTERNAL_URL
+              value: http://devspace-ai-proxy:8080
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
