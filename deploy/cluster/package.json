@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test check.test.mjs",
-    "lint": "node --test check.test.mjs"
+    "test": "node --test check.test.mjs && node kustomize-check.mjs",
+    "lint": "node --test check.test.mjs && node kustomize-check.mjs"
   }
 }

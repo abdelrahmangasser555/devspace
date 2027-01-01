@@ -26,28 +26,47 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `crates/admin-core` — UI-free admin control crate for desktop and later mobile
 - `apps/dev-box` — Tauri 2 dev-box shell
 - `crates/dev-box-core` — UI-free dev-box API client, session, tokens, and usage
-- `apps/mcp-gateway` — one MCP address for harnesses, the cloud app, and user connections
+- `apps/mcp-gateway` — one MCP address for harnesses, the cloud app, marketplace connections, and G3 Code ↔ Devsist bridges
 - `apps/cloud` — user files and default cloud MCP tools
 - `packages/contracts` — shared types and platform version
 - `packages/api-client` — typed API client with a pluggable transport
 - `packages/dashboard-core` — UI-free sign-in, permissions, and session state
 - `packages/ui` — shared shell UI
 - `packages/db` — Postgres schema and migrations
+- `packages/workspace` — canonical `/workspaces` layout, doctor, and simulated idle wake
 - `packages/mcp-kit` — MCP auth through the API, registry, generated client configs, harness HTTP server
+- `packages/mcp-marketplace` — shared MCP catalogue, PKCE, envelope encryption, stdio sandbox, app MCP configs
+- `packages/skills-kit` — canonical skill format, conversion, zip safety, workspace adapters, curated catalogue
+- `packages/brain-kit` — personal-brain layout, append-only daily logs, adapters, digest markdown, link checker
+- `packages/studio-kit` — video timelines, presentation decks, finance models, zip guards, and the on-demand render worker CLI
+- `packages/release` — platform release manifest schema, Ed25519 sign/verify, Tauri updater payload
 - `harnesses` — registry, template, and harness servers
 - `harnesses/registry.json` — the one place harnesses are registered
 - `harnesses/_template` — generator source
 - `harnesses/test-echo` — working example harness (port 3100)
 - `harnesses/admin-control` — MCP tools for admin control APIs (port 3101)
 - `harnesses/servers-ops` — MCP tools for server health, logs, and analytics (port 3102)
+- `harnesses/skills` — MCP tools for the shared skills library and marketplace (port 3104)
+- `harnesses/brain` — MCP tools for the per-user personal brain (port 3105)
+- `harnesses/video` — MCP tools for FFmpeg timelines and on-demand video renders (port 3106)
+- `harnesses/presentations` — MCP tools for Marp Core HTML, PDF, and PPTX decks (port 3107)
+- `harnesses/finance` — MCP tools for cash-basis models, scenarios, and XLSX export (port 3108)
+- `harnesses/documents` — MCP tools for Markdown/JSON to PDF/DOCX/HTML and PDF ops (port 3109)
+- `harnesses/diagrams` — MCP tools for Mermaid diagrams (optional D2) (port 3110)
+- `harnesses/data` — MCP tools for DuckDB queries over workspace CSV/XLSX/Parquet/JSON (port 3111)
+- `harnesses/images` — MCP tools for sharp resize/crop/convert/watermark (port 3112)
+- `harnesses/audio` — MCP tools for FFmpeg audio edit, waveform peaks, and optional whisper.cpp (port 3113)
 - `crates/desktop-session` — shared desktop keychain, API address, and API calls
 - `crates/node-agent` — Linux node agent for metrics, heartbeats, and logs
 - `crates/installer` — SSH installer for K3s, Kata, and Longhorn
 - `deploy` — local mock and cluster files
-- `deploy/cluster` — K3s, Kata, Longhorn V1, and on-demand Devsist (openbot) and G3 Code (t3code) pods
+- `deploy/cluster` — K3s, Kata, Longhorn V1, kustomize overlays (`laptop`, `roushdy-cluster`, `vps`), and on-demand Devsist (openbot) and G3 Code (t3code) pods
+- `deploy/k3s` — one-command K3s install, control-plane overlays, Postgres/PgBouncer, Ingress, migrate Job, GHCR image entry, API launcher ServiceAccount/Role
 - `scripts` — local start, checks, harness commands (`scripts/dev.mjs` on every OS, `scripts/dev.sh` on Linux)
 - `scripts/windows` — one-time Windows toolchain, WebView2, and local Postgres setup
 - `docs` — handoff (`docs/HANDOFF.md`), roadmap, decisions, architecture, parallel work
+- `docs/integrations/app-contract.md` — G3 Code and Devsist MCP/skills contract (forks consume this; this repo does not vendor them)
+- `docs/intensive-work` — intensive-work phase criteria and measured results
 - `docs/areas` — one docs and decisions folder per later area
 - `docs/parallel-work.md` — four later branches, ownership, merge order
 - `.agents/skills` — repo skills
@@ -75,7 +94,7 @@ Current state (2026-12-27): Shared OS desktop shell (`packages/ui`), 3 curated t
 - OpenBot [PR #2](https://github.com/abdelrahmangasser555/openbot/pull/2) is merged into `openbot` `devspace` (`8729a15`). [OpenBot PR #3](https://github.com/abdelrahmangasser555/openbot/pull/3) (sync and versioning skills) is merged into `openbot` `devspace` (`ac0c2bf`).
 - The G3 Code fork is synced with upstream `pingdotgg/t3code:main` at `e161081`. [G3 Code PR #1](https://github.com/abdelrahmangasser555/t3code/pull/1) is merged into `t3code` `devspace` (`27e0f24`).
 - DevSpace is at development version `0.1.0`; no platform release has been published.
-- Architecture decisions #3, #4, and #5, the production database start, and the licence deferral were locked on 2026-12-27. See `docs/HANDOFF.md`. The next implementation step is the native dock launcher and release manifests.
+- Architecture decisions #3, #4, and #5, the production database start, and the licence deferral were locked on 2026-12-27. See `docs/HANDOFF.md`. Release manifests and packaging are on `intensive-work-06-packaging`.
 
 `main` is protected: a branch must be up to date with `main` and pass the `lint-types-test` check before it can merge, and force pushes and deletion are blocked.
 
@@ -96,12 +115,14 @@ Requirements: Node 22, pnpm 10 (`corepack enable`), Go 1.22+, a current stable R
 
    ```bash
    pnpm install
-   pnpm migrate        # applies 001-005, 010-016, 020-024, 030-031
+   pnpm migrate        # applies 001-005, 010-016, 020-024, 030-031, 040, 050, 060, 070
    pnpm create-admin   # uses ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_NAME from .env
-   pnpm seed           # optional demo users, servers, logs, quotas, and releases
+   pnpm seed           # optional demo users, servers, logs, quotas, releases, and curated skills
    ```
 
 3. Start the whole local stack with `pnpm dev`. On Windows this uses `scripts/dev.mjs` and does not need Bash. It writes `.env` if missing, checks local Postgres, migrates, creates the admin, generates MCP configs, and starts:
+
+   `pnpm dev` uses tsx. Production `start` is compiled JS (`node dist/index.js` with V8 heap caps); run `pnpm node:build` first.
 
    | Service | Address | Start alone |
    |---|---|---|
@@ -113,6 +134,16 @@ Requirements: Node 22, pnpm 10 (`corepack enable`), Go 1.22+, a current stable R
    | test-echo harness | http://127.0.0.1:3100/mcp | `pnpm --filter @devspace/harness-test-echo start` |
    | admin-control harness | http://127.0.0.1:3101/mcp | `pnpm --filter @devspace/harness-admin-control start` |
    | servers-ops harness | http://127.0.0.1:3102/mcp | `pnpm --filter @devspace/harness-servers-ops start` |
+   | skills harness | http://127.0.0.1:3104/mcp | `pnpm --filter @devspace/harness-skills start` |
+   | brain harness | http://127.0.0.1:3105/mcp | `pnpm --filter @devspace/harness-brain start` |
+   | video harness | http://127.0.0.1:3106/mcp | `pnpm --filter @devspace/harness-video start` |
+   | presentations harness | http://127.0.0.1:3107/mcp | `pnpm --filter @devspace/harness-presentations start` |
+   | finance harness | http://127.0.0.1:3108/mcp | `pnpm --filter @devspace/harness-finance start` |
+   | documents harness | http://127.0.0.1:3109/mcp | `pnpm --filter @devspace/harness-documents start` |
+   | diagrams harness | http://127.0.0.1:3110/mcp | `pnpm --filter @devspace/harness-diagrams start` |
+   | data harness | http://127.0.0.1:3111/mcp | `pnpm --filter @devspace/harness-data start` |
+   | images harness | http://127.0.0.1:3112/mcp | `pnpm --filter @devspace/harness-images start` |
+   | audio harness | http://127.0.0.1:3113/mcp | `pnpm --filter @devspace/harness-audio start` |
 
    `pnpm dev` also starts every registered harness. Logs go to `tmp/logs/`. `bash scripts/start-harnesses.sh` starts only the harnesses.
 
@@ -154,17 +185,18 @@ Requirements: Node 22, pnpm 10 (`corepack enable`), Go 1.22+, a current stable R
 
 ### Ports
 
-API 3001, AI proxy 8080, mock CLIProxyAPI 8317, test-echo 3100, admin-control 3101, servers-ops 3102, MCP gateway 3200, cloud 3201, admin desktop Vite 1420, dev-box Vite 1421.
+API 3001, AI proxy 8080, mock CLIProxyAPI 8317, test-echo 3100, admin-control 3101, servers-ops 3102, skills 3104, brain 3105, video 3106, presentations 3107, finance 3108, documents 3109, diagrams 3110, data 3111, images 3112, audio 3113, MCP gateway 3200, cloud 3201, admin desktop Vite 1420, dev-box Vite 1421.
 
 ### Secrets and environment
 
 - `CONNECTIONS_ENCRYPTION_KEY` encrypts stored connection secrets. `GATEWAY_INTERNAL_SECRET` lets only the gateway load them. In development they fall back to local defaults; when `NODE_ENV=production` the API and the gateway refuse to start without them.
 - `ALLOW_PRIVATE_MCP_URLS=true` lets connection URLs point at loopback or private addresses. It exists only for local unit tests. Never set it in production.
 - Harnesses need `API_URL` (default `http://127.0.0.1:3001`) and never `DATABASE_URL`.
+- `DEVSPACE_UPDATER_ENDPOINT` is the Tauri updater URL. It **must be HTTPS** (GitHub Releases, or a self-signed cert from the local CA on a Roushdy LAN). An `http://` value disables the updater with a log line; the app does not crash.
 
 ## Where new code goes
 
-- HTTP API, sessions, permissions: `apps/api`, in the area route file named by `docs/parallel-work.md`. Devbox-control routes are `apps/api/src/routes/admin-*.ts`. Servers work also uses `src/routes/servers-*.ts` and `src/routes/analytics-*.ts`, registered from `src/routes/servers.ts`. Connections routes are `src/routes/connections-crud.ts`, `src/routes/connections-internal.ts`, and `src/routes/harness-token.ts`.
+- HTTP API, sessions, permissions: `apps/api`, in the area route file named by `docs/parallel-work.md`. Devbox-control routes are `apps/api/src/routes/admin-*.ts`. Servers work also uses `src/routes/servers-*.ts` and `src/routes/analytics-*.ts`, registered from `src/routes/servers.ts`. Connections routes are `src/routes/connections-crud.ts`, `src/routes/connections-internal.ts`, and `src/routes/harness-token.ts`. G3 Code / Devsist launcher routes are `src/routes/launcher.ts`.
 - AI streaming and allowances: `apps/ai-proxy`
 - Admin screens: `apps/admin-desktop`, after the owner approves the design
 - Dev-box screens: `apps/dev-box`, after the owner approves the design
@@ -179,6 +211,7 @@ API 3001, AI proxy 8080, mock CLIProxyAPI 8317, test-echo 3100, admin-control 31
 - Desktop session and API calls: `crates/desktop-session`
 - Dev-box API client, auth session, tokens, and usage: `crates/dev-box-core`
 - Cluster install logic: `crates/installer`
+- Canonical workspace paths: `packages/workspace`
 - If unsure, add a decision in the area decisions file rather than putting the code in an app that already has another job
 
 ## Migrations
@@ -189,6 +222,13 @@ API 3001, AI proxy 8080, mock CLIProxyAPI 8317, test-echo 3100, admin-control 31
 | 010-016 | Admin / devbox control | 010-016 |
 | 020-024 | Servers, node agent, analytics | 020-024 |
 | 030-031 | Connections and cloud files | 030-031 |
+| 040-049 | Desktop OS | 040 |
+| 050-059 | Skills library and marketplace | 050 |
+| 060-069 | Personal brain | 060 |
+| 070-079 | Studio (video, presentations, finance) | 070 |
+| 080-089 | Native G3 Code / Devsist launcher | 080 |
+| 090-099 | Platform release manifests; cluster workspace volumes, usage client labels, hot-path indexes | 090-091 |
+| 100-109 | Shared MCP / skills marketplace | 100-101 |
 
 Never edit an applied migration. Add a new file in your area's range. See `packages/db/migrations/README.md`.
 
@@ -306,6 +346,8 @@ Development uses local Postgres or Neon. Production starts with self-hosted Post
 
 <!-- commands -->
 - `pnpm dev` — start the local stack
+- `pnpm dev:all` — local stack plus browser Admin (`:1420`) and Dev Box (`:1421`); same as `pnpm open`
+- `pnpm deploy:k3s` — K3s one-command host (`up` / `down` / `status` / `logs` / `upgrade`)
 - `pnpm setup:windows` — install and prepare a Windows machine for local DevSpace
 - `pnpm migrate` — apply database migrations
 - `pnpm create-admin` — create the first admin (owner)
@@ -320,6 +362,8 @@ Development uses local Postgres or Neon. Production starts with self-hosted Post
 - `pnpm harness:check` — harness release and tool checks
 - `pnpm mcp:config` — generate agent MCP configs
 - `pnpm harness:connect` — connect as the main agent would
+- `pnpm workspace:doctor` — check or repair a user's `/workspaces` layout (`-- --user <id> [--repair]`)
+- `pnpm node:build` — esbuild-compile API, MCP gateway, cloud, mock CLIProxy, studio worker, and harnesses to `dist/`
 - `bash scripts/start-harnesses.sh` — start every registered harness
 - `bash scripts/ci-areas.sh` — discover and run every area test
 - `pnpm open` — start the stack plus browser Dev Box (`http://127.0.0.1:1421`) and Admin (`http://127.0.0.1:1420`)
@@ -327,6 +371,10 @@ Development uses local Postgres or Neon. Production starts with self-hosted Post
 - `pnpm dev-box:web` — Dev Box Vite preview
 - `pnpm admin:dev` — run the admin desktop app
 - `pnpm dev-box:dev` — run the native Dev Box app
+- `pnpm release:manifest` — write a versioned platform release manifest (signs when `DEVSPACE_RELEASE_PRIVATE_KEY` is set)
+- `pnpm release:verify` — verify a signed platform manifest
+- `pnpm release:licenses` — licence report; `--strict` fails on unknown licences
+- `pnpm release:sbom` — CycloneDX SBOM (placeholder if cdxgen is missing)
 <!-- /commands -->
 
 ## Skills
@@ -351,13 +399,19 @@ Development uses local Postgres or Neon. Production starts with self-hosted Post
 - `docs/HANDOFF.md` — full agent handoff, locked decisions, runbook, and ordered pending roadmap
 - `CHANGELOG.md` — unreleased changes and release history
 - `docs/releases/compatibility.json` — compatible G3 Code and Devsist versions for this DevSpace version
+- `docs/intensive-work/phase6-packaging.md` — release manifests, Tauri bundles, container images
+- `docs/intensive-work/phase14-k3s.md` — one-command K3s host pass criteria
+- `docs/deploy/k3s.md` — laptop, Roushdy, and VPS K3s runbook
+- `docs/install/linux.md`, `docs/install/windows.md` — laptop and later Roushdy install
 - `docs/cli-mcp.md` — connecting Claude Code, Codex, Cursor, and Devsist (openbot)
+- `docs/integrations/app-contract.md` — what G3 Code and Devsist must do to consume the shared MCP/skills marketplace
+- `docs/intensive-work/phase15-marketplace.md` — marketplace backend pass criteria and measured results
 - `docs/cli-connect.md`, `docs/cursor-proxy-test.md` — CLI and proxy checks
 - `docs/api-permissions.md` — API and permission contract
 - `docs/regions-identity.md` — regions and identity
 - `docs/roadmap.md`, `docs/parallel-work.md`
-- `docs/areas/devbox-control`, `docs/areas/servers`, `docs/areas/connections`, `docs/areas/admin-desktop`, `docs/areas/dev-box`, `docs/areas/installer`, `docs/areas/cluster` — area notes and decisions
-- `apps/mcp-gateway/README.md`, `apps/cloud/README.md`, `deploy/README.md`, `deploy/cluster/README.md`, `crates/installer/README.md`
+- `docs/areas/devbox-control`, `docs/areas/servers`, `docs/areas/connections`, `docs/areas/admin-desktop`, `docs/areas/dev-box`, `docs/areas/installer`, `docs/areas/cluster`, `docs/areas/skills` — area notes and decisions
+- `apps/mcp-gateway/README.md`, `apps/cloud/README.md`, `deploy/README.md`, `deploy/cluster/README.md`, `deploy/k3s/README.md`, `docs/deploy/k3s.md`, `crates/installer/README.md`
 - Business architecture: https://github.com/abdelrahmangasser555/business/blob/main/devspace/architecture.md
 - Interactive sketchbook: https://evoked-prana-y86f.here.now/
 - Final Arch sketch: https://evoked-prana-y86f.here.now/#sketch=devspace-final-arch

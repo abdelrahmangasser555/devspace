@@ -66,6 +66,10 @@ export function App() {
   const state = useSyncExternalStore(session.subscribe, session.getState, session.getState);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [usersError, setUsersError] = useState<string | null>(null);
+  const [usersQuery, setUsersQuery] = useState("");
+  const [usersPage, setUsersPage] = useState(1);
+  const [usersTotal, setUsersTotal] = useState(0);
+  const [usersTotalPages, setUsersTotalPages] = useState(1);
   const [nodes, setNodes] = useState<ClusterNode[]>([]);
   const [logs, setLogs] = useState<LogLine[]>([]);
   const [releases, setReleases] = useState<ReleaseRow[]>([]);
@@ -88,8 +92,12 @@ export function App() {
     try {
       if (sections.some((item) => item.id === "users")) {
         try {
-          const listed = await apiRequest<{ users: RbacUser[] }>("/v1/admin/rbac/users");
+          const qs = new URLSearchParams({ page: String(usersPage), pageSize: "20" });
+          if (usersQuery.trim()) qs.set("q", usersQuery.trim());
+          const listed = await apiRequest<{ users: RbacUser[]; total?: number; totalPages?: number }>("/v1/admin/rbac/users?" + qs.toString());
           setUsers(listed.users);
+          setUsersTotal(listed.total ?? listed.users.length);
+          setUsersTotalPages(listed.totalPages ?? 1);
           setUsersError(null);
         } catch (error) {
           setUsersError(error instanceof Error ? error.message : "Could not load users.");
@@ -149,7 +157,7 @@ export function App() {
     } finally {
       setBusy(false);
     }
-  }, [admin, state.permissions, state.status]);
+  }, [admin, state.permissions, state.status, usersPage, usersQuery]);
 
   useEffect(() => {
     void refresh();
@@ -194,6 +202,12 @@ export function App() {
       apps={adminApps({
         users,
         usersError,
+        usersQuery,
+        usersPage,
+        usersTotal,
+        usersTotalPages,
+        onUsersQueryChange: (q: string) => { setUsersQuery(q); setUsersPage(1); },
+        onUsersPageChange: (p: number) => setUsersPage(Math.max(1, p)),
         nodes,
         logs,
         releases,
@@ -229,18 +243,32 @@ export function App() {
         account: { name: state.user.name, email: state.user.email, role: state.permissions.isOwner ? "Owner" : "Admin" },
         onSignOut: () => void session.signOut(),
         createUser: async (input) => {
-          const created = await apiRequest<{ user: { id: string } }>("/v1/admin/users", "POST", {
+          const created = await apiRequest<{ user: { id: string }; setupUrl?: string | null }>("/v1/admin/users", "POST", {
             name: input.name,
             email: input.email,
-            regionId: input.regionId,
+            regionId: input.regionId || null,
             devboxEnabled: input.devboxEnabled,
+            ...(input.password ? { password: input.password } : {}),
+            ...(input.allowedProviders !== undefined ? { allowedProviders: input.allowedProviders } : {}),
           });
           if (input.preset !== "developer") {
             await apiRequest("/v1/admin/users/" + created.user.id + "/roles", "PUT", {
               preset: input.preset,
-              regions: input.preset === "operator" ? [] : [input.regionId],
+              regions: input.preset === "operator" ? [] : input.regionId ? [input.regionId] : [],
             });
           }
+          await refresh();
+          return { id: created.user.id, setupUrl: created.setupUrl ?? null };
+        },
+        updateUser: async (userId, patch) => {
+          await apiRequest("/v1/admin/users/" + userId, "PATCH", patch);
+          await refresh();
+        },
+        resetUserPassword: async (userId, input) => {
+          return apiRequest<{ ok: boolean; mode: string; setupUrl?: string }>("/v1/admin/users/" + userId + "/reset-password", "POST", input);
+        },
+        deleteUser: async (userId, confirmEmail) => {
+          await apiRequest("/v1/admin/users/" + userId, "DELETE", { confirmEmail });
           await refresh();
         },
         setUserRole: async (userId, preset, regions) => {

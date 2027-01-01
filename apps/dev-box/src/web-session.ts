@@ -1,5 +1,6 @@
 import { createApiClient, cookieTransport, ApiError } from "@devspace/api-client";
 import { isTwoFactorChallenge } from "@devspace/contracts";
+import { noteFailedResponse } from "./quota.js";
 import type { CoreSnapshot, IssuedToken, TokenRecord } from "./snapshot.js";
 
 const STORAGE_KEY = "devspace-dev-box-api";
@@ -95,10 +96,12 @@ async function jsonRequest<T>(path: string, method = "GET", body?: unknown): Pro
   });
   const text = await response.text();
   if (!response.ok) {
+    noteFailedResponse(response.status, text, response.headers.get("retry-after"));
     let message = `Request failed (${response.status})`;
     try {
       const parsed = JSON.parse(text) as { error?: string };
-      if (parsed.error) message = parsed.error;
+      if (typeof parsed.error === "string") message = parsed.error;
+      else if (parsed.error && typeof parsed.error === "object" && typeof (parsed.error as { message?: unknown }).message === "string") message = (parsed.error as { message: string }).message;
     } catch {
       // keep status message
     }

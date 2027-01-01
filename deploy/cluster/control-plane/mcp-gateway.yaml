@@ -1,0 +1,72 @@
+# Compiled MCP gateway. Image: docker build -f apps/mcp-gateway/Dockerfile -t devspace/mcp-gateway:0.1.0 .
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devspace-mcp-gateway
+  namespace: devspace
+  labels:
+    app: devspace-mcp-gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: devspace-mcp-gateway
+  template:
+    metadata:
+      labels:
+        app: devspace-mcp-gateway
+    spec:
+      containers:
+        - name: gateway
+          image: devspace/mcp-gateway:0.1.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - node
+            - --max-old-space-size=48
+            - --max-semi-space-size=2
+            - dist/index.js
+          ports:
+            - name: http
+              containerPort: 3200
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: MCP_GATEWAY_PORT
+              value: "3200"
+            - name: API_URL
+              value: http://devspace-api.devspace.svc:3001
+            - name: GATEWAY_INTERNAL_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: devspace-api
+                  key: GATEWAY_INTERNAL_SECRET
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: "50m"
+              memory: 64Mi
+            limits:
+              cpu: "500m"
+              memory: 96Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: devspace-mcp-gateway
+  namespace: devspace
+spec:
+  selector:
+    app: devspace-mcp-gateway
+  ports:
+    - name: http
+      port: 3200
+      targetPort: http

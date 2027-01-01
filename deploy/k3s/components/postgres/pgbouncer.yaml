@@ -1,0 +1,69 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devspace-pgbouncer
+  namespace: devspace
+  labels:
+    app: devspace-pgbouncer
+    app.kubernetes.io/part-of: devspace
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: devspace-pgbouncer
+  template:
+    metadata:
+      labels:
+        app: devspace-pgbouncer
+        app.kubernetes.io/part-of: devspace
+    spec:
+      containers:
+        - name: pgbouncer
+          image: edoburu/pgbouncer:v1.24.1-p1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: pgbouncer
+              containerPort: 6432
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: devspace-api
+                  key: DATABASE_URL_DIRECT
+            - name: LISTEN_PORT
+              value: "6432"
+            - name: POOL_MODE
+              value: transaction
+            - name: MAX_CLIENT_CONN
+              value: "100"
+            - name: DEFAULT_POOL_SIZE
+              value: "10"
+            - name: AUTH_TYPE
+              value: scram-sha-256
+          readinessProbe:
+            tcpSocket:
+              port: pgbouncer
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: "10m"
+              memory: 16Mi
+            limits:
+              cpu: "200m"
+              memory: 32Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: devspace-pgbouncer
+  namespace: devspace
+  labels:
+    app: devspace-pgbouncer
+    app.kubernetes.io/part-of: devspace
+spec:
+  selector:
+    app: devspace-pgbouncer
+  ports:
+    - name: pgbouncer
+      port: 6432
+      targetPort: pgbouncer

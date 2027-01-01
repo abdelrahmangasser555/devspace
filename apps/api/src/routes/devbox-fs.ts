@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { userWorkspaceRoot } from "@devspace/workspace";
 import { requireUser } from "../session.js";
 import type { AppContext } from "../context.js";
 
@@ -80,13 +80,8 @@ function languageFor(name: string): { extension: string | null; language: string
   return { extension: ext, language: ext ? (LANG[ext] ?? "text") : null };
 }
 
-function baseRoot(): string {
-  return process.env.DEVSPACE_WORKSPACE_ROOT ?? path.join(os.tmpdir(), "devspace-workspaces");
-}
-
 function userRoot(userId: string): string {
-  const safe = userId.replace(/[^a-zA-Z0-9_-]/g, "_");
-  return path.join(baseRoot(), safe, "workspaces");
+  return userWorkspaceRoot(userId);
 }
 
 class FsError extends Error {
@@ -460,6 +455,14 @@ export function registerDevboxFsRoutes({ app, pool, auth }: AppContext) {
         const target = await resolveInside(ctx.root, parts);
         if (await fs.stat(target).catch(() => null)) throw new FsError(409, "Something with that name already exists.");
         await fs.mkdir(target);
+        if (parts.length === 1 && !parts[0].startsWith(".")) {
+          try {
+            const { autoCreateProjectFromWorkspace } = await import("../brain/workspace.js");
+            await autoCreateProjectFromWorkspace(pool, ctx.user, parts[0]);
+          } catch {
+            // brain scaffold is best-effort; Explorer mkdir still succeeds
+          }
+        }
         return reply.code(201).send({ entry: { name: parts[parts.length - 1], path: virtualPath(parts), kind: parts.length === 1 ? "project" : "folder" } });
       } catch (err) {
         return fail(reply, err);

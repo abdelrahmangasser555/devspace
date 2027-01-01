@@ -40,10 +40,30 @@ export type GatewayConnectionSecret = {
   kind: ConnectionKind;
   url: string;
   authorization: string | null;
+  slug?: string;
+  extraHeaders?: Record<string, string>;
+  transport?: {
+    kind: "remote" | "stdio";
+    url?: string;
+    command?: string;
+    args?: string[];
+    packageKind?: "npm" | "pypi" | "docker";
+    package?: string;
+  };
+  extraEnv?: Record<string, string>;
+  workspaceRoot?: string | null;
+};
+
+export type GatewayBridge = {
+  id: "g3-code" | "openbot";
+  url: string;
+  authorization: string | null;
 };
 
 export type GatewaySessionResponse = {
   userId: string;
   tokenId: string;
   connections: GatewayConnectionSecret[];
+  appId?: "g3-code" | "openbot" | null;
+  bridges?: GatewayBridge[];
 };

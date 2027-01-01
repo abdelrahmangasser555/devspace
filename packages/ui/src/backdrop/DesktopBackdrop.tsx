@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { Suspense, useId } from "react";
 import { useDocumentMotionGate } from "../hooks/useDocumentMotionGate.js";
 import { DEFAULT_SCENE_ID, SCENE_REGISTRY } from "./scenes.js";
 
@@ -32,7 +32,7 @@ export function DesktopBackdrop(props: {
       data-scene={scene.id}
       aria-hidden="true"
     >
-      <Scene uid={`ds${uid}`} />
+      <Suspense fallback={null}><Scene uid={`ds${uid}`} /></Suspense>
     </div>
   );
 }

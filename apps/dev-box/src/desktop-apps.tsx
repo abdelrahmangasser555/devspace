@@ -1,34 +1,26 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { Suspense, lazy } from "react";
+import { brainFolderLabel } from "./brain-label.js";
+export type { ConnectionsResponse, UsageHistory, UsageProvider, UsageSummary, Workspace } from "./builtin-apps.js";
 import {
-  CheckIcon,
-  ClippedAreaChart,
-  CopyIcon,
-  DottedLineChart,
-  GlowingBarChart,
-  GlowingLineChart,
-  IconButton,
-  MeterBar,
-  PlusIcon,
-  ActivityRhythmChart,
-  RadialMeterChart,
-  RefreshIcon,
-  Segmented,
-  ShieldIcon,
-  Toggle,
-  DesktopSettings,
-  TrashIcon,
-  ChartLegend,
+  BrainLogo,
+  VideoLogo,
+  PresentationsLogo,
+  FinanceLogo,
+  DocumentsLogo,
+  DiagramsLogo,
+  DataLogo,
+  ImagesLogo,
+  AudioLogo,
   ConnectionsLogo,
   ExplorerLogo,
   G3CodeLogo,
   DevsistLogo,
   SettingsLogo,
+  SkillsLogo,
   UsageLogo,
   type AdminDesktopPolicy,
-  type DesktopAppRenderContext,
   type DesktopShellApp,
 } from "@devspace/ui";
-import { ExplorerApp } from "./explorer.js";
 
 export type UsageSubscription = {
   provider: string;
@@ -60,341 +52,34 @@ export type DevBoxData = {
   twoFactorEnabled?: boolean;
   onSignOut?: () => void;
   onDataChanged?: () => void;
+  launcherLogsFor?: "g3-code" | "openbot" | null;
 };
 
 
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-export type Workspace = {
-  id: string;
-  name: string;
-  repoUrl: string | null;
-  branch: string;
-  dirtyFiles: number;
-  containerState: "running" | "stopped" | "starting" | "error";
-  lastOpenedAt: string | null;
-  updatedAt: string;
-};
+const LazyExplorerApp = lazy(() => import("./explorer.js").then((m) => ({ default: m.ExplorerApp })));
+const LazyUsageApp = lazy(() => import("./builtin-apps.js").then((m) => ({ default: m.UsageApp })));
+const LazyConnectionsApp = lazy(() => import("./builtin-apps.js").then((m) => ({ default: m.ConnectionsApp })));
+const LazyMarketplaceApp = lazy(() => import("./marketplace-app.js").then((m) => ({ default: m.MarketplaceApp })));
+const LazySkillsApp = lazy(() => import("./skills-app.js").then((m) => ({ default: m.SkillsApp })));
+const LazyBrainApp = lazy(() => import("./brain-app.js").then((m) => ({ default: m.BrainApp })));
+const LazyVideoApp = lazy(() => import("./video-app.js").then((m) => ({ default: m.VideoApp })));
+const LazyPresentationsApp = lazy(() => import("./presentations-app.js").then((m) => ({ default: m.PresentationsApp })));
+const LazyFinanceApp = lazy(() => import("./finance-app.js").then((m) => ({ default: m.FinanceApp })));
+const LazyDocumentsApp = lazy(() => import("./documents-app.js").then((m) => ({ default: m.DocumentsApp })));
+const LazyDiagramsApp = lazy(() => import("./diagrams-app.js").then((m) => ({ default: m.DiagramsApp })));
+const LazyDataApp = lazy(() => import("./data-app.js").then((m) => ({ default: m.DataApp })));
+const LazyImagesApp = lazy(() => import("./images-app.js").then((m) => ({ default: m.ImagesApp })));
+const LazyAudioApp = lazy(() => import("./audio-app.js").then((m) => ({ default: m.AudioApp })));
+const LazySettingsApp = lazy(() => import("./builtin-apps.js").then((m) => ({ default: m.SettingsApp })));
+const LazyLauncherAppWindow = lazy(() => import("./launcher-app.js").then((m) => ({ default: m.LauncherAppWindow })));
 
-export type UsageProvider = {
-  provider: string;
-  label: string;
-  remainingPercent: number;
-  usedPercent: number;
-  limitUnits: number;
-  usedUnits: number;
-  estimated?: boolean;
-};
-
-export type UsageSummary = {
-  providers: UsageProvider[];
-  pooledRemainingPercent: number;
-  burnRate: { paceUnitsPerDay: number; runwayDays: number | null; peakHour: string; efficiencyPercent: number };
-  heatmap: Array<{ day: string; hours: number[] }>;
-  source: "recorded" | "estimated";
-};
-
-export type UsageHistory = {
-  range: string;
-  provider: string;
-  points: Array<Record<string, number | string> & { label: string; total: number }>;
-  requests: number;
-  source: "recorded" | "estimated";
-};
-
-export type ConnectionsResponse = {
-  providers: Array<{ provider: string; label: string; locked: boolean; defaultSubscription: boolean; remainingPercent: number; health: string }>;
-  github: { connected: boolean; login: string | null };
-  mcpServers: Array<{ id: string; name: string; kind: string; status: string }>;
-  bridges: Array<{ id: string; name: string; status: string; detail: string }>;
-};
-
-type Api = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
-
-function useApiData<T>(api: Api, path: string | null, deps: unknown[] = []) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(Boolean(path));
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    if (!path) return;
-    let alive = true;
-    setLoading(true);
-    api<T>(path)
-      .then((value) => {
-        if (!alive) return;
-        setData(value);
-        setError(null);
-      })
-      .catch((err: unknown) => alive && setError(err instanceof Error ? err.message : "Request failed."))
-      .finally(() => alive && setLoading(false));
-    return () => {
-      alive = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, tick, ...deps]);
-  return { data, error, loading, reload: () => setTick((t) => t + 1), setData };
-}
-
-function relativeTime(iso: string | null) {
-  if (!iso) return "never";
-  const diff = Date.now() - new Date(iso).getTime();
-  const mins = Math.round(diff / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return mins + "m ago";
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return hours + "h ago";
-  return Math.round(hours / 24) + "d ago";
-}
-
-function SourceNote({ source }: { source?: string }) {
-  if (source !== "estimated") return null;
-  return <span className="ds-source-note" title="No usage has been recorded yet, so the API returned a deterministic estimate.">estimated · no recorded usage yet</span>;
-}
-
-function UsageApp({ data }: { data: DevBoxData }) {
-  const [range, setRange] = useState<"24H" | "7D" | "30D">("7D");
-  const [focus, setFocus] = useState("all");
-  const summary = useApiData<UsageSummary>(data.api, "/v1/usage/summary");
-  const history = useApiData<UsageHistory>(data.api, "/v1/usage/history?range=" + range.toLowerCase() + "&provider=" + focus);
-  const providers = summary.data?.providers ?? [];
-  const shown = focus === "all" ? providers : providers.filter((p) => p.provider === focus);
-  const pooled = focus === "all"
-    ? Math.round(summary.data?.pooledRemainingPercent ?? 0)
-    : Math.round(shown[0]?.remainingPercent ?? 0);
-  const points = history.data?.points ?? [];
-  const seriesKeys = focus === "all" ? ["claude", "codex", "gemini"] : [focus];
-  const labelFor = (key: string) => providers.find((p) => p.provider === key)?.label ?? key;
-  const trend = points.map((p) => ({ day: p.label, value: p.total }));
-  const bars = points.map((p) => ({ day: p.label, ...Object.fromEntries(seriesKeys.map((k) => [k, Number(p[k] ?? 0)])) }));
-  const requests = points.map((p, i) => ({ day: p.label, requests: Math.round((history.data?.requests ?? 0) / Math.max(1, points.length) * (0.6 + ((i * 7) % 5) / 6)) }));
-  const heat = summary.data?.heatmap ?? [];
-  const burn = summary.data?.burnRate;
-
-  return (
-    <div className="ds-usage">
-      <div className="ds-usage-toolbar">
-        <Segmented
-          label="Timeframe"
-          value={range}
-          options={[
-            { value: "24H", label: "24H" },
-            { value: "7D", label: "7D" },
-            { value: "30D", label: "30D" },
-          ]}
-          onChange={setRange}
-        />
-        <Segmented
-          label="Provider"
-          value={focus}
-          options={[{ value: "all", label: "All" }, ...providers.map((s) => ({ value: s.provider, label: s.label }))]}
-          onChange={setFocus}
-        />
-        <SourceNote source={history.data?.source} />
-        {summary.error ? <span className="ds-chip">{summary.error}</span> : null}
-      </div>
-
-      <div className="ds-burn">
-        <div className="ds-burn-item"><span>Pace</span><strong>{burn ? burn.paceUnitsPerDay.toLocaleString() : "—"}<em>u/day</em></strong></div>
-        <div className="ds-burn-item"><span>Runway</span><strong>{burn?.runwayDays ?? "—"}<em>days</em></strong></div>
-        <div className="ds-burn-item"><span>Peak hour</span><strong>{burn?.peakHour ?? "—"}</strong></div>
-        <div className="ds-burn-item"><span>Efficiency</span><strong>{burn?.efficiencyPercent ?? "—"}<em>%</em></strong></div>
-      </div>
-
-      <div className="ds-pane-grid" style={{ gridTemplateColumns: "280px 1fr", alignItems: "start" }}>
-        <div className="ds-pane-grid">
-          <section className="ds-hud" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
-            <div className="ds-hud-title" style={{ alignSelf: "stretch" }}>
-              <span>Allowance</span>
-              <IconButton label="Refresh usage" onClick={() => { summary.reload(); history.reload(); data.onRefresh(); }}>
-                <RefreshIcon size={15} active={summary.loading} />
-              </IconButton>
-            </div>
-            <RadialMeterChart
-              items={shown.length ? shown.map((s) => ({ label: s.label, value: s.remainingPercent })) : [{ label: "—", value: 0 }]}
-              centerValue={pooled + "%"}
-              centerLabel="remaining"
-              size={150}
-            />
-            <div style={{ width: "100%" }}>
-              {shown.map((s, i) => (
-                <div className="ds-kv" key={s.provider}>
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                    <span className="ec-legend-swatch" style={{ background: "var(--ds-chart-" + ((i % 5) + 1) + ")" }} />
-                    {s.label}
-                  </span>
-                  <strong>{s.remainingPercent}%</strong>
-                </div>
-              ))}
-            </div>
-          </section>
-          <section className="ds-hud">
-            <div className="ds-hud-title"><span>Activity rhythm</span></div>
-            <ActivityRhythmChart days={heat} height={228} />
-          </section>
-        </div>
-        <div className="ds-pane-grid">
-          <section className="ds-hud">
-            <div className="ds-hud-title">
-              <span>Consumption · {range}</span>
-              <span className="ds-hud-meta">{history.data ? history.data.requests.toLocaleString() + " requests" : "units"}</span>
-            </div>
-            <ClippedAreaChart data={trend} xKey="day" series={[{ key: "value", label: "Units" }]} height={132} showYAxis />
-          </section>
-          <div className="ds-pane-grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
-            <section className="ds-hud">
-              <div className="ds-hud-title">
-                <span>By provider</span>
-                <ChartLegend series={seriesKeys.map((k) => ({ key: k, label: labelFor(k) }))} />
-              </div>
-              <GlowingBarChart data={bars} xKey="day" series={seriesKeys.map((k) => ({ key: k, label: labelFor(k) }))} height={128} />
-            </section>
-            <section className="ds-hud">
-              <div className="ds-hud-title">
-                <span>Requests</span>
-                <span className="ds-hud-meta">dotted</span>
-              </div>
-              <DottedLineChart data={requests} xKey="day" series={[{ key: "requests", label: "Requests" }]} height={128} />
-            </section>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ConnectionsApp({ data }: { data: DevBoxData }) {
-  const conn = useApiData<ConnectionsResponse>(data.api, "/v1/devbox/connections");
-  const c = conn.data;
-  return (
-    <div>
-      <div className="ds-toolbar">
-        <span className="ds-muted">Pooled default subscriptions are locked by your admin. Health and remaining allowance come from the API.</span>
-        <span className="ds-toolbar-spacer" />
-        <IconButton label="Refresh connections" onClick={conn.reload}><RefreshIcon size={15} active={conn.loading} /></IconButton>
-      </div>
-      {conn.error ? <p className="ds-chip">{conn.error}</p> : null}
-      <div className="ds-settings-heading"><span>AI providers · pooled defaults</span></div>
-      <div className="ds-conn-grid">
-        {(c?.providers ?? []).map((p) => (
-          <section className="ds-conn-card" key={p.provider}>
-            <div className="ds-ws-head">
-              <h4>{p.label}</h4>
-              <span style={{ display: "inline-flex", gap: 6 }}>
-                <span className="ds-lock"><ShieldIcon size={12} /> LOCKED</span>
-                <span className={"ds-chip " + (p.health === "healthy" ? "ok" : "warn")}>{p.health}</span>
-              </span>
-            </div>
-            <MeterBar value={p.remainingPercent} />
-            <div className="ds-kv"><span>Remaining</span><strong>{p.remainingPercent}%</strong></div>
-          </section>
-        ))}
-      </div>
-      <div className="ds-settings-heading"><span>Accounts & harnesses</span></div>
-      <div className="ds-conn-grid">
-        <section className="ds-conn-card">
-          <div className="ds-ws-head"><h4>GitHub</h4><span className={"ds-chip " + (c?.github.connected ? "ok" : "")}>{c?.github.connected ? "linked" : "not linked"}</span></div>
-          <div className="ds-kv"><span>Account</span><strong>{c?.github.login ?? "—"}</strong></div>
-        </section>
-        {(c?.mcpServers ?? []).map((m) => (
-          <section className="ds-conn-card" key={m.id}>
-            <div className="ds-ws-head"><h4>{m.name}</h4><span className="ds-chip ok">{m.status}</span></div>
-            <div className="ds-kv"><span>Kind</span><strong>{m.kind}</strong></div>
-          </section>
-        ))}
-        {c && c.mcpServers.length === 0 ? (
-          <section className="ds-conn-card"><div className="ds-ws-head"><h4>MCP servers</h4><span className="ds-chip">none</span></div><span className="ds-muted">No MCP harness connected yet.</span></section>
-        ) : null}
-        {(c?.bridges ?? []).map((b) => (
-          <section className="ds-conn-card" key={b.id}>
-            <div className="ds-ws-head"><h4>{b.name}</h4><span className={"ds-chip " + (b.status === "ready" ? "ok" : "warn")}>{b.status}</span></div>
-            <span className="ds-muted">{b.detail}</span>
-          </section>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function TokensBlock({ data }: { data: DevBoxData }) {
-  const [name, setName] = useState("default");
-  const [copied, setCopied] = useState(false);
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    await data.onCreateToken(name);
-  }
-  return (
-    <div style={{ marginTop: 18 }}>
-      <div className="ds-hud-title">
-        <span>DevSpace tokens</span>
-      </div>
-      <form onSubmit={(e) => void submit(e)} style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-        <input className="ds-input" value={name} onChange={(e) => setName(e.target.value)} aria-label="Token name" />
-        <button className="ds-btn" type="submit" disabled={data.busy}>
-          <PlusIcon size={14} /> Create
-        </button>
-      </form>
-      {data.issuedSecret ? (
-        <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 10 }}>
-          <input className="ds-input ds-mono" readOnly value={data.issuedSecret} style={{ flex: 1 }} aria-label="New token secret" />
-          <IconButton
-            label="Copy token"
-            onClick={() => {
-              void navigator.clipboard?.writeText(data.issuedSecret ?? "");
-              setCopied(true);
-            }}
-          >
-            {copied ? <CheckIcon size={15} /> : <CopyIcon size={15} />}
-          </IconButton>
-        </div>
-      ) : null}
-      <table className="ds-table">
-        <tbody>
-          {data.tokens.map((token) => (
-            <tr key={token.id}>
-              <td style={{ color: "var(--ds-text)" }}>{token.name}</td>
-              <td className="ds-mono">{token.token_prefix}</td>
-              <td className="num">
-                {token.revoked_at ? (
-                  <span className="ds-chip">revoked</span>
-                ) : (
-                  <IconButton label={`Revoke ${token.name}`} onClick={() => void data.onRevokeToken(token.id)}>
-                    <TrashIcon size={15} />
-                  </IconButton>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function SettingsApp({ ctx, data }: { ctx: DesktopAppRenderContext; data: DevBoxData }) {
-  return (
-    <DesktopSettings
-      ctx={ctx}
-      surface="dev-box"
-      accountSlot={
-        <>
-          <div className="ds-kv"><span>Name</span><strong>{data.userName}</strong></div>
-          <div className="ds-kv"><span>Email</span><strong>{data.userEmail}</strong></div>
-          <div className="ds-kv"><span>Region</span><strong>{(data.region ?? ctx.config.regionLabel).toUpperCase()}</strong></div>
-          <div className="ds-kv"><span>Two-factor authentication</span><strong>{data.twoFactorEnabled ? "Enabled" : "Not enabled"}</strong></div>
-          <TokensBlock data={data} />
-          {data.onSignOut ? (
-            <div style={{ marginTop: 16 }}>
-              <button className="ds-btn" type="button" onClick={data.onSignOut}>Sign out</button>
-            </div>
-          ) : null}
-        </>
-      }
-    />
-  );
+function AppFallback() {
+  return <div className="ds-app-loading" style={{ padding: 24, opacity: 0.6 }}>Loading…</div>;
 }
 
 export function devBoxApps(data: DevBoxData): DesktopShellApp[] {
+  const folderName = brainFolderLabel(data.userName, data.userEmail);
   return [
     {
       id: "g3-code",
@@ -404,8 +89,15 @@ export function devBoxApps(data: DevBoxData): DesktopShellApp[] {
       description: "Coding tool",
       icon: <G3CodeLogo size={46} />,
       externalCommand: "g3-code",
+      launchExternally: true,
       adminControllable: true,
       userPinnable: true,
+      render: (ctx) => (
+        <Suspense fallback={<AppFallback />}>
+          <LazyLauncherAppWindow appId="g3-code" initialShowLogs={data.launcherLogsFor === "g3-code"} onClose={ctx.close} />
+        </Suspense>
+      ),
+      info: "Per-user G3 Code runtime. Starts on demand, stops when idle, and opens folders directly from Explorer.",
     },
     {
       id: "explorer",
@@ -416,7 +108,7 @@ export function devBoxApps(data: DevBoxData): DesktopShellApp[] {
       icon: <ExplorerLogo size={46} />,
       adminControllable: true,
       userPinnable: true,
-      render: () => <ExplorerApp data={data} />,
+      render: (ctx) => <Suspense fallback={<AppFallback />}><LazyExplorerApp data={data} openApp={ctx.openApp} /></Suspense>,
     },
     {
       id: "usage",
@@ -427,8 +119,140 @@ export function devBoxApps(data: DevBoxData): DesktopShellApp[] {
       icon: <UsageLogo size={46} />,
       adminControllable: true,
       userPinnable: true,
-      render: () => <UsageApp data={data} />,
+      render: () => <Suspense fallback={<AppFallback />}><LazyUsageApp data={data} /></Suspense>,
       info: "Each provider is one locked default subscription. Values are percentages remaining.",
+    },
+    {
+      id: "marketplace",
+      name: "Marketplace",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "MCP connectors & skills",
+      icon: <ConnectionsLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazyMarketplaceApp data={data} /></Suspense>,
+      info: "Shared MCP connector and skills marketplace for G3 Code and Devsist. Supports multiple accounts per connector and custom MCP servers.",
+    },
+    {
+      id: "skills",
+      name: "Skills",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "Skills & marketplace",
+      icon: <SkillsLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazySkillsApp data={data} /></Suspense>,
+      info: "One shared skills folder read by G3 Code, Devsist, and Cursor.",
+    },
+    {
+      id: "brain",
+      name: `${folderName}/`,
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "Personal brain, logs & money",
+      icon: <BrainLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazyBrainApp data={data} /></Suspense>,
+      info: "Your personal markdown folder (.devspace/brain) with projects, daily logs, money, and briefings. Shared with G3 Code, Devsist, and Cursor.",
+    },
+    {
+      id: "video",
+      name: "Video",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "Video player & studio",
+      icon: <VideoLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazyVideoApp data={data} /></Suspense>,
+      info: "Play any workspace video with Range seeking, inspect timelines, and render MP4/WebM/GIF.",
+    },
+    {
+      id: "presentations",
+      name: "Slides",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "Presentations & PDFs",
+      icon: <PresentationsLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazyPresentationsApp data={data} /></Suspense>,
+      info: "Present slide decks with keyboard navigation and fullscreen mode, export HTML/PDF/PPTX, or open any PDF.",
+    },
+    {
+      id: "finance",
+      name: "Finance",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "Models, sheets & reports",
+      icon: <FinanceLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazyFinanceApp data={data} /></Suspense>,
+      info: "Run cash-basis EGP projections, compare scenarios, read Brain actuals, and open XLSX/CSV sheets or HTML reports.",
+    },
+    {
+      id: "documents",
+      name: "Docs",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "Documents & PDF tools",
+      icon: <DocumentsLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazyDocumentsApp data={data} /></Suspense>,
+      info: "Author Markdown documents, export HTML/PDF/DOCX, inspect workspace PDFs, generate page thumbnails, merge, split, and extract text.",
+    },
+    {
+      id: "diagrams",
+      name: "Diagrams",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "Mermaid & D2 diagrams",
+      icon: <DiagramsLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazyDiagramsApp data={data} /></Suspense>,
+      info: "Edit Mermaid or D2 diagrams with live syntax validation, SVG/PNG rendering, and Brain/Project generators.",
+    },
+    {
+      id: "data",
+      name: "Data",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "DuckDB SQL & charts",
+      icon: <DataLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazyDataApp data={data} /></Suspense>,
+      info: "Query CSV, XLSX, and Parquet files with DuckDB SQL, inspect schemas, and render interactive Vega-Lite charts.",
+    },
+    {
+      id: "images",
+      name: "Images",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "Inspect & transform images",
+      icon: <ImagesLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazyImagesApp data={data} /></Suspense>,
+      info: "Inspect image metadata, resize, convert formats, strip EXIF, watermark, and compare before and after.",
+    },
+    {
+      id: "audio",
+      name: "Audio",
+      kind: "builtin",
+      dockPlacement: "main",
+      description: "Waveform, trim & convert",
+      icon: <AudioLogo size={46} />,
+      adminControllable: true,
+      userPinnable: true,
+      render: () => <Suspense fallback={<AppFallback />}><LazyAudioApp data={data} /></Suspense>,
+      info: "Probe audio files, stream via Range tickets, visualise waveforms, trim, normalise loudness, and convert formats.",
     },
     {
       id: "connections",
@@ -439,7 +263,7 @@ export function devBoxApps(data: DevBoxData): DesktopShellApp[] {
       icon: <ConnectionsLogo size={46} />,
       adminControllable: true,
       userPinnable: true,
-      render: () => <ConnectionsApp data={data} />,
+      render: () => <Suspense fallback={<AppFallback />}><LazyConnectionsApp data={data} /></Suspense>,
     },
     {
       id: "settings",
@@ -450,7 +274,7 @@ export function devBoxApps(data: DevBoxData): DesktopShellApp[] {
       icon: <SettingsLogo size={46} />,
       adminControllable: false,
       userPinnable: false,
-      render: (ctx) => <SettingsApp ctx={ctx} data={data} />,
+      render: (ctx) => <Suspense fallback={<AppFallback />}><LazySettingsApp ctx={ctx} data={data} /></Suspense>,
     },
     {
       id: "openbot",
@@ -460,8 +284,15 @@ export function devBoxApps(data: DevBoxData): DesktopShellApp[] {
       description: "Assistant",
       icon: <DevsistLogo size={48} />,
       externalCommand: "openbot",
+      launchExternally: true,
       adminControllable: true,
       userPinnable: false,
+      render: (ctx) => (
+        <Suspense fallback={<AppFallback />}>
+          <LazyLauncherAppWindow appId="openbot" initialShowLogs={data.launcherLogsFor === "openbot"} onClose={ctx.close} />
+        </Suspense>
+      ),
+      info: "Per-user Devsist assistant runtime. Starts on demand and stops cleanly when idle.",
     },
   ];
 }
@@ -478,3 +309,4 @@ export function devBoxPolicy(region: string | null): AdminDesktopPolicy {
     quotaSummary: null,
   };
 }
+

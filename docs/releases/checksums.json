@@ -1,0 +1,5 @@
+{
+  "note": "CI fills sha256 and image digests after artefacts and images are built. Null means not yet measured.",
+  "images": {},
+  "artifacts": {}
+}

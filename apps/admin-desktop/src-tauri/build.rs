@@ -9,6 +9,7 @@ fn main() {
             "admin_set_feature",
             "admin_defaults",
             "admin_list_releases",
+            "verify_release_signature",
         ]),
     ))
     .expect("failed to build Tauri application");

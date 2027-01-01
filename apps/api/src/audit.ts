@@ -13,6 +13,11 @@ const SECRET_KEYS = new Set([
   "refreshToken",
   "idToken",
   "authorization",
+  "credential",
+  "apiKey",
+  "accessKeyId",
+  "secretAccessKey",
+  "sessionToken",
 ]);
 
 export type AuditEntry = {
@@ -30,7 +35,7 @@ export function redactSecrets(value: unknown): unknown {
   if (value && typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
-      if (SECRET_KEYS.has(key) || /secret|password|token|recovery/i.test(key)) {
+      if (SECRET_KEYS.has(key) || /secret|password|token|recovery|credential/i.test(key)) {
         out[key] = "[redacted]";
       } else {
         out[key] = redactSecrets(nested);

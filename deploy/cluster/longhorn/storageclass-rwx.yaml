@@ -1,0 +1,16 @@
+# Longhorn RWX (NFS share-manager) for the per-user /workspaces volume.
+# Two Kata pods for the same user can mount this together. The home disk stays RWO.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: longhorn-rwx
+provisioner: driver.longhorn.io
+allowVolumeExpansion: true
+reclaimPolicy: Delete
+volumeBindingMode: Immediate
+parameters:
+  numberOfReplicas: "2"
+  staleReplicaTimeout: "30"
+  fsType: ext4
+  dataLocality: disabled
+  migratable: "false"

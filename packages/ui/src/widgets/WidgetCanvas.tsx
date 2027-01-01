@@ -172,6 +172,12 @@ export function WidgetCanvas(props: {
                 ? live
                 : clampWidget(stored, canvas);
           const dragging = drag?.id === stored.id && drag.mode === "move" && drag.moved;
+          // Phase 10 polish: while moving, keep left/top at the drag origin and move
+          // the widget with a transform so each pointer move stays off the layout path.
+          const moveByTransform = Boolean(dragging && live && live.id === stored.id && drag);
+          const placed = moveByTransform && drag ? clampWidget(drag.origin, canvas) : widget;
+          const dragDx = moveByTransform ? widget.x - placed.x : 0;
+          const dragDy = moveByTransform ? widget.y - placed.y : 0;
           const armed = dragging && overTrash;
           return (
             <motion.section
@@ -181,7 +187,7 @@ export function WidgetCanvas(props: {
               data-widget-theme={theme.id}
               data-armed={armed ? "true" : "false"}
               aria-label={def.name}
-              style={{ left: widget.x, top: widget.y, width: widget.w, height: widget.h }}
+              style={{ left: placed.x, top: placed.y, width: widget.w, height: widget.h }}
               initial={{ opacity: 0, scale: 0.94 }}
               animate={
                 isTossing && toss
@@ -192,7 +198,7 @@ export function WidgetCanvas(props: {
                       scale: [0.86, 0.62, 0.34, 0.08],
                       opacity: [1, 1, 0.9, 0],
                     }
-                  : { x: 0, y: 0, opacity: 1, scale: armed ? 0.86 : dragging ? 1.03 : 1, rotate: armed ? -6 : 0 }
+                  : { x: dragDx, y: dragDy, opacity: 1, scale: armed ? 0.86 : dragging ? 1.03 : 1, rotate: armed ? -6 : 0 }
               }
               exit={{ opacity: 0, scale: 0.92 }}
               transition={

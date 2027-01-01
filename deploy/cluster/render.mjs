@@ -25,6 +25,7 @@ export function renderUserPods({ userId, nodeName, secretName }) {
   const values = { userId, nodeName, secretName };
   return {
     pvc: renderTemplate(readFileSync(join(root, "longhorn/pvc.yaml"), "utf8"), values),
+    workspaces: renderTemplate(readFileSync(join(root, "longhorn/workspaces-pvc.yaml"), "utf8"), values),
     openbot: renderTemplate(readFileSync(join(root, "pods/openbot.yaml"), "utf8"), values),
     t3code: renderTemplate(readFileSync(join(root, "pods/t3code.yaml"), "utf8"), values),
   };
@@ -37,5 +38,7 @@ if (invoked) {
     nodeName: arg("--node"),
     secretName: arg("--secret"),
   });
-  process.stdout.write(`${rendered.pvc}\n---\n${rendered.openbot}\n---\n${rendered.t3code}\n`);
+  process.stdout.write(
+    `${rendered.pvc}\n---\n${rendered.workspaces}\n---\n${rendered.openbot}\n---\n${rendered.t3code}\n`,
+  );
 }

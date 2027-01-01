@@ -14,6 +14,10 @@ The developer dashboard keeps API, auth, and business logic out of React so a la
 - Token list, create, and revoke use the existing `/v1/tokens` routes. The secret is returned once.
 - Dashboard screens stay stubs until the owner approves a design.
 
+## Native windows outside the Dev Box (2026-12-31)
+
+Packaged Tauri sets `externalOpensOutside`. On this branch the only Tauri window surface is `apps/dev-box/src-tauri/src/windows.rs` (`open_external_app_window`, `focus_external_app_window`, `close_external_app_window`; labels `g3-code` / `openbot`; loopback origins only). Branch `intensive-work-05c-external-windows` owns an alternate implementation; a merge should pick one module. `devspace://` deep links focus the existing single instance. The updater is not in that module: `DEVSPACE_UPDATER_ENDPOINT` must be HTTPS, and HTTP disables it with a log.
+
 ## Desktop UI rules (owner, 2026-12-26)
 
 The owner locked the desktop UI rules for both desktop apps. See "Desktop UI rules" in `apps/dev-box/AGENTS.md` and the root `AGENTS.md`. Screens still need approved mockups before they are built.

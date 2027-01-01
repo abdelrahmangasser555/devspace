@@ -1,6 +1,6 @@
 # DevSpace — Agent Handoff & Operations Guide
 
-> **Last updated:** 2026-12-27  
+> **Last updated:** 2027-01-01  
 > **Purpose:** Single turnkey reference for any coding agent picking up DevSpace. Covers product naming, locked architecture decisions, remaining open items, every repository and current pull-request state, exact run/test commands, what is already verified, and the ordered pending roadmap.
 
 ---
@@ -36,7 +36,7 @@
   - Antigravity may be added later.
   - No API credits at the start.
   - Later, DevSpace subscriptions will include a separate API quota backed by OpenRouter or a similar provider. Each user gets one or more DevSpace API keys, mainly for the apps they build, and can still use OpenRouter directly if they want.
-  - **Current G3 Code state (verified 2026-12-27 against [`t3code` `devspace` `docs/devspace/README.md`](https://github.com/abdelrahmangasser555/t3code/blob/devspace/docs/devspace/README.md)):** pooled mode currently documents only Claude and Codex (`DEVSPACE_DEFAULT_PROVIDER` is `claude` or `codex`; Claude uses `/anthropic/v1/messages` and Codex uses `/codex/v1/responses`). Grok Build integration is still pending. This monorepo's `apps/ai-proxy` currently forwards only Claude and Codex as well.
+  - **Current G3 Code state (verified 2026-12-27 against [`t3code` `devspace` `docs/devspace/README.md`](https://github.com/abdelrahmangasser555/t3code/blob/devspace/docs/devspace/README.md)):** pooled mode currently documents Claude and Codex (`DEVSPACE_DEFAULT_PROVIDER` is `claude` or `codex`; Claude uses `/anthropic/v1/messages` and Codex uses `/codex/v1/responses`). This monorepo's `apps/ai-proxy` also forwards Grok Build at `/grok/v1/chat/completions` and `/grok/v1/responses`. OpenRouter stays off unless `AI_PROXY_OPENROUTER=1`. Criteria: `docs/intensive-work/phase7-cluster-proxy.md`.
 - **Database (locked 2026-12-27):**
   - Keep Neon for development.
   - Start production with self-hosted Postgres on the owner's cluster, to evaluate self-hosting and compare latency.
@@ -105,8 +105,9 @@ cp .env.example .env
 pnpm install
 pnpm migrate        # applies packages/db/migrations/*
 pnpm create-admin   # creates initial owner from .env
-pnpm dev            # starts API (3001), ai-proxy (8080), mock-cliproxy (8317),
-                    # mcp-gateway (3200), cloud (3201), and all harnesses (3100-3102)
+pnpm dev            # tsx: API (3001), ai-proxy (8080), mock-cliproxy (8317),
+                    # mcp-gateway (3200), cloud (3201), and all harnesses (3100-3108)
+pnpm node:build     # esbuild dist/ for production start (`node dist/index.js`)
 ```
 
 ### Running OS Dev Box & Admin Desktop
@@ -156,7 +157,13 @@ Roughly **50%+ of the v1 foundation** is built and verified:
   - Both desktop canvas widgets AND live scaled Widgets drawer previews render the active theme's distinct UI, with snap-to-grid drag, resize, and animated trash-can removal.
 - **Real OS Explorer:** Backed by real API filesystem routes (`apps/api/src/routes/desktop.ts`), supporting navigation, editing, and preview.
 - **RBAC, Identity & Admin Control:** Email/password + 2FA, region-scoped roles, User Management pods with live PowerBarMeter quota sliders, Device X-Ray telemetry, Logs, and Releases screens.
-- **Go `ai-proxy` & MCP Gateway:** Working Go proxy with rate limits/usage tracking, custom MCP gateway (`apps/mcp-gateway`), and 3 registered harnesses (`test-echo`, `admin-control`, `servers-ops`).
+- **Go `ai-proxy` & MCP Gateway:** Working Go proxy with rate limits/usage tracking, Grok Build (`/grok/`), fair-share, custom MCP gateway (`apps/mcp-gateway`), and registered harnesses (`test-echo`, `admin-control`, `servers-ops`, `skills` on 3104, `brain` on 3105, `video` on 3106, `presentations` on 3107, `finance` on 3108, `documents` 3109, `diagrams` 3110, `data` 3111, `images` 3112, `audio` 3113).
+- **Cluster storage (branch `intensive-work-07-cluster-proxy`):** One `@devspace/workspace` layout, kustomize overlays (laptop / Roushdy / VPS), doctor, simulated idle wake, `/ready`+`/metrics`, in-process LRU, usage-by-client indexes, and compiled Node production runtime (`node dist/index.js`, no tsx). Criteria: `docs/intensive-work/phase7-cluster-proxy.md`.
+- **One-command K3s host (branch `intensive-work-14-k3s`, real apps on `intensive-work-14b-k3s-real`):** `pnpm deploy:k3s up` installs/uses K3s, applies the overlay, migrates (never seeds), and prints Ingress URLs. In-cluster Postgres or Neon. `pnpm dev:all` for local stack + UIs. Per-user G3 Code / Devsist use real fork images, HTTP+WebSocket proxy, and startup reconcile. Criteria: `docs/intensive-work/phase14-k3s.md`, `docs/intensive-work/phase14b-k3s-real.md`. Runbook: `docs/deploy/k3s.md`.
+- **Shared skills library (backend only, branch `intensive-work-02-skills`):** Canonical per-user `/workspaces/.devspace/skills`, format conversion, catalogue/install/upload/admin-approval APIs, no marketplace UI. Criteria: `docs/intensive-work/phase2-skills.md`.
+- **Shared MCP + skills marketplace backend (branch `intensive-work-15-marketplace`):** Catalogue, multi-account connections, OAuth PKCE, per-app MCP config, org skill publish, G3 Code ↔ Devsist gateway bridge. No UI, no fork changes. Criteria: `docs/intensive-work/phase15-marketplace.md`. Contract: `docs/integrations/app-contract.md`.
+- **Personal brain (backend only, branch `intensive-work-03-brain`):** Per-user markdown knowledge base at `/workspaces/.devspace/brain`, rebuildable Postgres index (`060_brain.sql`), append-only daily logs, MCP tools, and one cluster-level digest CronJob. No styled UI. Criteria: `docs/intensive-work/phase3-brain.md`.
+- **Studio harnesses (backend only, branch `intensive-work-04-harnesses`):** Video (FFmpeg JSON timeline), presentations (Marpit/pdf-lib/PptxGenJS), finance (cash-basis model + XLSX), shared on-demand jobs, Range streaming, Kata Job + deny-egress NetworkPolicy. Styled players on `intensive-work-04b-players`. OSS engines on `intensive-work-04c-oss-engines` (Marp Core/CLI, ExcelJS, IronCalc). Criteria: `docs/intensive-work/phase4-harnesses.md`, `phase4-players.md`, `phase4c-oss-engines.md`.
 - **Merged Work (verified 2026-12-27):** DevSpace PR #14 and PR #15 are on `main` (`9dcf1a9`). G3 Code PR #1 is on `t3code` `devspace` (`27e0f24`). OpenBot PR #2 and PR #3 are on `openbot` `devspace` (`ac0c2bf`). t3code and openbot had no open pull requests at verification. DevSpace PR #16 records these architecture decisions and is not merged.
 - **Versioning Process:** The `versioning` skill and `scripts/version.mjs` manage one synchronized platform version. Admin Releases accepts the forks' `<upstream>-devspace.<N>` versions. No platform or fork release has been published yet.
 - **Both Forks Verified End-to-End:** Joint E2E test verified real **OS Dev Box + Devsist + G3 Code** sharing one workspace: Devsist edited `README.md` directly (immediately visible in Explorer) and dispatched 2 parallel coding threads to G3 Code in separate git worktrees, while G3 Code kept DevSpace pooled provider settings locked.
@@ -167,26 +174,26 @@ Roughly **50%+ of the v1 foundation** is built and verified:
 
 Architecture decisions #3, #4, and #5, the production database start, and the licence deferral were locked on 2026-12-27. The remaining pull requests listed in earlier handoff snapshots are merged: [G3 Code PR #1](https://github.com/abdelrahmangasser555/t3code/pull/1), [OpenBot PR #3](https://github.com/abdelrahmangasser555/openbot/pull/3), and [DevSpace PR #15](https://github.com/abdelrahmangasser555/devspace/pull/15). A separate process is creating the [Final Arch sketch](https://evoked-prana-y86f.here.now/#sketch=devspace-final-arch) and updating the private business repo. Do not edit the business repo, the forks, or the sketchbook from this work.
 
-The next implementation step is the native dock launcher and release manifests:
+Skills marketplace UI, brain UI, and studio players live on `intensive-work`. Studio OSS engines (Marp Core/CLI, ExcelJS, IronCalc) are on `intensive-work-04c-oss-engines`. Native G3 Code / Devsist **launcher API** (start/stop/status/handoff, idle stop, crash backoff, RWX `/workspaces` pod mounts) lives on `intensive-work-05-launcher`. Criteria: `docs/intensive-work/phase5-launcher.md`. Styled dock windows and Tauri `WebviewWindow` chrome are still pending:
 
-1. **Native External Dock Launcher & Release Manifest Integration (`apps/dev-box` + `crates/dev-box-core`):**
-   - Wire OS Dev Box's dock & Quick Launch buttons (`g3-code`, `openbot`/Devsist) to spawn G3 Code and Devsist in separate managed native Tauri windows.
+1. **Native External Dock Launcher UI & Release Manifest Integration (`apps/dev-box` + `crates/dev-box-core`):**
+   - Consume `listLauncherApps` / `startLauncherApp` / `subscribeLauncherApp` from `@devspace/api-client` so dock and Quick Launch (`g3-code`, `openbot`/Devsist) open managed native Tauri windows once `state = ready` (handoff ticket in `Authorization`, never in the URL).
    - Implement automatic `localhost` port forwarding for remote Kata pods.
    - Integrate Admin Releases version pinning and rollback manifests (`scripts/devspace/release.ts` outputs) and `docs/releases/compatibility.json`.
    - Unify the `t3code` and `g3-code` release identifiers between `apps/api/src/routes/admin-releases.ts` and `apps/api/src/routes/desktop.ts`, and replace the development `:devspace` image tags with pinned digests.
    - Optionally automate GitHub Release creation with a tag-triggered workflow that runs `lint-types-test`. Pushing workflow files requires GitHub `workflow` permission; releases are currently created with the manual procedure in the `versioning` skill.
 2. **Cluster Storage & Workspace Alignment (`deploy/cluster` + `apps/api` + `apps/dev-box`):**
-   - Update pod templates and Longhorn manifests in `deploy/cluster/` to provision `ReadWriteMany` (`RWX`) `/workspaces` volumes shared between Devsist and G3 Code Kata VMs.
-   - Standardize workspace root env variable naming across all three repos (`DEVSPACE_WORKSPACE_ROOT` vs `DEVSPACE_WORKSPACES_DIR`).
-   - Add Explorer auto-refresh / file-watch so edits by Devsist or G3 Code appear without manual refresh.
+   - Canonical layout, doctor, kustomize overlays, PVC quotas, snapshot CronJobs, and simulated wake are on `intensive-work-07-cluster-proxy`. Remaining: apply overlays on the owner's cluster, pin image digests, and add Explorer auto-refresh / file-watch so edits by Devsist or G3 Code appear without manual refresh.
+   - Standardize remaining workspace root env naming across the two forks (`DEVSPACE_WORKSPACE_ROOT` vs `DEVSPACE_WORKSPACES_DIR`) — listed in the phase 5 fork-change list. Dev Box usage/quota screens still need to call `GET /v1/usage` and `GET /v1/workspace` (no UI in this branch).
 3. **Real MCP Harnesses & Cloud Component (`apps/mcp-gateway`, `apps/cloud`, `harnesses/`):**
    - Implement remote wake-on-demand G3 Code MCP gateway endpoints (`/v1/devbox/apps/g3-code/mcp` and `/wake`).
    - Build real Google Drive and GitHub MCP harnesses with OAuth token storage via `/v1/connections`.
    - Complete the `apps/cloud` user files and default cloud MCP tools.
 4. **Native Tauri Packaging, Profiling & Cross-Platform Discovery:**
-   - Run full native Tauri builds on Linux/macOS/Windows and profile real CPU/RAM usage (especially live SVG backdrops and ECharts).
-   - Add macOS and Windows process discovery in Devsist's local launcher.
+   - Platform manifests, Windows/Linux bundles, updater, `devspace://`, and container images are on `intensive-work-06-packaging`. See `docs/intensive-work/phase6-packaging.md`.
+   - Remaining: profile packaged idle RSS on a machine with a display; macOS notarisation; replace development signing public keys with production CI secrets; add macOS and Windows process discovery in Devsist's local launcher.
 5. **Hardware Cluster Rollout & Stress Testing:**
+   - One-command K3s path is on `intensive-work`: `sudo bash deploy/k3s/install-k3s.sh` then `pnpm deploy:k3s up`. Runbook: `docs/deploy/k3s.md`. Criteria: `docs/intensive-work/phase14-k3s.md` and `phase14b-k3s-real.md`. In-cluster G3 Code / Devsist launch uses real fork images (per-user Deployment 0↔1), WebSocket proxy, and API restart reconcile. Remaining on owner hardware: Kata + Longhorn on Roushdy, and a real CLIProxyAPI.
    - Deploy and stress-test full stack (K3s + Kata + Longhorn RWX + API + `ai-proxy` + user pods) on owner's spare Ubuntu laptop (16 GB RAM, 500 GB SSD).
    - Scale to 2-PC cluster (verify Longhorn replication & failover), then 5-PC Roushdy cluster for the initial 10 testers.
    - Host the stateless central API on the owner's laptop first, then on the Roushdy k3s cluster during testing, then move the same container to a 24/7 VPS when scaling.

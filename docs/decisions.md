@@ -139,6 +139,90 @@ Decisions #1 and #2 and the desktop UI rules stay locked as they were. The owner
 
 - **Decision #3 — Central API hosting:** Run the stateless central API on the owner's laptop now, then on the Roushdy k3s cluster during testing, and move the same container to a 24/7 online VPS (about $5–10/month) when scaling.
 - **Decision #4 — OpenCode fork:** Skip the OpenCode fork for v1. G3 Code and Devsist cover v1.
-- **Decision #5 — Pooled AI subscriptions:** Use pooled AI subscriptions, starting with Claude, Codex, and Grok Build for 10 testers. Keep the same subscriptions as long as possible and scale gradually based on measured usage. Antigravity may be added later. No API credits at the start. Later, DevSpace subscriptions include a separate API quota backed by OpenRouter or a similar provider. Each user gets one or more DevSpace API keys, mainly for the apps they build, and can still use OpenRouter directly. G3 Code pooled mode currently documents only Claude and Codex, so Grok Build integration is still pending.
+- **Decision #5 — Pooled AI subscriptions:** Use pooled AI subscriptions, starting with Claude, Codex, and Grok Build for 10 testers. Keep the same subscriptions as long as possible and scale gradually based on measured usage. Antigravity may be added later. No API credits at the start. Later, DevSpace subscriptions include a separate API quota backed by OpenRouter or a similar provider. Each user gets one or more DevSpace API keys, mainly for the apps they build, and can still use OpenRouter directly. Grok Build is forwarded at `/grok/` on `apps/ai-proxy`. The OpenRouter adapter stays off until `AI_PROXY_OPENROUTER=1`. Fair-share never disguises pooled usage.
 - **Database:** Keep Neon for development. Start production with self-hosted Postgres on the owner's cluster to evaluate self-hosting and compare latency. The app should have caching. After the first few users, the owner may migrate production to Neon and continue scaling there. Keep the code on standard Postgres, switched through `DATABASE_URL`. Redis caching is a proposal, not a locked choice.
 - **Licence:** The owner chose to decide later. Do not add a `LICENSE` file.
+
+## Studio harnesses (2026-12-31)
+
+- Shared on-demand jobs, not a per-user render daemon. RAM on the Roushdy nodes is the first bottleneck.
+- FFmpeg JSON timeline for video. FilmCraft is optional behind a flag. Remotion is not used (company licence). editly and fluent-ffmpeg were evaluated and not adopted (JS/shader layers, concat graphs, extra RAM).
+- Marp Core HTML, marp-cli PDF when Chromium is present (`pdf-lib` fallback), PptxGenJS editable PPTX. LibreOffice `soffice` converts external PPTX→PDF when installed.
+- TypeScript cash-basis finance model (integer minor units). ExcelJS for XLSX. IronCalc WASM for spreadsheet formulas, enabled by default (dynamic import). `financial` for NPV/IRR/PMT. HyperFormula is not used.
+- Players open artefacts the harness did not make. Streaming is a separate Range endpoint, not Explorer's 8 MiB preview.
+
+## Extra studio harnesses (2026-12-31)
+
+- Reuse `studio_jobs`, stream tickets, `/workspaces` confinement, and brain logs. No per-user daemons.
+- Documents: Pandoc CLI when present (GPL spawn, not linked); markdown-it + pdf-lib + docx fallbacks. pdf-lib merge/split; pdfjs-dist text/thumbs. Tesseract OCR behind a flag.
+- Diagrams: official mermaid. D2 optional (MPL binary). Graphviz skipped (EPL-1.0).
+- Data: official `@duckdb/duckdb-wasm` (Apache-2.0) in-memory — native `duckdb` Node bindings lack a Node 24 prebuild. `enable_external_access=false` after load, SELECT-only SQL, files staged in Node then INSERT / `registerFileBuffer`.
+- Images: sharp only. Background removal is rembg CLI behind a flag (not imgly/AGPL). No image generation.
+- Audio: FFmpeg argv; whisper.cpp behind a flag. Captions SRT/VTT for the video harness.
+
+## Personal brain (2026-12-31)
+
+- Canonical folder is `/workspaces/.devspace/brain/`, not `/workspaces/<username>/`, so Explorer top-level folders stay projects and the path matches phase 2's `.devspace/` layout. The volume is already per-user.
+- Daily logs are append-only. Living documents (overview, status, timeline, decisions) may be replaced.
+- Markdown on disk is the source of truth; Postgres is a rebuildable index.
+- One cluster-level digest job in the API, triggered by CronJob / HTTP, batched and resumable. No `setInterval`, no per-user process, no LLM in the API.
+- Cheap adapters: relative symlinks plus one Cursor rule, same as skills.
+
+## Platform packaging (2026-12-31)
+
+- One signed platform manifest per channel (`stable` / `beta`), Ed25519 over canonical JSON. Tauri artefact signatures stay minisign.
+- G3 Code and Devsist launch **outside** the Dev Box as separate native windows. The browser overlay remains for headless launcher-ui tests only.
+- Image tags are `ghcr.io/abdelrahmangasser555/devspace-<name>:<platformVersion>`. Cluster templates keep `:devspace` for local development.
+- macOS bundles are optional and unsigned.
+- The Tauri updater endpoint is configurable (`DEVSPACE_UPDATER_ENDPOINT`) and **must be HTTPS** (GitHub Releases, or a cert from the local CA on a Roushdy LAN). An `http://` URL disables the plugin with a log; it must not panic at startup.
+- `exceljs@4.4.0` pulled `unzipper@0.10` → `buffers@0.1.1` (UNKNOWN licence). The root pnpm override pins `unzipper@0.12.5`, which dropped `buffers`.
+
+## Native G3 Code / Devsist launcher (2026-12-31)
+
+- One supervisor in `apps/api`, not a per-user daemon. Idle stop is a `setTimeout` on the running session only.
+- Single instance per user+app via an in-memory start lock plus a partial unique index on live `launcher_sessions`.
+- Short-lived `dsh_` tickets for the embedded window; long-lived `dsp_` tokens stay hashed as today. No tokens in query strings.
+- Local spawn uses the fixture when fork binaries are not configured. Cluster apply is injected; the API does not `kubectl` by default.
+- Shared `/workspaces` is Longhorn RWX; the home disk stays RWO.
+
+## Shared skills library (2026-12-31)
+
+- One canonical Agent Skills folder per user at `/workspaces/.devspace/skills/<slug>/`.
+- Cheap adapters: relative symlinks at install time, not a sync process. Cursor `.mdc` is generated because its frontmatter differs.
+- Marketplace rows are curated in git or user uploads. Nothing is public until `skills.moderate` (all-region) approves it.
+- Catalogue caching is in-process with a 30s TTL. Redis stays a proposal.
+
+## Shared MCP and skills marketplace (2027-01-01)
+
+- Catalogue source of truth is `packages/mcp-marketplace/catalogue/registry.json`, seeded into `mcp_catalogue_entries`. Admin-added rows use `origin = admin`. Unverified vendor endpoints stay `status: "unverified"`; no invented URLs are marked verified.
+- Multi-account connections live in `mcp_marketplace_connections`, not `mcp_connections`. Legacy `/v1/connections` still works as `conn:{id}:{tool}`. Marketplace tools are `{slug}__{tool}`.
+- Secrets use envelope encryption (random DEK wrapped by `CONNECTIONS_ENCRYPTION_KEY`). OAuth is PKCE S256, start and callback on the API.
+- Per-app tokens (`devspace_tokens.app_id` = `g3-code` | `openbot`) let `enabledApps` hide a connection from one app. `GET /v1/apps/:appId/mcp-config` rotates that token and returns Claude/Codex or OpenBot config pointing at the gateway.
+- Stdio MCP is spawned by the gateway with an allow-listed command, the user workspace as cwd, and a denied secret env. Custom remote URLs go through the existing SSRF checker unless an admin with `marketplace.manage` (or `ALLOW_PRIVATE_MCP_URLS` in tests) allows private hosts.
+- Org skills: `visibility = org` plus `POST /v1/admin/skills/:id/org-publish`. Auto-install writes the canonical skills dir for every user in that company.
+- Forks are not changed on this branch. The contract is `docs/integrations/app-contract.md`. G3 Code ↔ Devsist is a gateway `bridge:` backend from `launcher_sessions.origin`.
+- Criteria: `docs/intensive-work/phase15-marketplace.md`.
+
+## Compiled Node runtime (2026-12-31)
+
+- Production `start` is `node dist/index.js` with V8 heap caps. `dev` stays on tsx.
+- esbuild bundles workspace TypeScript (`scripts/build-node.mjs`, `--splitting`). `pg` and ExcelJS/Marp/IronCalc/pptxgenjs/pdf-lib stay external.
+- Studio, launcher, and admin-releases register via `import()` in `buildApp` so the idle graph does not statically pull those modules. Heavy engines load only in the worker process.
+- Dockerfiles, `deploy/compose.yaml`, and `deploy/cluster/control-plane/` run the compiled entry; they do not invoke tsx.
+
+## One-command K3s host (2027-01-01)
+
+- Operator entry is `deploy/k3s/install-k3s.sh` plus `pnpm deploy:k3s` (`scripts/devspace-k3s.sh`). Storage/Kata/Longhorn stay in `deploy/cluster`.
+- Database is chosen by `DATABASE_MODE`: in-cluster Postgres 16 + PgBouncer (transaction mode, PVC Retain) or external `DATABASE_URL` / `DATABASE_URL_DIRECT`. The migrate Job never runs `pnpm seed`.
+- Images are GHCR (`ghcr.io/abdelrahmangasser555/devspace-*:<sha>`) or a local node-stack import. G3 Code and Devsist images clone pinned git refs; they are not vendored.
+- Ingress is K3s Traefik. TLS is off on the laptop, optional cert-manager on a public VPS.
+- `pnpm dev:all` is `scripts/dev.mjs --ui` (same as `pnpm open`).
+- Per-user G3 Code / Devsist on K3s is a Deployment scaled 0↔1 (not a sidecar on a workspace pod). The API talks to the Kubernetes REST API with an in-cluster ServiceAccount (`devspace-launcher` Role). Local `LAUNCHER_EXECUTOR=local` is unchanged. User pods never receive `DATABASE_URL`. Public origin is the API reverse proxy (HTTP + WebSocket); probes use the ClusterIP Service. Real fork images are the default; the fixture is CI-only. API restart reconciles labelled Deployments and scales orphans to 0.
+
+## Cluster storage, Grok proxy, architecture (2026-12-31)
+
+- One path module (`@devspace/workspace`) maps `userId` to `$DEVSPACE_WORKSPACE_ROOT/<safeUserId>/workspaces`. Kits keep domain-specific `resolveInside` errors but import `LAYOUT` from that module.
+- Laptop overlay uses `local-path`. Roushdy and VPS use Longhorn RWX. Snapshot CronJobs exist only where Longhorn CSI is present.
+- Idle sleep still deletes the on-demand pod. Wake duration is recorded on `user_workspaces`.
+- Grok Build uses the same allowance/reservation path as Claude and Codex. Fair-share 429s a greedy user when others are in flight. OpenRouter stays off.
+- Postgres `max=10`. Hot-read LRU is in-process. Redis is still optional. New indexes live in `090`/`091`.

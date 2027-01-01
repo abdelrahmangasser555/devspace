@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Admin shell: window chrome and the three session commands.",
+  "description": "Admin shell: window chrome, session commands, updater.",
   "windows": ["main"],
   "permissions": [
     "core:window:allow-close",
@@ -11,6 +11,7 @@
     "core:window:allow-toggle-maximize",
     "core:window:allow-start-dragging",
     "core:window:allow-set-title",
+    "core:event:default",
     "allow-get-api-base",
     "allow-set-api-base",
     "allow-api-request",
@@ -18,6 +19,11 @@
     "allow-admin-list-features",
     "allow-admin-set-feature",
     "allow-admin-defaults",
-    "allow-admin-list-releases"
+    "allow-admin-list-releases",
+    "allow-verify-release-signature",
+    "updater:allow-check",
+    "updater:allow-download-and-install",
+    "deep-link:default",
+    "process:allow-restart"
   ]
 }

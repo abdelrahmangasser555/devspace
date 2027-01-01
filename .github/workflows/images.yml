@@ -1,0 +1,197 @@
+name: Images
+
+on:
+  push:
+    branches: [main, intensive-work]
+  workflow_dispatch:
+    inputs:
+      build_forks:
+        description: Also build G3 Code and Devsist images from pinned git refs
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  OWNER: abdelrahmangasser555
+
+jobs:
+  node-services:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: api
+            file: apps/api/Dockerfile
+            context: .
+          - name: mcp-gateway
+            file: apps/mcp-gateway/Dockerfile
+            context: .
+          - name: ai-proxy
+            file: deploy/docker/ai-proxy.Dockerfile
+            context: .
+          - name: cloud
+            file: deploy/docker/node-service.Dockerfile
+            context: .
+            build_args: PACKAGE=@devspace/cloud,WORKDIR=apps/cloud,NODE_OLD=48,NODE_SEMI=2
+          - name: mock-cliproxy
+            file: deploy/docker/node-service.Dockerfile
+            context: .
+            build_args: PACKAGE=@devspace/mock-cliproxy,WORKDIR=deploy/mock-cliproxy,NODE_OLD=32,NODE_SEMI=2
+          - name: admin
+            file: deploy/k3s/images/ui.Dockerfile
+            context: .
+            build_args: APP=admin-desktop,STORAGE_KEY=devspace-admin-api
+          - name: dev-box
+            file: deploy/k3s/images/ui.Dockerfile
+            context: .
+            build_args: APP=dev-box,STORAGE_KEY=devspace-dev-box-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.OWNER }}/devspace-${{ matrix.name }}
+          tags: |
+            type=sha,format=short
+            type=raw,value=${{ github.sha }}
+            type=raw,value=0.1.0,enable=${{ github.ref == 'refs/heads/main' }}
+      - name: Build args
+        id: args
+        run: |
+          echo "list<<EOF" >> "$GITHUB_OUTPUT"
+          if [ -n "${{ matrix.build_args }}" ]; then
+            echo "${{ matrix.build_args }}" | tr ',' '\n' >> "$GITHUB_OUTPUT"
+          fi
+          echo "EOF" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: ${{ steps.args.outputs.list }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  harnesses:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: test-echo
+            package: "@devspace/harness-test-echo"
+          - id: admin-control
+            package: "@devspace/harness-admin-control"
+          - id: servers-ops
+            package: "@devspace/harness-servers-ops"
+          - id: skills
+            package: "@devspace/harness-skills"
+          - id: brain
+            package: "@devspace/harness-brain"
+          - id: video
+            package: "@devspace/harness-video"
+          - id: presentations
+            package: "@devspace/harness-presentations"
+          - id: finance
+            package: "@devspace/harness-finance"
+          - id: documents
+            package: "@devspace/harness-documents"
+          - id: diagrams
+            package: "@devspace/harness-diagrams"
+          - id: data
+            package: "@devspace/harness-data"
+          - id: images
+            package: "@devspace/harness-images"
+          - id: audio
+            package: "@devspace/harness-audio"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.OWNER }}/devspace-harness-${{ matrix.id }}
+          tags: |
+            type=sha,format=short
+            type=raw,value=${{ github.sha }}
+            type=raw,value=0.1.0,enable=${{ github.ref == 'refs/heads/main' }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: harnesses/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            HARNESS=${{ matrix.id }}
+            PACKAGE=${{ matrix.package }}
+          cache-from: type=gha,scope=harness-${{ matrix.id }}
+          cache-to: type=gha,mode=max,scope=harness-${{ matrix.id }}
+
+  forks:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && inputs.build_forks
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: t3code
+            file: deploy/k3s/images/g3-code.Dockerfile
+            ref_env: DEVSPACE_G3_CODE_REF
+            default_ref: devspace
+          - name: openbot
+            file: deploy/k3s/images/devsist.Dockerfile
+            ref_env: DEVSPACE_DEVSIST_REF
+            default_ref: devspace
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Resolve git ref
+        id: ref
+        run: |
+          ref="${{ github.event.inputs.build_forks && matrix.default_ref }}"
+          echo "value=${{ matrix.default_ref }}" >> "$GITHUB_OUTPUT"
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.OWNER }}/${{ matrix.name }}
+          tags: |
+            type=raw,value=devspace
+            type=sha,format=short
+            type=raw,value=${{ github.sha }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          build-args: |
+            GIT_REF=${{ steps.ref.outputs.value }}
+          cache-from: type=gha,scope=fork-${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=fork-${{ matrix.name }}

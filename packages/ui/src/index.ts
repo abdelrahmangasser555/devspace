@@ -37,6 +37,9 @@ export type {
   ResolvedDesktopApp,
   ResolvedDesktopConfig,
   PreferencesStorage,
+  WindowLayoutMode,
+  ReducedMotionPreference,
+  TextScalePreference,
 } from "./config/types.js";
 
 // Shell
@@ -45,10 +48,17 @@ export type { DesktopShellProps, DesktopShellApp, DesktopAppRenderContext } from
 export { TopStatusBar, DevSpaceMark } from "./shell/TopStatusBar.js";
 export type { StatusIndicator, StatusTone } from "./shell/TopStatusBar.js";
 export { DesktopDock } from "./shell/DesktopDock.js";
+export type { DockAppBadgeState, DockContextMenuItem } from "./shell/DesktopDock.js";
 export { DesktopWindow, SpatialStage, useEscape } from "./shell/SpatialStage.js";
 export { SpatialExpandList } from "./shell/SpatialExpandList.js";
 export type { SpatialExpandItem } from "./shell/SpatialExpandList.js";
 export { IconButton, InfoHint, Toggle, Segmented, MeterBar } from "./shell/controls.js";
+export { ToastProvider, useToast } from "./shell/ToastProvider.js";
+export type { ToastApi, ToastInput, ToastTone } from "./shell/ToastProvider.js";
+export { CommandPalette } from "./shell/CommandPalette.js";
+export type { CommandCategory, CommandSearchItem, CommandSearchProvider, CommandPaletteProps } from "./shell/CommandPalette.js";
+export { OnboardingTour } from "./shell/OnboardingTour.js";
+export type { OnboardingTourProps } from "./shell/OnboardingTour.js";
 
 // Charts (EvilCharts aesthetic)
 export {
@@ -88,3 +98,4 @@ export type { WidgetData, WidgetDefinition } from "./widgets/types.js";
 
 export { DesktopSettings } from "./shell/DesktopSettings.js";
 export type { SettingsSection } from "./shell/DesktopSettings.js";
+export { AnimatePresence, motion } from "motion/react";

@@ -47,6 +47,20 @@ for (const group of ["apps", "packages", "harnesses", "deploy"]) {
 
 const appNames = new Set(packages.filter((item) => item.group === "apps").map((item) => item.json.name));
 const desktopApps = new Set(["admin-desktop", "dev-box"]);
+const compiledStart = new Set([
+  "@devspace/api",
+  "@devspace/mcp-gateway",
+  "@devspace/cloud",
+  "@devspace/mock-cliproxy",
+]);
+for (const item of packages) {
+  if (item.group !== "harnesses" && !compiledStart.has(item.json.name)) continue;
+  const start = item.json.scripts?.start ?? "";
+  if (/\btsx\b/.test(start)) errors.push(`${item.json.name} production start must not use tsx (keep tsx on the dev script)`);
+  if (!/\bnode\b/.test(start) || !/dist\//.test(start)) {
+    errors.push(`${item.json.name} production start must run compiled JS (node dist/…)`);
+  }
+}
 
 for (const item of packages) {
   const deps = { ...item.json.dependencies, ...item.json.devDependencies };
@@ -62,7 +76,7 @@ for (const item of packages) {
       if (deps[banned]) errors.push(`${item.json.name} must not depend on ${banned}`);
     }
   }
-  if (["contracts", "api-client", "ui", "dashboard-core", "admin-core"].includes(item.name)) {
+  if (["contracts", "api-client", "ui", "dashboard-core", "admin-core", "release"].includes(item.name)) {
     for (const banned of ["@devspace/db", "pg"]) {
       if (deps[banned]) errors.push(`${item.json.name} must not depend on ${banned}`);
     }

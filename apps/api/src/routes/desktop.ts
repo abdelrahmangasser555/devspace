@@ -12,6 +12,8 @@ import {
   type RolePreset,
 } from "../rbac.js";
 import type { AppContext } from "../context.js";
+import { PERMISSIONS } from "../permissions.js";
+import { listApps } from "../launcher/supervisor.js";
 
 const PROVIDERS = [
   { id: "anthropic", key: "claude", label: "Claude" },
@@ -66,9 +68,11 @@ async function userRoles(pool: AppContext["pool"], userId: string) {
   return rows.rows as Array<{ id: string; name: string; region_id: string | null }>;
 }
 
-export async function describeRole(pool: AppContext["pool"], user: { id: string; isOwner?: boolean; is_owner?: boolean }) {
+function roleFromRows(
+  user: { id: string; isOwner?: boolean; is_owner?: boolean },
+  rows: Array<{ id: string; name: string; region_id: string | null }>,
+) {
   if (user.isOwner ?? user.is_owner) return { preset: "owner" as RolePreset, label: "Owner", regions: ["*"] };
-  const rows = await userRoles(pool, user.id);
   const ids = new Set(rows.map((r) => r.id));
   const regions = [...new Set(rows.map((r) => r.region_id).filter((r): r is string => Boolean(r)))];
   if ([...ids].some((id) => id === "role_administrator" || id.startsWith("role_region_admin"))) {
@@ -80,6 +84,11 @@ export async function describeRole(pool: AppContext["pool"], user: { id: string;
   }
   if (rows.length) return { preset: "region_admin" as RolePreset, label: rows[0]!.name, regions: regions.length ? regions : ["*"] };
   return { preset: "developer" as RolePreset, label: "Developer", regions: [] as string[] };
+}
+
+export async function describeRole(pool: AppContext["pool"], user: { id: string; isOwner?: boolean; is_owner?: boolean }) {
+  if (user.isOwner ?? user.is_owner) return roleFromRows(user, []);
+  return roleFromRows(user, await userRoles(pool, user.id));
 }
 
 async function ensureRegionRole(pool: AppContext["pool"], preset: "region_admin" | "operator", regionId: string | null) {
@@ -332,10 +341,13 @@ export function registerDesktopRoutes({ app, pool, auth }: AppContext) {
       })),
       github: { connected: Boolean(github.rowCount), login: github.rowCount ? user.email : null },
       mcpServers: mcp.rows.map((row) => ({ id: row.id, name: row.name, kind: row.kind, status: "connected" })),
-      bridges: [
-        { id: "g3-code", name: "G3 Code", status: "unavailable", detail: "Native launcher is not wired yet" },
-        { id: "openbot", name: "Devsist", status: "unavailable", detail: "Native launcher is not wired yet" },
-      ],
+      bridges: (await listApps(user.id)).map((app) => ({
+        id: app.id,
+        name: app.name,
+        status: app.ready ? "ready" : app.state,
+        detail: app.lastError,
+        origin: app.origin,
+      })),
     };
   });
 
@@ -425,44 +437,109 @@ export function registerDesktopRoutes({ app, pool, auth }: AppContext) {
   app.get("/v1/admin/rbac/users", async (request, reply) => {
     const admin = await requireCapability(auth, pool, request, reply, "users:read");
     if (!admin) return;
+    const query = (request.query ?? {}) as { q?: string; page?: string; pageSize?: string };
+    const q = String(query.q ?? "").trim().toLowerCase();
+    const page = Math.max(1, Number.parseInt(String(query.page ?? "1"), 10) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number.parseInt(String(query.pageSize ?? "50"), 10) || 50));
+    const offset = (page - 1) * pageSize;
     const scope = regionsFor(admin.access, "users.view");
     const params: unknown[] = [];
-    let where = "";
+    const whereParts: string[] = [];
     if (!admin.access.isOwner && scope !== "all") {
       if (scope.length === 0) {
-        // fall back to any region where the actor can read servers/usage
-        return { users: [] };
+        return { users: [], total: 0, page, pageSize, totalPages: 1 };
       }
       params.push(scope);
-      where = `WHERE u."regionId" = ANY($1)`;
+      whereParts.push(`u."regionId" = ANY($${params.length})`);
     }
+    if (q) {
+      params.push(`%${q}%`);
+      whereParts.push(`(lower(u.name) LIKE $${params.length} OR lower(u.email) LIKE $${params.length})`);
+    }
+    const where = whereParts.length ? `WHERE ${whereParts.join(" AND ")}` : "";
+    const countRes = await pool.query<{ count: string }>(`SELECT count(*)::text AS count FROM "user" u ${where}`, params);
+    const total = Number(countRes.rows[0]?.count ?? 0);
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const listParams = [...params, pageSize, offset];
     const users = await pool.query(
       `SELECT u.id, u.email, u.name, u.disabled, u."regionId", u."isOwner", u."twoFactorEnforced", u."twoFactorEnabled",
-              u."devboxEnabled", u."createdAt"
-       FROM "user" u ${where} ORDER BY u."isOwner" DESC, u."createdAt" ASC`,
-      params,
+              u."devboxEnabled", u.allowed_providers AS "allowedProviders", u."createdAt"
+       FROM "user" u ${where} ORDER BY u."isOwner" DESC, u."createdAt" ASC
+       LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
+      listParams,
     );
-    const out = [];
-    for (const row of users.rows) {
-      const role = await describeRole(pool, row);
-      const quotas = await pool.query(
-        `SELECT provider, period, limit_units, used_units FROM provider_quotas WHERE user_id = $1 ORDER BY provider`,
-        [row.id],
-      );
-      const usage = await pool.query(
-        `SELECT provider, sum(units)::bigint AS units FROM usage_records WHERE user_id = $1 AND created_at >= now() - interval '7 days' GROUP BY provider`,
-        [row.id],
-      );
-      const access = await loadEffectiveAccess(pool, row.id);
-      out.push({
-        ...row,
-        role,
-        quotas: quotas.rows.map((q) => ({ provider: q.provider, period: q.period, limitUnits: Number(q.limit_units), usedUnits: Number(q.used_units) })),
-        usage7d: usage.rows.map((u) => ({ provider: providerKey(u.provider), units: Number(u.units) })),
-        grants: access.grants,
-      });
+    const ids = users.rows.map((row) => row.id as string);
+    const [quotaRows, usageRows, roleRows, grantRows] = ids.length
+      ? await Promise.all([
+          pool.query(
+            `SELECT user_id, provider, period, limit_units, used_units FROM provider_quotas WHERE user_id = ANY($1) ORDER BY provider`,
+            [ids],
+          ),
+          pool.query(
+            `SELECT user_id, provider, sum(units)::bigint AS units
+             FROM usage_records WHERE user_id = ANY($1) AND created_at >= now() - interval '7 days'
+             GROUP BY user_id, provider`,
+            [ids],
+          ),
+          pool.query(
+            `SELECT ur.user_id, r.id, r.name, rp.region_id
+             FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+             LEFT JOIN role_permissions rp ON rp.role_id = r.id
+             WHERE ur.user_id = ANY($1)`,
+            [ids],
+          ),
+          pool.query(
+            `SELECT ur.user_id, rp.permission, rp.region_id
+             FROM user_roles ur JOIN role_permissions rp ON rp.role_id = ur.role_id
+             WHERE ur.user_id = ANY($1)`,
+            [ids],
+          ),
+        ])
+      : [{ rows: [] }, { rows: [] }, { rows: [] }, { rows: [] }];
+    const quotasByUser = new Map<string, typeof quotaRows.rows>();
+    for (const q of quotaRows.rows) {
+      const list = quotasByUser.get(q.user_id) ?? [];
+      list.push(q);
+      quotasByUser.set(q.user_id, list);
     }
-    return { users: out };
+    const usageByUser = new Map<string, typeof usageRows.rows>();
+    for (const u of usageRows.rows) {
+      const list = usageByUser.get(u.user_id) ?? [];
+      list.push(u);
+      usageByUser.set(u.user_id, list);
+    }
+    const rolesByUser = new Map<string, Array<{ id: string; name: string; region_id: string | null }>>();
+    for (const r of roleRows.rows) {
+      const list = rolesByUser.get(r.user_id) ?? [];
+      list.push({ id: r.id, name: r.name, region_id: r.region_id });
+      rolesByUser.set(r.user_id, list);
+    }
+    const grantsByUser = new Map<string, Array<{ permission: string; regionId: string | null }>>();
+    for (const g of grantRows.rows) {
+      const list = grantsByUser.get(g.user_id) ?? [];
+      list.push({ permission: g.permission, regionId: g.region_id });
+      grantsByUser.set(g.user_id, list);
+    }
+    const out = users.rows.map((row) => {
+      const quotas = quotasByUser.get(row.id) ?? [];
+      const usage = usageByUser.get(row.id) ?? [];
+      const accessGrants = row.isOwner
+        ? PERMISSIONS.map((permission) => ({ permission, regionId: null }))
+        : (grantsByUser.get(row.id) ?? []).map((g) => ({ permission: g.permission, regionId: g.regionId }));
+      return {
+        ...row,
+        role: roleFromRows(row, rolesByUser.get(row.id) ?? []),
+        quotas: quotas.map((q) => ({
+          provider: q.provider,
+          period: q.period,
+          limitUnits: Number(q.limit_units),
+          usedUnits: Number(q.used_units),
+        })),
+        usage7d: usage.map((u) => ({ provider: providerKey(u.provider), units: Number(u.units) })),
+        grants: accessGrants,
+      };
+    });
+    return { users: out, total, page, pageSize, totalPages };
   });
 
   app.put("/v1/admin/users/:id/roles", async (request, reply) => {

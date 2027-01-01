@@ -37,6 +37,8 @@ Each permission is granted for one region or for every region (`regionId: null`)
 | `defaults.manage` | Change default setup. Global defaults need an all-region grant. A region admin may change that region's defaults. |
 | `quotas.view` | See provider quota scaffolding |
 | `quotas.manage` | Set provider quota scaffolding |
+| `skills.moderate` | Approve or reject uploaded skills for the public catalogue, and org-publish a skill to a company. Requires an all-region grant. |
+| `marketplace.manage` | Add or update admin MCP catalogue entries, and allow private/custom MCP URLs. Requires an all-region grant. |
 
 The owner holds every permission in every region. Nobody except the owner can change the owner. A caller cannot put a permission or region on a role, or assign a role, unless they already hold that same grant.
 
@@ -99,6 +101,10 @@ Public sign-up is disabled.
 | GET | `/v1/admin/apps/:appId/releases` | `releases.view` |
 | POST | `/v1/admin/apps/:appId/releases` | `releases.manage`, all regions |
 | POST | `/v1/admin/apps/:appId/rollback` | `releases.manage`, all regions |
+| GET | `/v1/releases/latest?channel=` | none (signed body; clients verify Ed25519) |
+| GET | `/v1/releases/tauri/:target/:arch/:currentVersion` | none (Tauri updater JSON) |
+| GET | `/v1/admin/platform-releases` | `releases.view` |
+| POST | `/v1/admin/platform-releases` | `releases.manage`, all regions |
 | GET | `/v1/admin/devbox-defaults` | `defaults.view` |
 | PUT | `/v1/admin/devbox-defaults` | `defaults.manage` |
 | GET | `/v1/admin/users/:id/region-migrations` | `devbox.view` |
@@ -131,6 +137,11 @@ Assigning or removing a role writes the membership change and the history row in
 | GET | `/v1/admin/permissions` | any admin access |
 | GET | `/v1/admin/regions` | any admin access, filtered to regions the caller can act in |
 | POST | `/v1/admin/owner/transfer` | owner, recent sign-in |
+| GET | `/v1/admin/skills/pending` | `skills.moderate`, all regions |
+| POST | `/v1/admin/skills/:id/approve` | `skills.moderate`, all regions |
+| POST | `/v1/admin/skills/:id/reject` | `skills.moderate`, all regions |
+| POST | `/v1/admin/skills/:id/org-publish` | `skills.moderate`, all regions |
+| POST | `/v1/admin/marketplace/catalogue` | `marketplace.manage`, all regions |
 
 `POST /v1/admin/users` returns the setup link once when password sign-in is allowed. No email is sent in this stage.
 
@@ -152,7 +163,7 @@ History filters: `actorUserId`, `targetUserId`, `regionId`, `action`, `from`, `t
 
 ## Developer session
 
-These still need a session, completed 2FA, and `devboxEnabled`:
+These still need a session (or a DevSpace bearer token), completed 2FA, and `devboxEnabled`:
 
 | Method | Path |
 |---|---|
@@ -160,6 +171,155 @@ These still need a session, completed 2FA, and `devboxEnabled`:
 | POST | `/v1/tokens` |
 | POST | `/v1/tokens/:id/revoke` |
 | GET | `/v1/usage-summary` |
+| GET | `/v1/skills/catalogue` |
+| GET | `/v1/skills/catalogue/:id` |
+| POST | `/v1/skills/catalogue/:id/install` |
+| GET | `/v1/skills/installed` |
+| DELETE | `/v1/skills/installed/:slug` |
+| POST | `/v1/skills/installed/:slug/update` |
+| POST | `/v1/skills/upload` |
+| POST | `/v1/skills/:id/publish` |
+| GET | `/v1/marketplace/catalogue` |
+| GET | `/v1/marketplace/catalogue/:id` |
+| GET | `/v1/marketplace/connections` |
+| GET | `/v1/marketplace/connections/:id` |
+| POST | `/v1/marketplace/connections` |
+| PATCH | `/v1/marketplace/connections/:id` |
+| POST | `/v1/marketplace/connections/:id/enable` |
+| DELETE | `/v1/marketplace/connections/:id` |
+| POST | `/v1/marketplace/connections/:id/test` |
+| POST | `/v1/marketplace/connections/:id/oauth/start` |
+| GET | `/v1/marketplace/oauth/callback` |
+| POST | `/v1/marketplace/connections/:id/oauth/refresh` |
+| GET | `/v1/apps/:appId/mcp-config` |
+| POST | `/v1/brain/ensure` |
+| GET | `/v1/brain` |
+| GET | `/v1/brain/tree` |
+| GET | `/v1/brain/file` |
+| GET | `/v1/brain/projects` |
+| POST | `/v1/brain/projects` |
+| GET | `/v1/brain/projects/:slug` |
+| PATCH | `/v1/brain/projects/:slug` |
+| GET | `/v1/brain/logs` |
+| POST | `/v1/brain/logs` |
+| PUT | `/v1/brain/logs/:day` |
+| GET | `/v1/brain/search` |
+| GET | `/v1/brain/money` |
+| POST | `/v1/brain/money` |
+| GET | `/v1/brain/journal/:day` |
+| GET | `/v1/brain/digests` |
+| GET | `/v1/brain/digests/:day` |
+| POST | `/v1/brain/events` |
+| POST | `/v1/brain/reindex` |
+
+`PUT /v1/brain/logs/:day` always returns **409** `append_only`. Daily files cannot be rewritten through the API.
+
+Internal (gateway secret, not a user session):
+
+| Method | Path |
+|---|---|
+| POST | `/internal/brain/digest/run` |
+
+Launcher (session cookie or DevSpace bearer token, `devboxEnabled` required). The handoff consume route takes a one-time `dsh_` ticket, not a user session.
+
+| Method | Path |
+|---|---|
+| GET | `/v1/launcher/apps` |
+| GET | `/v1/launcher/apps/:appId` |
+| POST | `/v1/launcher/apps/:appId/start` |
+| POST | `/v1/launcher/apps/:appId/stop` |
+| POST | `/v1/launcher/apps/:appId/touch` |
+| POST | `/v1/launcher/apps/:appId/open` |
+| POST | `/v1/launcher/apps/:appId/handoff` |
+| GET | `/v1/launcher/apps/:appId/health` |
+| GET | `/v1/launcher/apps/:appId/logs` |
+| GET | `/v1/launcher/apps/:appId/metrics` |
+| GET | `/v1/launcher/apps/:appId/events` |
+| POST | `/internal/launcher/handoff/consume` |
+
+Studio (session cookie or DevSpace bearer token, `devboxEnabled` required). Stream GET uses the short-lived ticket as the credential.
+
+| Method | Path |
+|---|---|
+| GET | `/v1/studio/jobs` |
+| GET | `/v1/studio/jobs/:jobId` |
+| POST | `/v1/studio/jobs/:jobId/cancel` |
+| POST | `/v1/studio/stream-ticket` |
+| GET | `/v1/studio/stream/:ticket` |
+| GET | `/v1/studio/file-meta` |
+| GET | `/v1/studio/probe` |
+| GET | `/v1/studio/spreadsheet` |
+| GET | `/v1/studio/report` |
+| GET | `/v1/studio/video` |
+| POST | `/v1/studio/video` |
+| GET | `/v1/studio/video/:id` |
+| PATCH | `/v1/studio/video/:id` |
+| POST | `/v1/studio/video/:id/overlay` |
+| POST | `/v1/studio/video/:id/audio` |
+| POST | `/v1/studio/video/:id/captions` |
+| POST | `/v1/studio/video/:id/preview` |
+| POST | `/v1/studio/video/:id/render` |
+| POST | `/v1/studio/video/:id/restore` |
+| GET | `/v1/studio/presentations` |
+| POST | `/v1/studio/presentations` |
+| GET | `/v1/studio/presentations/:id` |
+| PATCH | `/v1/studio/presentations/:id` |
+| POST | `/v1/studio/presentations/:id/theme` |
+| POST | `/v1/studio/presentations/import` |
+| POST | `/v1/studio/presentations/:id/export` |
+| GET | `/v1/studio/presentations/:id/manifest` |
+| GET | `/v1/studio/presentations/:id/thumbnails/:slideId` |
+| GET | `/v1/studio/finance/actuals` |
+| GET | `/v1/studio/finance/models` |
+| POST | `/v1/studio/finance/models` |
+| GET | `/v1/studio/finance/models/:id` |
+| PATCH | `/v1/studio/finance/models/:id` |
+| POST | `/v1/studio/finance/models/:id/compare` |
+| POST | `/v1/studio/finance/models/:id/export` |
+| POST | `/v1/studio/finance/import/preview` |
+| POST | `/v1/studio/finance/commit` |
+| POST | `/v1/studio/finance/invoices` |
+| POST | `/v1/studio/finance/invoices/:id/transition` |
+| GET | `/v1/studio/documents` |
+| POST | `/v1/studio/documents` |
+| GET | `/v1/studio/documents/:id` |
+| POST | `/v1/studio/documents/:id/export` |
+| POST | `/v1/studio/documents/merge` |
+| POST | `/v1/studio/documents/split` |
+| POST | `/v1/studio/documents/extract-text` |
+| POST | `/v1/studio/documents/extract-pages` |
+| POST | `/v1/studio/documents/thumbnails` |
+| POST | `/v1/studio/documents/ocr` |
+| GET | `/v1/studio/diagrams` |
+| POST | `/v1/studio/diagrams` |
+| GET | `/v1/studio/diagrams/:id` |
+| POST | `/v1/studio/diagrams/validate` |
+| POST | `/v1/studio/diagrams/:id/render` |
+| POST | `/v1/studio/diagrams/from-data` |
+| POST | `/v1/studio/data/inspect` |
+| POST | `/v1/studio/data/query` |
+| POST | `/v1/studio/data/summarise` |
+| POST | `/v1/studio/data/chart-spec` |
+| POST | `/v1/studio/data/export` |
+| GET | `/v1/studio/images/info` |
+| POST | `/v1/studio/images/transform` |
+| POST | `/v1/studio/images/strip-meta` |
+| POST | `/v1/studio/images/remove-bg` |
+| GET | `/v1/studio/audio/probe` |
+| POST | `/v1/studio/audio/trim` |
+| POST | `/v1/studio/audio/concat` |
+| POST | `/v1/studio/audio/normalise` |
+| POST | `/v1/studio/audio/convert` |
+| POST | `/v1/studio/audio/waveform` |
+| POST | `/v1/studio/audio/transcribe` |
+| POST | `/v1/studio/audio/captions` |
+
+Internal studio (gateway secret):
+
+| Method | Path |
+|---|---|
+| POST | `/internal/studio/jobs/dispatch` |
+| POST | `/internal/studio/jobs/reap` |
 
 ## Disable behaviour
 

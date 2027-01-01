@@ -79,7 +79,7 @@ function EvilTooltip(props: {
             <span className="ec-tooltip-dot" style={{ background: entry.color ?? seriesColor(meta ?? { key, label: key }, index) }} />
             <span className="ec-tooltip-name">{meta?.label ?? String(entry.name ?? key)}</span>
             <span className="ec-tooltip-value">
-              {String(entry.value ?? "")}
+              {typeof entry.value === "number" ? entry.value.toLocaleString("en-GB") : String(entry.value ?? "")}
               {props.unit ?? ""}
             </span>
           </div>
@@ -111,7 +111,13 @@ export function ChartFrame(props: { height?: number; children: ReactNode; classN
   );
 }
 
-const axisTick = { fill: "var(--ds-text-3)", fontSize: 10, fontFamily: "var(--ds-font-mono)" } as const;
+const axisTick = { fill: "var(--ds-text-3)", fontSize: 11, fontFamily: "var(--ds-font-mono)" } as const;
+
+const formatYTick = (value: number | string, unit?: string) => {
+  if (typeof value !== "number") return String(value);
+  const formatted = value >= 1000 ? `${(value / 1000).toFixed(value % 1000 === 0 ? 0 : 1)}k` : value.toLocaleString("en-GB");
+  return unit ? `${formatted}${unit}` : formatted;
+};
 
 type CartesianProps = {
   data: ChartDatum[];
@@ -119,6 +125,7 @@ type CartesianProps = {
   series: ChartSeries[];
   height?: number;
   unit?: string;
+  yTickUnit?: string;
   yDomain?: [number | "auto", number | "auto"];
   showYAxis?: boolean;
 };
@@ -128,11 +135,11 @@ export function GlowingLineChart(props: CartesianProps & { glow?: boolean }) {
   return (
     <ChartFrame height={props.height}>
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={props.data} margin={{ top: 10, right: 8, bottom: 0, left: props.showYAxis ? -14 : 0 }}>
+        <LineChart data={props.data} margin={{ top: 10, right: 12, bottom: 0, left: props.showYAxis ? 4 : 0 }}>
           <CartesianGrid vertical={false} stroke="var(--ds-line)" strokeDasharray="3 3" />
           <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tick={axisTick} dy={6} minTickGap={16} />
           {props.showYAxis ? (
-            <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={44} />
+            <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={48} tickFormatter={(v: number) => formatYTick(v, props.yTickUnit)} />
           ) : null}
           <Tooltip
             cursor={{ stroke: "var(--ds-line-strong)", strokeDasharray: "3 3" }}
@@ -163,10 +170,10 @@ export function DottedLineChart(props: CartesianProps) {
   return (
     <ChartFrame height={props.height}>
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={props.data} margin={{ top: 10, right: 8, bottom: 0, left: props.showYAxis ? -14 : 0 }}>
+        <LineChart data={props.data} margin={{ top: 10, right: 12, bottom: 0, left: props.showYAxis ? 4 : 0 }}>
           <CartesianGrid vertical={false} stroke="var(--ds-line)" strokeDasharray="3 3" />
           <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tick={axisTick} dy={6} minTickGap={16} />
-          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={44} /> : null}
+          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={48} tickFormatter={(v: number) => formatYTick(v, props.yTickUnit)} /> : null}
           <Tooltip
             cursor={{ stroke: "var(--ds-line-strong)", strokeDasharray: "3 3" }}
             content={<EvilTooltip series={props.series} unit={props.unit} />}
@@ -197,7 +204,7 @@ export function GradientAreaChart(props: CartesianProps) {
   return (
     <ChartFrame height={props.height}>
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={props.data} margin={{ top: 10, right: 8, bottom: 0, left: props.showYAxis ? -14 : 0 }}>
+        <AreaChart data={props.data} margin={{ top: 10, right: 12, bottom: 0, left: props.showYAxis ? 4 : 0 }}>
           <defs>
             {props.series.map((series, index) => (
               <linearGradient key={series.key} id={`${uid}-area-${index}`} x1="0" y1="0" x2="0" y2="1">
@@ -208,7 +215,7 @@ export function GradientAreaChart(props: CartesianProps) {
           </defs>
           <CartesianGrid vertical={false} stroke="var(--ds-line)" strokeDasharray="3 3" />
           <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tick={axisTick} dy={6} minTickGap={16} />
-          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={44} /> : null}
+          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={48} tickFormatter={(v: number) => formatYTick(v, props.yTickUnit)} /> : null}
           <Tooltip
             cursor={{ stroke: "var(--ds-line-strong)", strokeDasharray: "3 3" }}
             content={<EvilTooltip series={props.series} unit={props.unit} />}
@@ -239,7 +246,7 @@ export function ClippedAreaChart(props: CartesianProps) {
   return (
     <ChartFrame height={props.height}>
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={props.data} margin={{ top: 10, right: 8, bottom: 0, left: props.showYAxis ? -14 : 0 }}>
+        <AreaChart data={props.data} margin={{ top: 10, right: 12, bottom: 0, left: props.showYAxis ? 4 : 0 }}>
           <defs>
             <pattern id={`${uid}-dots`} width="6" height="6" patternUnits="userSpaceOnUse">
               <circle cx="1.5" cy="1.5" r="1.1" fill="var(--ds-accent)" fillOpacity="0.75" />
@@ -258,7 +265,7 @@ export function ClippedAreaChart(props: CartesianProps) {
           </defs>
           <CartesianGrid vertical={false} stroke="var(--ds-line)" strokeDasharray="3 3" />
           <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tick={axisTick} dy={6} minTickGap={16} />
-          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={44} /> : null}
+          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={48} tickFormatter={(v: number) => formatYTick(v, props.yTickUnit)} /> : null}
           <Tooltip
             cursor={{ stroke: "var(--ds-line-strong)", strokeDasharray: "3 3" }}
             content={<EvilTooltip series={props.series} unit={props.unit} />}
@@ -301,7 +308,7 @@ export function GlowingBarChart(props: CartesianProps & { layout?: "vertical" | 
       <ResponsiveContainer width="100%" height="100%">
         <BarChart
           data={props.data}
-          margin={{ top: 10, right: 8, bottom: 0, left: props.showYAxis ? -14 : 0 }}
+          margin={{ top: 10, right: 12, bottom: 0, left: props.showYAxis ? 4 : 0 }}
           barCategoryGap="28%"
         >
           <defs>
@@ -314,7 +321,7 @@ export function GlowingBarChart(props: CartesianProps & { layout?: "vertical" | 
           </defs>
           <CartesianGrid vertical={false} stroke="var(--ds-line)" strokeDasharray="3 3" />
           <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tick={axisTick} dy={6} minTickGap={8} />
-          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={44} /> : null}
+          {props.showYAxis ? <YAxis tickLine={false} axisLine={false} tick={axisTick} domain={props.yDomain} width={48} tickFormatter={(v: number) => formatYTick(v, props.yTickUnit)} /> : null}
           <Tooltip cursor={{ fill: "var(--ds-surface-soft)" }} content={<EvilTooltip series={props.series} unit={props.unit} />} />
           {props.series.map((series, index) => (
             <Bar
@@ -334,62 +341,6 @@ export function GlowingBarChart(props: CartesianProps & { layout?: "vertical" | 
 }
 
 /** EvilCharts radial meter: concentric glowing arcs, one per item, with a centered readout. */
-export function RadialMeterChart(props: {
-  items: Array<{ label: string; value: number; color?: string }>;
-  centerValue?: string;
-  centerLabel?: string;
-  size?: number;
-}) {
-  const uid = useUid();
-  const size = props.size ?? 168;
-  const stroke = 7;
-  const gap = 5;
-  return (
-    <div className="ec-radial" style={{ width: size, height: size }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-        <g transform={`rotate(-90 ${size / 2} ${size / 2})`}>
-          {props.items.map((item, index) => {
-            const radius = size / 2 - stroke / 2 - 2 - index * (stroke + gap);
-            if (radius <= 4) return null;
-            const circumference = 2 * Math.PI * radius;
-            const value = Math.max(0, Math.min(100, item.value));
-            const arc = radialArcLength(value, circumference, stroke);
-            const color = item.color ?? TOKEN_COLORS[index % TOKEN_COLORS.length];
-            return (
-              <g key={item.label}>
-                <circle
-                  cx={size / 2}
-                  cy={size / 2}
-                  r={radius}
-                  fill="none"
-                  stroke="var(--ds-line)"
-                  strokeWidth={stroke}
-                  strokeDasharray="1.5 3"
-                />
-                <circle
-                  className="ec-radial-arc"
-                  cx={size / 2}
-                  cy={size / 2}
-                  r={radius}
-                  fill="none"
-                  stroke={color}
-                  strokeWidth={stroke}
-                  strokeLinecap="round"
-                  strokeDasharray={`${arc} ${circumference}`}
-                />
-              </g>
-            );
-          })}
-        </g>
-      </svg>
-      <div className="ec-radial-center">
-        {props.centerValue ? <strong>{props.centerValue}</strong> : null}
-        {props.centerLabel ? <span>{props.centerLabel}</span> : null}
-      </div>
-    </div>
-  );
-}
-
 /** Day-by-hour activity as a 24-hour rhythm, not a raw heatmap grid. */
 export function ActivityRhythmChart(props: {
   days: Array<{ day: string; hours: number[] }>;
@@ -423,13 +374,13 @@ export function ActivityRhythmChart(props: {
           {peak.day} {String(peak.hour).padStart(2, "0")}:00
         </strong>
       </div>
-      <ChartFrame height={props.height ?? 220}>
+      <ChartFrame height={props.height ?? 214}>
         <ResponsiveContainer width="100%" height="100%">
-          <RadarChart data={hours} outerRadius="70%">
+          <RadarChart data={hours} outerRadius="62%" margin={{ top: 10, right: 16, bottom: 14, left: 16 }}>
             <PolarGrid stroke="var(--ds-line)" gridType="circle" />
             <PolarAngleAxis dataKey="hour" tick={axisTick} />
             <PolarRadiusAxis tick={false} axisLine={false} />
-            <Tooltip content={<EvilTooltip series={series} />} />
+            <Tooltip content={<EvilTooltip series={series} unit=" u" />} />
             {series.map((item, index) => (
               <Radar
                 key={item.key}
@@ -482,23 +433,4 @@ export function RadarTelemetryChart(props: {
 }
 
 /** Tiny inline sparkline for status popovers and table rows. */
-export function MicroSparkline(props: { values: number[]; width?: number; height?: number; color?: string }) {
-  const width = props.width ?? 72;
-  const height = props.height ?? 20;
-  const values = props.values.length ? props.values : [0];
-  const max = Math.max(...values, 1);
-  const min = Math.min(...values, 0);
-  const span = max - min || 1;
-  const pts = values.map((value, index) => {
-    const x = values.length === 1 ? width / 2 : (index / (values.length - 1)) * width;
-    const y = height - ((value - min) / span) * (height - 2) - 1;
-    return { x, y };
-  });
-  const plot = values.length === 1 ? [pts[0]!, { x: width, y: pts[0]!.y }] : pts;
-  const points = plot.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-  return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" style={{ display: "block" }}>
-      <polyline points={points} fill="none" stroke={props.color ?? "var(--ds-accent)"} strokeWidth="1.4" strokeLinejoin="round" />
-    </svg>
-  );
-}
+export { RadialMeterChart, MicroSparkline } from "./micro.js";

@@ -137,6 +137,28 @@ export function registerTools(server: McpServer, userId: string, token = "") {
       }),
   );
 
+  server.tool("list_pending_skills", "List uploaded skills waiting for marketplace approval.", {}, async () =>
+    run("/v1/admin/skills/pending"),
+  );
+
+  server.tool(
+    "approve_skill",
+    "Publish a pending uploaded skill to the public catalogue.",
+    { id: z.string() },
+    async ({ id }) => run(`/v1/admin/skills/${encodeURIComponent(id)}/approve`, { method: "POST" }),
+  );
+
+  server.tool(
+    "reject_skill",
+    "Reject a pending uploaded skill. It stays private.",
+    { id: z.string(), reason: z.string().optional() },
+    async ({ id, reason }) =>
+      run(`/v1/admin/skills/${encodeURIComponent(id)}/reject`, {
+        method: "POST",
+        body: { reason: reason ?? "" },
+      }),
+  );
+
   void userId;
 }
 
@@ -160,4 +182,7 @@ export const TOOL_EXAMPLES: Record<string, Record<string, unknown>> = {
   },
   list_region_migrations: { userId: "usr_example" },
   migrate_user_region: { userId: "usr_example", toRegionId: "local", reason: "example" },
+  list_pending_skills: {},
+  approve_skill: { id: "skl_example" },
+  reject_skill: { id: "skl_example", reason: "not suitable" },
 };

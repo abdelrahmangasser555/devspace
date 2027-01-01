@@ -1,0 +1,16 @@
+# Example PVC used by kubeconform. Render user id before apply in production.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: user-example-workspaces
+  namespace: devspace
+  labels:
+    devspace.io/user: example
+    devspace.io/volume: workspaces
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: devspace-workspaces
+  resources:
+    requests:
+      storage: 10Gi

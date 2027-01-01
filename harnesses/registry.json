@@ -7,20 +7,6 @@
       "packageName": "@devspace/harness-test-echo",
       "dir": "harnesses/test-echo",
       "port": 3100,
-      "currentVersion": "0.1.0",
-      "previousVersion": null,
-      "versions": [
-        {
-          "version": "0.1.0",
-          "notes": "releases/0.1.0.md"
-        }
-      ]
-    },
-    {
-      "id": "admin-control",
-      "packageName": "@devspace/harness-admin-control",
-      "dir": "harnesses/admin-control",
-      "port": 3101,
       "currentVersion": "0.1.1",
       "previousVersion": "0.1.0",
       "versions": [
@@ -35,10 +21,180 @@
       ]
     },
     {
+      "id": "admin-control",
+      "packageName": "@devspace/harness-admin-control",
+      "dir": "harnesses/admin-control",
+      "port": 3101,
+      "currentVersion": "0.2.1",
+      "previousVersion": "0.1.1",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "notes": "releases/0.1.0.md"
+        },
+        {
+          "version": "0.1.1",
+          "notes": "releases/0.1.1.md"
+        },
+        {
+          "version": "0.2.0",
+          "notes": "releases/0.2.0.md"
+        },
+        {
+          "version": "0.2.1",
+          "notes": "releases/0.2.1.md"
+        }
+      ]
+    },
+    {
       "id": "servers-ops",
       "packageName": "@devspace/harness-servers-ops",
       "dir": "harnesses/servers-ops",
       "port": 3102,
+      "currentVersion": "0.1.1",
+      "previousVersion": "0.1.0",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "notes": "releases/0.1.0.md"
+        },
+        {
+          "version": "0.1.1",
+          "notes": "releases/0.1.1.md"
+        }
+      ]
+    },
+    {
+      "id": "skills",
+      "packageName": "@devspace/harness-skills",
+      "dir": "harnesses/skills",
+      "port": 3104,
+      "currentVersion": "0.1.0",
+      "previousVersion": null,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "notes": "releases/0.1.0.md"
+        }
+      ]
+    },
+    {
+      "id": "brain",
+      "packageName": "@devspace/harness-brain",
+      "dir": "harnesses/brain",
+      "port": 3105,
+      "currentVersion": "0.1.0",
+      "previousVersion": null,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "notes": "releases/0.1.0.md"
+        }
+      ]
+    },
+    {
+      "id": "video",
+      "packageName": "@devspace/harness-video",
+      "dir": "harnesses/video",
+      "port": 3106,
+      "currentVersion": "0.1.0",
+      "previousVersion": null,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "notes": "releases/0.1.0.md"
+        }
+      ]
+    },
+    {
+      "id": "presentations",
+      "packageName": "@devspace/harness-presentations",
+      "dir": "harnesses/presentations",
+      "port": 3107,
+      "currentVersion": "0.1.0",
+      "previousVersion": null,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "notes": "releases/0.1.0.md"
+        }
+      ]
+    },
+    {
+      "id": "finance",
+      "packageName": "@devspace/harness-finance",
+      "dir": "harnesses/finance",
+      "port": 3108,
+      "currentVersion": "0.1.0",
+      "previousVersion": null,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "notes": "releases/0.1.0.md"
+        }
+      ]
+    },
+    {
+      "id": "documents",
+      "packageName": "@devspace/harness-documents",
+      "dir": "harnesses/documents",
+      "port": 3109,
+      "currentVersion": "0.1.0",
+      "previousVersion": null,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "notes": "releases/0.1.0.md"
+        }
+      ]
+    },
+    {
+      "id": "diagrams",
+      "packageName": "@devspace/harness-diagrams",
+      "dir": "harnesses/diagrams",
+      "port": 3110,
+      "currentVersion": "0.1.0",
+      "previousVersion": null,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "notes": "releases/0.1.0.md"
+        }
+      ]
+    },
+    {
+      "id": "data",
+      "packageName": "@devspace/harness-data",
+      "dir": "harnesses/data",
+      "port": 3111,
+      "currentVersion": "0.1.0",
+      "previousVersion": null,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "notes": "releases/0.1.0.md"
+        }
+      ]
+    },
+    {
+      "id": "images",
+      "packageName": "@devspace/harness-images",
+      "dir": "harnesses/images",
+      "port": 3112,
+      "currentVersion": "0.1.0",
+      "previousVersion": null,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "notes": "releases/0.1.0.md"
+        }
+      ]
+    },
+    {
+      "id": "audio",
+      "packageName": "@devspace/harness-audio",
+      "dir": "harnesses/audio",
+      "port": 3113,
       "currentVersion": "0.1.0",
       "previousVersion": null,
       "versions": [

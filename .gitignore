@@ -6,6 +6,9 @@ coverage/
 *.log
 .env
 .env.local
+.env.k3s
+deploy/k3s/.work/
+deploy/k3s/.work-check/
 .DS_Store
 .turbo/
 apps/ai-proxy/ai-proxy
@@ -23,3 +26,8 @@ apps/admin-desktop/src-tauri/gen/
 apps/admin-desktop/src-tauri/target/
 apps/dev-box/src-tauri/gen/
 apps/dev-box/src-tauri/target/
+docs/releases/current.json
+docs/releases/sbom.cdx.json
+docs/releases/licenses-report.json
+docs/releases/image-sizes.txt
+docs/releases/manifest-*.json

@@ -5,13 +5,20 @@
   "packageManager": "pnpm@10.15.0",
   "pnpm": {
     "onlyBuiltDependencies": [
-      "esbuild"
-    ]
+      "esbuild",
+      "sharp",
+      "@napi-rs/canvas"
+    ],
+    "overrides": {
+      "unzipper": "0.12.5"
+    }
   },
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:ui": "node scripts/dev.mjs --ui",
+    "dev:all": "node scripts/dev.mjs --ui",
     "open": "node scripts/dev.mjs --ui",
+    "deploy:k3s": "bash scripts/devspace-k3s.sh",
     "setup:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/windows/setup.ps1",
     "dev-box:web": "pnpm --filter @devspace/dev-box dev",
     "admin:web": "pnpm --filter @devspace/admin-desktop dev",
@@ -26,17 +33,34 @@
     "version:check": "node scripts/version.mjs check",
     "version:bump": "node scripts/version.mjs bump",
     "e2e": "bash scripts/e2e.sh",
+    "test:skills-ui": "node scripts/skills-ui-test.mjs",
+    "test:brain-ui": "node scripts/brain-ui-test.mjs",
+    "test:studio-ui": "node scripts/studio-ui-test.mjs",
+    "test:ui-a11y": "node scripts/ui-a11y-test.mjs",
+    "test:ux": "node scripts/ux-test.mjs",
     "perf:check": "node scripts/perf/check-desktop-perf.mjs",
     "build": "pnpm -r --if-present build && (cd apps/ai-proxy && go build -o bin/ai-proxy ./cmd/ai-proxy)",
+    "node:build": "pnpm --filter @devspace/api --filter @devspace/mcp-gateway --filter @devspace/cloud --filter @devspace/mock-cliproxy --filter @devspace/studio-kit --filter \"./harnesses/*\" build",
     "harness:create": "node scripts/create-harness.mjs",
     "harness:check": "pnpm exec tsx scripts/check-harnesses.mjs",
     "mcp:config": "pnpm exec tsx scripts/generate-mcp-config.mjs",
     "harness:connect": "pnpm exec tsx scripts/harness-connect.mjs",
     "admin:dev": "pnpm --filter @devspace/admin-desktop tauri:dev",
-    "dev-box:dev": "pnpm --filter @devspace/dev-box tauri:dev"
+    "dev-box:dev": "pnpm --filter @devspace/dev-box tauri:dev",
+    "test:launcher-ui": "node scripts/launcher-ui-test.mjs",
+    "release:manifest": "pnpm exec tsx scripts/release/generate-manifest.mjs",
+    "release:verify": "pnpm exec tsx scripts/release/verify-manifest.mjs",
+    "release:licenses": "node scripts/release/licenses.mjs",
+    "release:sbom": "node scripts/release/sbom.mjs",
+    "workspace:doctor": "tsx packages/workspace/src/cli.ts",
+    "test:extra-harnesses-ui": "node scripts/extra-harnesses-ui-test.mjs",
+    "test:admin-phase16": "node scripts/admin-phase16-test.mjs",
+    "test:marketplace-ui": "node scripts/marketplace-ui-test.mjs"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "husky": "^9.1.7",
+    "esbuild": "^0.25.12",
     "playwright": "^1.55.0",
     "tsx": "^4.20.3"
   }

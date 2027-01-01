@@ -1,0 +1,4 @@
+# DevSpace platform-manifest Ed25519 public key (raw 32-byte, base64).
+# Matching private key is not in git. Set DEVSPACE_RELEASE_PRIVATE_KEY in CI.
+# This development key is a placeholder; production must generate a new pair.
+Ak0NEZPn+knLjO+hPXVHkjcuuwaX25cwsa4ymApZnXQ=

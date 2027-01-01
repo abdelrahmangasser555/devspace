@@ -1,0 +1,151 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devspace-api
+  namespace: devspace
+  labels:
+    app: devspace-api
+    app.kubernetes.io/name: devspace-api
+    app.kubernetes.io/part-of: devspace
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: devspace-api
+  template:
+    metadata:
+      labels:
+        app: devspace-api
+        app.kubernetes.io/part-of: devspace
+    spec:
+      serviceAccountName: devspace-api
+      automountServiceAccountToken: true
+      containers:
+        - name: api
+          image: ghcr.io/abdelrahmangasser555/devspace-api:0.1.0
+          imagePullPolicy: IfNotPresent
+          workingDir: /repo/apps/api
+          command:
+            - node
+            - --max-old-space-size=96
+            - --max-semi-space-size=4
+            - dist/index.js
+          ports:
+            - name: http
+              containerPort: 3001
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: API_PORT
+              value: "3001"
+            - name: LAUNCHER_EXECUTOR
+              value: k8s
+            - name: LAUNCHER_NAMESPACE
+              value: devspace
+            - name: LAUNCHER_STORAGE_CLASS
+              value: devspace-workspaces
+            - name: LAUNCHER_PVC_SIZE
+              value: 4Gi
+            - name: LAUNCHER_POD_MEMORY_REQUEST
+              value: 128Mi
+            - name: LAUNCHER_POD_MEMORY_LIMIT
+              value: 512Mi
+            - name: LAUNCHER_K8S_USE_FIXTURE
+              value: "0"
+            - name: LAUNCHER_APP_VHOST
+              value: "1"
+            - name: DEVSPACE_DOMAIN
+              value: devspace.lan
+            - name: LAUNCHER_READY_MS
+              value: "180000"
+            - name: LAUNCHER_K8S_WAIT_MS
+              value: "180000"
+            - name: LAUNCHER_API_INTERNAL_URL
+              value: http://devspace-api:3001
+            - name: LAUNCHER_MCP_INTERNAL_URL
+              value: http://devspace-mcp-gateway:3200/mcp
+            - name: LAUNCHER_PROXY_INTERNAL_URL
+              value: http://devspace-ai-proxy:8080
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: devspace-api
+                  key: DATABASE_URL
+            - name: BETTER_AUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: devspace-api
+                  key: BETTER_AUTH_SECRET
+            - name: BETTER_AUTH_URL
+              valueFrom:
+                secretKeyRef:
+                  name: devspace-api
+                  key: BETTER_AUTH_URL
+            - name: GATEWAY_INTERNAL_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: devspace-api
+                  key: GATEWAY_INTERNAL_SECRET
+            - name: CONNECTIONS_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: devspace-api
+                  key: CONNECTIONS_ENCRYPTION_KEY
+            - name: ADMIN_ORIGIN
+              valueFrom:
+                secretKeyRef:
+                  name: devspace-api
+                  key: ADMIN_ORIGIN
+            - name: DEVELOPER_ORIGIN
+              valueFrom:
+                secretKeyRef:
+                  name: devspace-api
+                  key: DEVELOPER_ORIGIN
+            - name: CORS_ORIGINS
+              valueFrom:
+                secretKeyRef:
+                  name: devspace-api
+                  key: CORS_ORIGINS
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: devspace-api
+                  key: REDIS_URL
+                  optional: true
+            - name: DB_POOL_MAX
+              value: "10"
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 8
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: "100m"
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 192Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: devspace-api
+  namespace: devspace
+  labels:
+    app: devspace-api
+    app.kubernetes.io/part-of: devspace
+spec:
+  selector:
+    app: devspace-api
+  ports:
+    - name: http
+      port: 3001
+      targetPort: http

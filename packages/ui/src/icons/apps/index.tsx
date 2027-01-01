@@ -38,7 +38,7 @@ export function DevsistLogo(props: AppLogoProps) {
     <DevsistBlobatar
       size={props.size ?? 48}
       accentColor={color}
-      animate={props.themeMode === "gaming" || !props.themeMode ? "hover" : "always"}
+      animate={undefined}
       hoverAngry
       className={props.className}
       title={props.title ?? "Devsist"}
@@ -49,6 +49,36 @@ export function DevsistLogo(props: AppLogoProps) {
 export const OpenBotLogo = DevsistLogo;
 export function ExplorerLogo(props: AppLogoProps) {
   return <ThemedLogo id="explorer" logo={props} />;
+}
+export function SkillsLogo(props: AppLogoProps) {
+  return <ThemedLogo id="skills" logo={props} />;
+}
+export function BrainLogo(props: AppLogoProps) {
+  return <ThemedLogo id="brain" logo={props} />;
+}
+export function VideoLogo(props: AppLogoProps) {
+  return <ThemedLogo id="video" logo={props} />;
+}
+export function PresentationsLogo(props: AppLogoProps) {
+  return <ThemedLogo id="presentations" logo={props} />;
+}
+export function FinanceLogo(props: AppLogoProps) {
+  return <ThemedLogo id="finance" logo={props} />;
+}
+export function DocumentsLogo(props: AppLogoProps) {
+  return <ThemedLogo id="documents" logo={props} />;
+}
+export function DiagramsLogo(props: AppLogoProps) {
+  return <ThemedLogo id="diagrams" logo={props} />;
+}
+export function DataLogo(props: AppLogoProps) {
+  return <ThemedLogo id="data" logo={props} />;
+}
+export function ImagesLogo(props: AppLogoProps) {
+  return <ThemedLogo id="images" logo={props} />;
+}
+export function AudioLogo(props: AppLogoProps) {
+  return <ThemedLogo id="audio" logo={props} />;
 }
 export function ConnectionsLogo(props: AppLogoProps) {
   return <ThemedLogo id="connections" logo={props} />;
@@ -77,6 +107,16 @@ export const APP_LOGOS = {
   devsist: DevsistLogo,
   openbot: DevsistLogo,
   explorer: ExplorerLogo,
+  skills: SkillsLogo,
+  brain: BrainLogo,
+  video: VideoLogo,
+  presentations: PresentationsLogo,
+  finance: FinanceLogo,
+  documents: DocumentsLogo,
+  diagrams: DiagramsLogo,
+  data: DataLogo,
+  images: ImagesLogo,
+  audio: AudioLogo,
   connections: ConnectionsLogo,
   usage: UsageLogo,
   settings: SettingsLogo,

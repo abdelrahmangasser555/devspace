@@ -1,0 +1,31 @@
+{
+  "id": "diagrams",
+  "name": "Diagrams",
+  "version": "0.1.0",
+  "minPlatformVersion": "0.1.0",
+  "requiredPermissions": [
+    "devbox.view"
+  ],
+  "features": [
+    {
+      "id": "compose",
+      "name": "Compose",
+      "tools": [
+        "diagrams_create",
+        "diagrams_list",
+        "diagrams_get",
+        "diagrams_validate",
+        "diagrams_from_data"
+      ]
+    },
+    {
+      "id": "render",
+      "name": "Render",
+      "tools": [
+        "diagrams_render",
+        "diagrams_job_status",
+        "diagrams_job_cancel"
+      ]
+    }
+  ]
+}

@@ -1,11 +1,11 @@
 import http from "node:http";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { requireDevspaceAuth } from "./index.js";
+import { readBearer, requireDevspaceAuth } from "./index.js";
 
 export { McpServer, StreamableHTTPServerTransport };
 
-export type HarnessToolRegistrar = (server: McpServer, userId: string) => void;
+export type HarnessToolRegistrar = (server: McpServer, userId: string, token?: string) => void;
 
 export function createHarnessMcpServer(name: string, version: string): McpServer {
   return new McpServer({ name, version });
@@ -45,9 +45,14 @@ async function handleHarnessRequest(
   res: http.ServerResponse,
 ): Promise<void> {
     const url = new URL(req.url ?? "/", `http://127.0.0.1:${options.port}`);
-    if (url.pathname === "/health") {
+    if (url.pathname === "/health" || url.pathname === "/ready") {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ ok: true, service: options.service }));
+      return;
+    }
+    if (url.pathname === "/metrics") {
+      res.writeHead(200, { "content-type": "text/plain; version=0.0.4" });
+      res.end(`# TYPE devspace_http_inflight gauge\ndevspace_http_inflight 0\n`);
       return;
     }
     if (url.pathname !== "/mcp") {
@@ -75,7 +80,7 @@ async function handleHarnessRequest(
     }
 
     const server = new McpServer({ name: options.name, version: options.version });
-    options.register(server, identity.userId);
+    options.register(server, identity.userId, readBearer(req) ?? "");
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on("close", () => {
       void transport.close();

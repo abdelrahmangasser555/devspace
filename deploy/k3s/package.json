@@ -1,0 +1,11 @@
+{
+  "name": "@devspace/k3s",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test check.test.mjs && node kustomize-check.mjs && node render-harnesses.mjs --check",
+    "lint": "node --test check.test.mjs && node kustomize-check.mjs && node render-harnesses.mjs --check",
+    "render": "node render-harnesses.mjs"
+  }
+}

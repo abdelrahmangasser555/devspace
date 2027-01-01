@@ -19,6 +19,16 @@ export type LogoId =
   | "openbot"
   | "explorer"
   | "connections"
+  | "skills"
+  | "brain"
+  | "video"
+  | "presentations"
+  | "finance"
+  | "documents"
+  | "diagrams"
+  | "data"
+  | "images"
+  | "audio"
   | "usage"
   | "settings"
   | "users"
@@ -107,6 +117,94 @@ function Glyph({ id, p }: { id: LogoId; p: Pen }) {
           <path d="M 12 16.5 H 19.5 L 22 19.5 H 36 V 24 H 12 Z" stroke={p.ink} strokeWidth={p.w} {...fill(p.fillC, 0.5)} />
           <path d="M 12 22.5 H 36.5 L 34 33.5 H 14 Z" stroke={p.ink} strokeWidth={p.w} {...fill(p.fillC, 0.28)} />
           <path d="M 18 27.5 H 27" stroke={p.accent} strokeWidth={p.w} />
+        </g>
+      );
+    case "skills":
+      return (
+        <g {...S}>
+          <path d="M 16.5 13 H 33.5 V 29.5" stroke={p.soft} strokeWidth={p.w - 0.25} {...fill(p.fillB, 0.28)} />
+          <rect x="12.5" y="16.5" width="18" height="19" rx={sketch ? 1.2 : 2.2} stroke={p.ink} strokeWidth={p.w} {...fill(p.fillA, 0.34)} />
+          <path d="M 21.5 21 L 23.1 24.4 L 26.5 26 L 23.1 27.6 L 21.5 31 L 19.9 27.6 L 16.5 26 L 19.9 24.4 Z" stroke={p.accent} strokeWidth={p.w - 0.2} fill={sketch ? p.fillC : p.accent} fillOpacity={sketch ? 0.55 : 0.22} />
+        </g>
+      );
+    case "brain":
+      return (
+        <g {...S}>
+          <path d="M 12.5 16 H 20 L 22.2 18.6 H 35.5 V 33.5 H 12.5 Z" stroke={p.ink} strokeWidth={p.w} {...fill(p.fillA, 0.34)} />
+          <path d="M 18.5 27.5 L 24 22.5 L 29.5 27.5 M 18.5 27.5 H 29.5" stroke={p.accent} strokeWidth={p.w - 0.3} />
+          <circle cx="24" cy="22.5" r="2.2" stroke={p.accent} strokeWidth={p.w - 0.3} fill={sketch ? p.fillC : p.accent} fillOpacity={sketch ? 0.65 : 0.35} />
+          <circle cx="18.5" cy="27.5" r="2" stroke={p.ink} strokeWidth={p.w - 0.3} {...fill(p.fillB, 0.6)} />
+          <circle cx="29.5" cy="27.5" r="2" stroke={p.ink} strokeWidth={p.w - 0.3} {...fill(p.fillC, 0.6)} />
+        </g>
+      );
+    case "video":
+      return (
+        <g {...S}>
+          <rect x="12" y="15.5" width="24" height="17" rx={sketch ? 1.4 : 2.4} stroke={p.ink} strokeWidth={p.w} {...fill(p.fillA, 0.34)} />
+          <path d="M 16 15.5 V 32.5 M 32 15.5 V 32.5" stroke={p.soft} strokeWidth={p.w - 0.5} />
+          <path d="M 21.5 20.5 L 28.5 24 L 21.5 27.5 Z" stroke={p.accent} strokeWidth={p.w - 0.2} fill={sketch ? p.fillC : p.accent} fillOpacity={sketch ? 0.62 : 0.28} />
+        </g>
+      );
+    case "presentations":
+      return (
+        <g {...S}>
+          <rect x="12" y="14.5" width="24" height="15.5" rx={sketch ? 1.2 : 2.2} stroke={p.ink} strokeWidth={p.w} {...fill(p.fillB, 0.34)} />
+          <path d="M 24 30 V 35.5 M 18.5 35.5 L 24 32.5 L 29.5 35.5" stroke={p.soft} strokeWidth={p.w - 0.2} />
+          <path d="M 16.5 20 H 25.5 M 16.5 24.5 H 22" stroke={p.accent} strokeWidth={p.w} />
+          <circle cx="30" cy="22.5" r="2.6" stroke={p.accent} strokeWidth={p.w - 0.3} fill={sketch ? p.fillC : p.accent} fillOpacity={sketch ? 0.55 : 0.24} />
+        </g>
+      );
+    case "finance":
+      return (
+        <g {...S}>
+          <path d="M 13 33.5 H 35" stroke={p.soft} strokeWidth={p.w - 0.3} />
+          <path d="M 15.5 33.5 V 26.5 M 21.5 33.5 V 22.5 M 27.5 33.5 V 25 M 33 33.5 V 17" stroke={p.ink} strokeWidth={p.w + 0.8} strokeLinecap={sketch ? "round" : "butt"} />
+          <path d="M 14.5 22.5 L 21 17.5 L 27 20 L 34 13.5" stroke={p.accent} strokeWidth={p.w} />
+          <path d="M 30.2 13.5 H 34 V 17.3" stroke={p.accent} strokeWidth={p.w - 0.2} />
+        </g>
+      );
+    case "documents":
+      return (
+        <g {...S}>
+          <path d="M 15 13.5 H 27.5 L 33 19 V 34.5 H 15 Z" stroke={p.ink} strokeWidth={p.w} {...fill(p.fillA, 0.34)} />
+          <path d="M 27.5 13.5 V 19 H 33" stroke={p.accent} strokeWidth={p.w - 0.2} />
+          <path d="M 18.5 23 H 29.5 M 18.5 27 H 29.5 M 18.5 31 H 24.5" stroke={p.soft} strokeWidth={p.w - 0.3} />
+        </g>
+      );
+    case "diagrams":
+      return (
+        <g {...S}>
+          <rect x="13" y="13.5" width="9" height="6.5" rx={sketch ? 0.9 : 1.6} stroke={p.ink} strokeWidth={p.w} {...fill(p.fillB, 0.36)} />
+          <rect x="26" y="13.5" width="9" height="6.5" rx={sketch ? 0.9 : 1.6} stroke={p.ink} strokeWidth={p.w} {...fill(p.fillA, 0.36)} />
+          <rect x="19.5" y="28" width="9" height="6.5" rx={sketch ? 0.9 : 1.6} stroke={p.accent} strokeWidth={p.w} {...fill(p.fillC, 0.42)} />
+          <path d="M 17.5 20 V 24 H 30.5 V 20 M 24 24 V 28" stroke={p.soft} strokeWidth={p.w - 0.2} />
+        </g>
+      );
+    case "data":
+      return (
+        <g {...S}>
+          <rect x="13" y="14" width="22" height="20" rx={sketch ? 1.1 : 2} stroke={p.ink} strokeWidth={p.w} {...fill(p.fillA, 0.3)} />
+          <path d="M 13 20 H 35 M 13 27 H 35 M 21 20 V 34" stroke={p.soft} strokeWidth={p.w - 0.3} />
+          <path d="M 16 17 H 25" stroke={p.accent} strokeWidth={p.w} />
+          <circle cx="31" cy="17" r="1.4" fill={p.accent} stroke="none" />
+        </g>
+      );
+    case "images":
+      return (
+        <g {...S}>
+          <rect x="13" y="14.5" width="22" height="19" rx={sketch ? 1.2 : 2.2} stroke={p.ink} strokeWidth={p.w} {...fill(p.fillB, 0.32)} />
+          <circle cx="19.5" cy="20.5" r="2.2" stroke={p.accent} strokeWidth={p.w - 0.3} fill={sketch ? p.fillC : p.accent} fillOpacity={0.45} />
+          <path d="M 14 31.5 L 21.5 24.5 L 26.5 29 L 30 25.5 L 34 31.5" stroke={p.ink} strokeWidth={p.w - 0.2} />
+        </g>
+      );
+    case "audio":
+      return (
+        <g {...S}>
+          <path d="M 14.5 21 V 27" stroke={p.soft} strokeWidth={p.w + 0.4} />
+          <path d="M 19.2 17 V 31" stroke={p.ink} strokeWidth={p.w + 0.4} />
+          <path d="M 24 13.5 V 34.5" stroke={p.accent} strokeWidth={p.w + 0.6} />
+          <path d="M 28.8 18 V 30" stroke={p.ink} strokeWidth={p.w + 0.4} />
+          <path d="M 33.5 21 V 27" stroke={p.soft} strokeWidth={p.w + 0.4} />
         </g>
       );
     case "connections":

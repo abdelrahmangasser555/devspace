@@ -43,7 +43,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Linux desktop libraries
-        run: sudo apt-get update && sudo apt-get install -y jq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+        run: sudo apt-get update && sudo apt-get install -y jq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev ffmpeg fonts-dejavu-core
       - uses: pnpm/action-setup@v4
         with:
           version: 10.15.0
@@ -69,6 +69,8 @@ jobs:
         run: |
           pnpm --filter @devspace/db migrate
           pnpm --filter @devspace/api create-admin
+      - name: Build compiled Node services
+        run: pnpm node:build
       - name: End-to-end slice
         run: |
           pnpm --filter @devspace/mock-cliproxy start >/tmp/mock.log 2>&1 &
@@ -88,7 +90,13 @@ jobs:
         run: pnpm --filter @devspace/admin-desktop build && pnpm --filter @devspace/dev-box build && cargo build -p devspace-admin -p devspace-dev-box
       - name: Desktop performance regression
         run: |
-          pnpm --filter @devspace/api start >/tmp/api-perf.log 2>&1 &
+          mkdir -p /tmp/ci-skills-ws
+          export DEVSPACE_WORKSPACE_ROOT=/tmp/ci-skills-ws
+          # The end-to-end step leaves the API on :3001 with the default workspace root.
+          fuser -k 3001/tcp >/dev/null 2>&1 || true
+          sleep 1
+          # The launcher UI test exercises the deterministic external-app fixtures.
+          DEVSPACE_LAUNCHER_FIXTURE=1 pnpm --filter @devspace/api start >/tmp/api-perf.log 2>&1 &
           pnpm --filter @devspace/dev-box exec vite preview --host 127.0.0.1 --port 1421 >/tmp/preview.log 2>&1 &
           for i in $(seq 1 45); do
             if curl -fsS http://127.0.0.1:3001/health >/dev/null && curl -fsS http://127.0.0.1:1421/ >/dev/null; then
@@ -100,3 +108,18 @@ jobs:
           curl -fsS http://127.0.0.1:1421/
           pnpm exec playwright install chromium
           node scripts/perf/check-desktop-perf.mjs --skip-build
+          pnpm --filter @devspace/admin-desktop exec vite preview --host 127.0.0.1 --port 1420 >/tmp/admin-preview.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:1420/ >/dev/null; then break; fi
+            sleep 1
+          done
+          DEVSPACE_WORKSPACE_ROOT=/tmp/ci-skills-ws node scripts/skills-ui-test.mjs
+          DEVSPACE_WORKSPACE_ROOT=/tmp/ci-skills-ws node scripts/brain-ui-test.mjs
+          DEVSPACE_WORKSPACE_ROOT=/tmp/ci-skills-ws node scripts/studio-ui-test.mjs
+          # Port 1451, the test's local default, is not started or allowed by CORS in CI.
+          # Use the Dev Box preview and API that this job already started and checked.
+          curl -fsS --retry 5 --retry-connrefused --retry-delay 1 http://127.0.0.1:1421/ >/dev/null
+          curl -fsS --retry 5 --retry-connrefused --retry-delay 1 http://127.0.0.1:3001/health >/dev/null
+          DEVSPACE_WORKSPACE_ROOT=/tmp/ci-skills-ws DEVBOX_URL=http://127.0.0.1:1421 DEVSPACE_API_URL=http://127.0.0.1:3001 node scripts/launcher-ui-test.mjs
+          node scripts/ui-a11y-test.mjs
+          node scripts/ux-test.mjs

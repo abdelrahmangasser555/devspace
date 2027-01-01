@@ -1,0 +1,113 @@
+name: Windows installer
+
+# Phase 12: build real NSIS + MSI installers for the Dev Box (and Admin Desktop)
+# on windows-latest, smoke test the NSIS install, and upload the installers.
+# Signing is optional: without TAURI_SIGNING_PRIVATE_KEY the build produces
+# unsigned installers and still succeeds (scripts/tauri-build.mjs).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [intensive-work-12-packaged]
+    paths:
+      - ".github/workflows/windows-installer.yml"
+      - "scripts/tauri-build.mjs"
+      - "apps/dev-box/**"
+      - "apps/admin-desktop/**"
+      - "packages/**"
+      - "crates/**"
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            apps/dev-box/src-tauri -> target
+            apps/admin-desktop/src-tauri -> target
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Signing mode
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then echo "Signing key present: updater artifacts will be signed."; else echo "No signing key: building unsigned installers."; fi
+      - name: Build installers
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          pnpm --filter @devspace/dev-box tauri:build --bundles nsis,msi
+          pnpm --filter @devspace/admin-desktop tauri:build --bundles nsis,msi
+      - name: List installers
+        shell: pwsh
+        run: |
+          Get-ChildItem -Recurse -Path target/release/bundle, apps/*/src-tauri/target/release/bundle -Include *.exe, *.msi -ErrorAction SilentlyContinue |
+            Select-Object FullName, @{n='MiB';e={[math]::Round($_.Length/1MB,2)}} | Format-Table -AutoSize | Out-String -Width 300
+      - name: Smoke test Dev Box NSIS install
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem -Recurse -Filter '*-setup.exe' -Path target/release/bundle/nsis, apps/dev-box/src-tauri/target/release/bundle/nsis -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -like 'DevSpace Dev Box*' } | Select-Object -First 1
+          if (-not $setup) { throw 'Dev Box NSIS installer not found' }
+          Write-Host "Installing $($setup.FullName) ($([math]::Round($setup.Length/1MB,2)) MiB)"
+          $p = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer exited with $($p.ExitCode)" }
+          $candidates = @(
+            "$env:LOCALAPPDATA\DevSpace Dev Box\devspace-dev-box.exe",
+            "$env:LOCALAPPDATA\Programs\DevSpace Dev Box\devspace-dev-box.exe",
+            "$env:ProgramFiles\DevSpace Dev Box\devspace-dev-box.exe"
+          )
+          $exe = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $exe) {
+            Get-ChildItem -Recurse -Filter 'devspace-dev-box.exe' -Path $env:LOCALAPPDATA, $env:ProgramFiles -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
+            throw 'Installed devspace-dev-box.exe not found'
+          }
+          Write-Host "Installed at $exe"
+          $proto = Get-Item 'Registry::HKEY_CURRENT_USER\Software\Classes\devspace' -ErrorAction SilentlyContinue
+          Write-Host "devspace:// protocol registered: $([bool]$proto)"
+          $app = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 20
+          $app.Refresh()
+          if ($app.HasExited) { throw "Dev Box exited early with code $($app.ExitCode)" }
+          $wv = Get-Process -Name 'msedgewebview2' -ErrorAction SilentlyContinue
+          Write-Host "Dev Box running pid=$($app.Id) responding=$($app.Responding) mainWindowTitle='$($app.MainWindowTitle)' workingSetMiB=$([math]::Round($app.WorkingSet64/1MB,1)) webview2Processes=$(@($wv).Count)"
+          if (-not $app.Responding) { throw 'Dev Box is not responding' }
+          if (@($wv).Count -lt 1) { throw 'No WebView2 process started' }
+          Stop-Process -Id $app.Id -Force
+          Start-Sleep -Seconds 2
+          $uninst = Join-Path (Split-Path $exe) 'uninstall.exe'
+          if (Test-Path $uninst) {
+            Start-Process -FilePath $uninst -ArgumentList '/S' -Wait
+            Start-Sleep -Seconds 3
+            Write-Host "Uninstalled; exe still present: $(Test-Path $exe)"
+          }
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installers
+          if-no-files-found: error
+          path: |
+            target/release/bundle/nsis/*
+            target/release/bundle/msi/*
+            apps/dev-box/src-tauri/target/release/bundle/nsis/*
+            apps/dev-box/src-tauri/target/release/bundle/msi/*
+            apps/admin-desktop/src-tauri/target/release/bundle/nsis/*
+            apps/admin-desktop/src-tauri/target/release/bundle/msi/*

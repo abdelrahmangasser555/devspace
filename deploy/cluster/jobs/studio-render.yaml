@@ -1,0 +1,75 @@
+# On-demand Kata Job template for studio renders. The API fills
+# metadata.name, nodeSelector, subPaths, image, and activeDeadlineSeconds.
+# No DevSpace token. Deny-egress NetworkPolicy is studio-networkpolicy.yaml.
+#
+# Worker image (deploy/cluster/jobs/studio-worker.Dockerfile) must include:
+#   ffmpeg, fonts-dejavu-core, libreoffice-impress (soffice --headless PPTX→PDF),
+#   chromium (marp-cli PDF). Missing soffice returns unsupported_conversion.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: studio-render-example
+  namespace: devspace
+  labels:
+    app: studio-render
+spec:
+  ttlSecondsAfterFinished: 120
+  backoffLimit: 1
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app: studio-render
+    spec:
+      runtimeClassName: kata
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: roushdy-pc-1
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: render
+          image: devspace/studio-worker:0.1.0
+          imagePullPolicy: IfNotPresent
+          command: ["node", "--max-old-space-size=192", "--max-semi-space-size=8", "/app/dist/worker.js"]
+          args: ["/job/job.json"]
+          resources:
+            requests:
+              cpu: "250m"
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: job
+              mountPath: /job
+              readOnly: true
+            - name: workspaces
+              mountPath: /output
+              subPath: .devspace/studio/cache/out
+              readOnly: false
+            - name: workspaces
+              mountPath: /inputs/0
+              subPath: .devspace/studio/video/example/assets
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: job
+          emptyDir: {}
+        - name: workspaces
+          persistentVolumeClaim:
+            claimName: workspaces-example

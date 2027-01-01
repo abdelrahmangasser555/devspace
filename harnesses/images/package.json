@@ -1,0 +1,22 @@
+{
+  "name": "@devspace/harness-images",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "start": "node --max-old-space-size=32 --max-semi-space-size=2 dist/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "build": "node ../../scripts/build-node.mjs src/index.ts dist"
+  },
+  "dependencies": {
+    "@devspace/mcp-kit": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.30",
+    "tsx": "^4.20.3",
+    "typescript": "^5.8.3"
+  }
+}

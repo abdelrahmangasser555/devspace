@@ -1,0 +1,15 @@
+# Pinned G3 Code / Devsist image tags and git refs. Values are replaced at `up`
+# from .env.k3s / docs/releases/compatibility.json. Pods stay on-demand.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: devspace-fork-images
+  namespace: devspace
+  labels:
+    app.kubernetes.io/part-of: devspace
+data:
+  G3_CODE_IMAGE: ghcr.io/abdelrahmangasser555/t3code:devspace
+  DEVSIST_IMAGE: ghcr.io/abdelrahmangasser555/openbot:devspace
+  G3_CODE_REF: ""
+  DEVSIST_REF: ""
+  IMAGE_TAG: "0.1.0"

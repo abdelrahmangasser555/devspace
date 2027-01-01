@@ -2,6 +2,8 @@ use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 
+pub mod release;
+
 const COOKIE_USER: &str = "session-cookie";
 const COOKIE_ORIGIN_USER: &str = "session-origin";
 const API_USER: &str = "api-base";

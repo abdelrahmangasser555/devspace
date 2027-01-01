@@ -63,13 +63,13 @@ start() {
   echo "started $name (pid $!)"
 }
 
-start mock pnpm --filter @devspace/mock-cliproxy start
-start api pnpm --filter @devspace/api start
+start mock pnpm --filter @devspace/mock-cliproxy dev
+start api pnpm --filter @devspace/api dev
 start proxy "$ROOT/apps/ai-proxy/bin/ai-proxy"
-start cloud pnpm --filter @devspace/cloud start
-start gateway pnpm --filter @devspace/mcp-gateway start
+start cloud pnpm --filter @devspace/cloud dev
+start gateway pnpm --filter @devspace/mcp-gateway dev
 while IFS=$'\t' read -r id package port; do
-  start "harness-${id}" env MCP_HARNESS_PORT="$port" API_URL="${API_URL:-http://127.0.0.1:${API_PORT:-3001}}" pnpm --filter "$package" start
+  start "harness-${id}" env MCP_HARNESS_PORT="$port" API_URL="${API_URL:-http://127.0.0.1:${API_PORT:-3001}}" pnpm --filter "$package" dev
 done < <(pnpm exec tsx -e 'import { loadRegistry } from "./packages/mcp-kit/src/index.ts"; const registry = loadRegistry(process.cwd()); for (const harness of registry.harnesses) console.log(`${harness.id}\t${harness.packageName}\t${harness.port}`);')
 
 echo

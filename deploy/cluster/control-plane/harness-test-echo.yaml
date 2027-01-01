@@ -1,0 +1,67 @@
+# Compiled test-echo harness. Image: docker build -f harnesses/Dockerfile --build-arg HARNESS=test-echo -t devspace/harness-test-echo:0.1.0 .
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devspace-harness-test-echo
+  namespace: devspace
+  labels:
+    app: devspace-harness-test-echo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: devspace-harness-test-echo
+  template:
+    metadata:
+      labels:
+        app: devspace-harness-test-echo
+    spec:
+      containers:
+        - name: harness
+          image: devspace/harness-test-echo:0.1.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - node
+            - --max-old-space-size=32
+            - --max-semi-space-size=2
+            - dist/index.js
+          ports:
+            - name: http
+              containerPort: 3100
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: MCP_HARNESS_PORT
+              value: "3100"
+            - name: API_URL
+              value: http://devspace-api.devspace.svc:3001
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: "25m"
+              memory: 48Mi
+            limits:
+              cpu: "250m"
+              memory: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: devspace-harness-test-echo
+  namespace: devspace
+spec:
+  selector:
+    app: devspace-harness-test-echo
+  ports:
+    - name: http
+      port: 3100
+      targetPort: http

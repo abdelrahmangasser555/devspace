@@ -61,7 +61,9 @@ export function DevsistBlobatar(props: DevsistBlobatarProps) {
 
   const size = props.size ?? 48;
   const expression = props.busy ? thinking : angry ? mad : idle;
-  const animate: Animate = props.animate ?? "always";
+  // Desktop icons stay still at idle and animate on hover or when busy, avoiding 16 continuous idle SVG animations
+  const isIdleIcon = !props.animate && !props.busy && !hovered && size <= 48;
+  const animate: Animate = props.animate ?? (isIdleIcon ? "hover" : "always");
 
   const palette = useMemo(
     () => ({
@@ -84,9 +86,10 @@ export function DevsistBlobatar(props: DevsistBlobatarProps) {
   return (
     <span
       className={wrapClass}
+      data-idle={isIdleIcon ? "true" : "false"}
       style={props.style}
-      onPointerEnter={props.hoverAngry ? () => setHovered(true) : undefined}
-      onPointerLeave={props.hoverAngry ? () => setHovered(false) : undefined}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
     >
       <Blobatar
         ref={gaze.ref}

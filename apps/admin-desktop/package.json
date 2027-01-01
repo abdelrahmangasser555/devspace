@@ -10,7 +10,7 @@
     "build:ui": "tsc -p tsconfig.json --noEmit && vite build",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build",
+    "tauri:build": "node ../../scripts/tauri-build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "tsc -p tsconfig.json --noEmit",
     "test": "cargo test --manifest-path src-tauri/Cargo.toml"

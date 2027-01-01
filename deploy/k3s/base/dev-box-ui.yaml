@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devspace-dev-box
+  namespace: devspace
+  labels:
+    app: devspace-dev-box
+    app.kubernetes.io/part-of: devspace
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: devspace-dev-box
+  template:
+    metadata:
+      labels:
+        app: devspace-dev-box
+        app.kubernetes.io/part-of: devspace
+    spec:
+      containers:
+        - name: nginx
+          image: ghcr.io/abdelrahmangasser555/devspace-dev-box:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 80
+          volumeMounts:
+            - name: boot
+              mountPath: /config
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: "10m"
+              memory: 16Mi
+            limits:
+              cpu: "100m"
+              memory: 32Mi
+      volumes:
+        - name: boot
+          configMap:
+            name: devspace-box-boot
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: devspace-dev-box
+  namespace: devspace
+  labels:
+    app: devspace-dev-box
+    app.kubernetes.io/part-of: devspace
+spec:
+  selector:
+    app: devspace-dev-box
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

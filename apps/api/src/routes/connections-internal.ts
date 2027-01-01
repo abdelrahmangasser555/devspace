@@ -1,5 +1,6 @@
 import type { ConnectionKind, GatewayConnectionSecret } from "@devspace/contracts";
 import { decryptSecret, gatewaySecret, readGatewaySecret, secretsEqual } from "../connections-crypto.js";
+import { loadGatewayMarketplace } from "./marketplace.js";
 import { readBearerToken, verifyDevspaceToken } from "../token-check.js";
 import type { AppContext } from "../context.js";
 
@@ -39,6 +40,16 @@ export function registerConnectionsInternalRoutes({ app, pool }: AppContext) {
         authorization,
       };
     });
-    return { userId: identity.userId, tokenId: identity.tokenId, connections };
+    const marketplace = await loadGatewayMarketplace(pool, identity.userId, identity.appId);
+    for (const connection of marketplace.connections) {
+      connections.push(connection);
+    }
+    return {
+      userId: identity.userId,
+      tokenId: identity.tokenId,
+      appId: identity.appId,
+      connections,
+      bridges: marketplace.bridges,
+    };
   });
 }

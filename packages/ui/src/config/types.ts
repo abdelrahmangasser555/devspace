@@ -1,44 +1,49 @@
-import type { ReactNode } from "react";
-
 export type DesktopSurface = "dev-box" | "admin";
 
-/**
- * A dock app. Registered once per surface; availability is governed by the
- * admin policy and then layered with the user's own preferences.
- */
+export type DesktopAppKind = "builtin" | "external";
+
+export type DockPlacement = "main" | "companion";
+
+export type WindowLayoutMode = "standard" | "wide" | "maximized";
+
+export type ReducedMotionPreference = "system" | "on" | "off";
+
+export type TextScalePreference = "default" | "large";
+
+/** Declarative definition of an app that can live on a DevSpace desktop. */
 export type DesktopAppDefinition = {
   id: string;
   name: string;
-  kind: "external" | "builtin";
-  dockPlacement: "main" | "companion";
+  kind: DesktopAppKind;
+  dockPlacement: DockPlacement;
   description: string;
-  icon: ReactNode;
-  /** Native command / app key used by the Tauri bridge for external apps. */
-  externalCommand?: string;
-  /** Admin can enable, disable, or lock this app. */
-  adminControllable: boolean;
-  /** User may pin or unpin this app. */
-  userPinnable: boolean;
-  /** Surfaces this app belongs to. Empty means both. */
+  /** Icon rendered inside the dock slot and window titlebar. */
+  icon: import("react").ReactNode;
+  /** Surfaces where this app exists. Defaults to both. */
   surfaces?: DesktopSurface[];
+  /** For external apps (G3 Code, openbot), the command or protocol to launch. */
+  externalCommand?: string;
+  /** Admin can disable this app in policy (Settings is typically false). */
+  adminControllable?: boolean;
+  /** Users can pin/unpin this app from their dock. */
+  userPinnable?: boolean;
 };
 
-/**
- * What the DevSpace admin configures for a desktop (region / fleet wide).
- * Admin decisions always govern availability.
- */
+/** What the admin controls for the workspace or user. Persisted server-side. */
 export type AdminDesktopPolicy = {
-  /** Apps the admin allows. `null` means every registered app. */
+  /** Null = all apps allowed. Otherwise allowlist of app ids. */
   enabledAppIds: string[] | null;
-  /** Apps the user cannot unpin or hide. */
+  /** Apps forced onto the dock that users cannot unpin. */
   lockedAppIds: string[];
-  /** Pinned app versions per app id (external apps). */
+  /** Pinned app versions shown in status & settings (e.g. { "g3-code": "0.14.2" }). */
   appVersions: Record<string, string>;
+  /** Arbitrary feature flags exposed to apps and the shell. */
   featureFlags: Record<string, boolean>;
-  /** Themes the user may choose from. `null` means every registered theme. */
+  /** Null = all themes allowed. */
   allowedThemeIds: string[] | null;
-  /** Forces one theme for everyone; user theme choice is ignored. */
+  /** Forces a single theme and disables the theme picker. */
   enforceThemeId: string | null;
+  /** Region / cluster badge shown in the top bar. */
   regionLabel: string;
   quotaSummary?: { label: string; remainingPercent: number } | null;
 };
@@ -61,7 +66,14 @@ export type UserDesktopPreferences = {
   /** Desktop widgets placed on the home screen. */
   /** null = never customized: the starter layout for the surface is shown. */
   widgets: DesktopWidgetInstance[] | null;
-  /** Widget ids the user has removed or never added are tracked implicitly by absence. */
+  /** Accessibility & comfort preferences. */
+  reducedMotion?: ReducedMotionPreference;
+  highContrast?: boolean;
+  textScale?: TextScalePreference;
+  /** Remembered window layout mode per app id. */
+  windowLayoutByApp?: Record<string, WindowLayoutMode>;
+  /** Whether the user has completed or dismissed the first-run welcome tour. */
+  onboardingCompleted?: boolean;
 };
 
 export type DesktopWidgetInstance = {
@@ -93,6 +105,11 @@ export type ResolvedDesktopConfig = {
   backdropPaused: boolean;
   dockSize: UserDesktopPreferences["dockSize"];
   showStatusLabels: boolean;
+  reducedMotion: ReducedMotionPreference;
+  highContrast: boolean;
+  textScale: TextScalePreference;
+  windowLayoutByApp: Record<string, WindowLayoutMode>;
+  onboardingCompleted: boolean;
   mainDockApps: ResolvedDesktopApp[];
   companionApps: ResolvedDesktopApp[];
   /** Every app the admin allows, pinned or not (for the Settings pin list). */
