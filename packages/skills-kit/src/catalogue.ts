@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,8 +11,27 @@ export type CatalogueEntry = CanonicalSkill & {
   status: "approved";
 };
 
+
+function bundledCatalogue(pkg: string, leaf: string): string | null {
+  const starts = [path.dirname(fileURLToPath(import.meta.url)), process.cwd()];
+  for (const start of starts) {
+    let dir = start;
+    for (let i = 0; i < 8; i++) {
+      const candidate = path.join(dir, "packages", pkg, "catalogue", leaf);
+      if (existsSync(candidate)) return candidate;
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+  return null;
+}
+
 function catalogueRoot(): string {
-  return path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "catalogue");
+  const beside = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "catalogue");
+  if (existsSync(beside)) return beside;
+  const found = bundledCatalogue("skills-kit", "");
+  return found ? found.replace(/\/$/, "") : beside;
 }
 
 export async function loadCatalogueFromDisk(): Promise<CatalogueEntry[]> {

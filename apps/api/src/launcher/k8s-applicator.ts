@@ -289,7 +289,9 @@ function deploymentManifest(input: {
     command: [
       "sh",
       "-c",
-      'if [ -f /etc/devspace/token ]; then install -m 600 /etc/devspace/token /tmp/devspace-token; export DEVSPACE_TOKEN_FILE=/tmp/devspace-token; fi; exec "$@"',
+      input.appId === "g3-code"
+        ? 'if [ -f /etc/devspace/token ]; then export DEVSPACE_TOKEN="$(cat /etc/devspace/token)"; unset DEVSPACE_TOKEN_FILE; fi; exec "$@"'
+        : 'if [ -f /etc/devspace/token ]; then install -m 600 /etc/devspace/token /tmp/devspace-token; export DEVSPACE_TOKEN_FILE=/tmp/devspace-token; fi; exec "$@"',
       "devspace-launch",
       ...inner.command,
       ...inner.args,
@@ -457,7 +459,13 @@ export function createK8sApplicator(config?: K8sConfig | null): K8sApplicator {
       env.DEVSPACE_AI_PROXY_URL = internalProxyUrl();
       env.DEVSPACE_MCP_CONFIG = "/etc/devspace/mcp.json";
       env.DEVSPACE_LAUNCHER_ORIGIN = publicOrigin;
-      env.DEVSPACE_TOKEN_FILE = "/tmp/devspace-token";
+      if (input.appId === "g3-code") {
+        delete env.DEVSPACE_TOKEN_FILE;
+        if (input.ticket?.trim()) env.DEVSPACE_TOKEN = input.ticket.trim();
+      } else {
+        env.DEVSPACE_TOKEN_FILE = "/tmp/devspace-token";
+        delete env.DEVSPACE_TOKEN;
+      }
       if (input.appId === "g3-code") {
         env.NODE_PATH = "/app/node_modules/.pnpm/node_modules";
       }
