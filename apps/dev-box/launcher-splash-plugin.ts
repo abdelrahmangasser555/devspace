@@ -1,5 +1,8 @@
 import type { Plugin } from "vite";
-import { LAUNCHER_APP_IDS, SPLASH_CSS, launcherAppName, splashInnerHtml, splashTips } from "@devspace/contracts";
+// Relative imports so Vite's config bundler inlines these TypeScript sources.
+// The package entry is externalised and Node cannot resolve its .js specifiers.
+import { SPLASH_CSS, splashInnerHtml, splashTips } from "../../packages/contracts/src/launcher-splash.ts";
+import { LAUNCHER_APP_IDS, launcherAppName } from "../../packages/contracts/src/launcher.ts";
 
 const runtime = `
 var root=document.documentElement,current=null,tipIndex=0;

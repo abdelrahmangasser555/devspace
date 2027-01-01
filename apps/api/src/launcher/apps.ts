@@ -341,7 +341,6 @@ export function spawnEnv(input: {
     DEVSPACE_LAUNCHER_ORIGIN: input.origin,
     DEVSPACE_FRAME_ANCESTORS: frameAncestors().join(" "),
     DEVSPACE_TOKEN_FILE: input.tokenFile,
-    ...(input.token ? { DEVSPACE_TOKEN: input.token } : {}),
     DEVSPACE_CODE_APP_NAME: "G3 Code",
     T3CODE_DEVSPACE: input.appId === "g3-code" ? "1" : (process.env.T3CODE_DEVSPACE ?? ""),
     OPENBOT_DEVSPACE: input.appId === "openbot" ? "1" : (process.env.OPENBOT_DEVSPACE ?? ""),
@@ -361,6 +360,16 @@ export function spawnEnv(input: {
     // Only the G3 Code server runs here; its web client runs on the user's device.
     env.DEVSPACE_LAUNCH_WINDOW = "none";
     env.T3CODE_NO_BROWSER = "1";
+    // G3 Code later writes its MCP token into DEVSPACE_TOKEN. If DEVSPACE_TOKEN_FILE
+    // is still set, the next config read fails with "Set only one of DEVSPACE_TOKEN
+    // and DEVSPACE_TOKEN_FILE", and POST /open returns 500. Hand G3 Code the ticket
+    // in the environment and do not leave the file variable set.
+    if (input.token?.trim()) {
+      env.DEVSPACE_TOKEN = input.token.trim();
+      delete env.DEVSPACE_TOKEN_FILE;
+    }
+  } else {
+    delete env.DEVSPACE_TOKEN;
   }
   // The sandbox/CI may disable Node's module compile cache; launched apps start faster with it on.
   delete env.NODE_DISABLE_COMPILE_CACHE;
