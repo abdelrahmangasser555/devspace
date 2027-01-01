@@ -57,7 +57,7 @@ export function needsTwoFactorSetup(user: SessionUser): boolean {
   return user.twoFactorEnforced && !user.twoFactorEnabled;
 }
 
-async function loadBearerSessionUser(pool: Pool, request: FastifyRequest): Promise<SessionUser | null> {
+export async function loadBearerSessionUser(pool: Pool, request: FastifyRequest): Promise<SessionUser | null> {
   const header = request.headers.authorization;
   const token = readBearerToken(Array.isArray(header) ? header[0] : header);
   if (!token) return null;

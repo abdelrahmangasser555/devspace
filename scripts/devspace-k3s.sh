@@ -195,7 +195,7 @@ write_hosts_hint() {
   local ip
   ip="$(lan_ip)"
   [[ -n "${ip}" ]] || ip="127.0.0.1"
-  HOST_LINE="${ip} api.${DOMAIN} admin.${DOMAIN} box.${DOMAIN} proxy.${DOMAIN} mcp.${DOMAIN} cloud.${DOMAIN}"
+  HOST_LINE="${ip} api.${DOMAIN} admin.${DOMAIN} box.${DOMAIN} proxy.${DOMAIN} mcp.${DOMAIN} cloud.${DOMAIN} g3-code.${DOMAIN} openbot.${DOMAIN}"
   log "LAN hosts (add to /etc/hosts or dnsmasq):"
   log "  ${HOST_LINE}"
   if [[ "${DEVSPACE_WRITE_HOSTS:-0}" == "1" ]]; then
@@ -262,9 +262,38 @@ build_local_images() {
   ${builder} build -f "${K3S_DIR}/images/ui.Dockerfile" \
     --build-arg APP=dev-box --build-arg STORAGE_KEY=devspace-dev-box-api \
     -t "$(image_name dev-box)" "${REPO_ROOT}"
-  log "building launcher fixture (G3 Code / Devsist stand-in)"
-  ${builder} build -f "${K3S_DIR}/images/launcher-fixture.Dockerfile" \
-    -t "$(image_name launcher-fixture)" "${REPO_ROOT}"
+  if [[ "${BUILD_LAUNCHER_FIXTURE:-0}" == "1" ]]; then
+    log "building launcher fixture (CI stand-in)"
+    ${builder} build -f "${K3S_DIR}/images/launcher-fixture.Dockerfile" \
+      -t "$(image_name launcher-fixture)" "${REPO_ROOT}"
+  fi
+  build_fork_images "${builder}"
+}
+
+fork_g3_image() {
+  printf '%s/t3code:devspace' "${IMAGE_REGISTRY}"
+}
+
+fork_openbot_image() {
+  printf '%s/openbot:devspace' "${IMAGE_REGISTRY}"
+}
+
+build_fork_images() {
+  local builder="${1:-docker}"
+  local g3_ref="${DEVSPACE_G3_CODE_REF:-cursor/devspace-launcher-integration-8c87}"
+  local openbot_ref="${DEVSPACE_DEVSIST_REF:-ea4a52c54676d94208d16059783b8ae7013e5949}"
+  log "building G3 Code image (ref ${g3_ref})"
+  ${builder} build -f "${K3S_DIR}/images/g3-code.Dockerfile" \
+    --build-arg GIT_REF="${g3_ref}" \
+    -t "$(fork_g3_image)" \
+    -t "${IMAGE_REGISTRY}/t3code:${IMAGE_TAG}" \
+    "${REPO_ROOT}"
+  log "building Devsist image (ref ${openbot_ref})"
+  ${builder} build -f "${K3S_DIR}/images/devsist.Dockerfile" \
+    --build-arg GIT_REF="${openbot_ref}" \
+    -t "$(fork_openbot_image)" \
+    -t "${IMAGE_REGISTRY}/openbot:${IMAGE_TAG}" \
+    "${REPO_ROOT}"
 }
 
 save_and_import() {
@@ -309,9 +338,19 @@ import_local_images() {
     "$(image_name harness-data)"
     "$(image_name harness-images)"
     "$(image_name harness-audio)"
-    "$(image_name launcher-fixture)"
+    "$(fork_g3_image)"
+    "$(fork_openbot_image)"
   )
+  if [[ "${BUILD_LAUNCHER_FIXTURE:-0}" == "1" ]]; then
+    images+=("$(image_name launcher-fixture)")
+  fi
   save_and_import "${builder}" "${images[@]}"
+}
+
+import_fork_images() {
+  local builder=docker
+  have docker || builder=nerdctl
+  save_and_import "${builder}" "$(fork_g3_image)" "$(fork_openbot_image)"
 }
 
 pull_ghcr_images() {
@@ -402,10 +441,10 @@ apply_secrets() {
   k -n "${NS}" create configmap devspace-admin-boot --from-file=boot.js="${WORK_DIR}/admin-boot.js" --dry-run=client -o yaml | k apply -f -
   k -n "${NS}" create configmap devspace-box-boot --from-file=boot.js="${WORK_DIR}/box-boot.js" --dry-run=client -o yaml | k apply -f -
 
-  local g3_ref="${DEVSPACE_G3_CODE_REF:-}"
-  local openbot_ref="${DEVSPACE_DEVSIST_REF:-}"
-  local g3_image="${DEVSPACE_G3_CODE_IMAGE:-ghcr.io/abdelrahmangasser555/t3code:devspace}"
-  local openbot_image="${DEVSPACE_DEVSIST_IMAGE:-ghcr.io/abdelrahmangasser555/openbot:devspace}"
+  local g3_ref="${DEVSPACE_G3_CODE_REF:-cursor/devspace-launcher-integration-8c87}"
+  local openbot_ref="${DEVSPACE_DEVSIST_REF:-ea4a52c54676d94208d16059783b8ae7013e5949}"
+  local g3_image="${DEVSPACE_G3_CODE_IMAGE:-$(fork_g3_image)}"
+  local openbot_image="${DEVSPACE_DEVSIST_IMAGE:-$(fork_openbot_image)}"
   k -n "${NS}" create configmap devspace-fork-images \
     --from-literal=G3_CODE_IMAGE="${g3_image}" \
     --from-literal=DEVSIST_IMAGE="${openbot_image}" \
@@ -535,12 +574,14 @@ cmd_up() {
   if [[ "${IMAGE_SOURCE}" == "local" ]]; then
     if [[ "${FORCE_BUILD:-0}" != "1" ]] && have docker \
       && docker image inspect "$(image_name api)" >/dev/null 2>&1 \
-      && docker image inspect "$(image_name launcher-fixture)" >/dev/null 2>&1; then
-      log "local images already present ($(image_name api)); skip build (FORCE_BUILD=1 to rebuild)"
+      && docker image inspect "$(fork_g3_image)" >/dev/null 2>&1 \
+      && docker image inspect "$(fork_openbot_image)" >/dev/null 2>&1; then
+      log "local images already present ($(image_name api)); skip stack rebuild (FORCE_BUILD=1 to rebuild)"
       if [[ "${FORCE_IMPORT:-0}" == "1" ]]; then
         import_local_images
       else
-        log "skip import (FORCE_IMPORT=1 to re-import into containerd)"
+        log "skip stack import (FORCE_IMPORT=1 to re-import into containerd)"
+        import_fork_images
       fi
     else
       build_local_images
@@ -553,12 +594,11 @@ cmd_up() {
   node "${K3S_DIR}/render-harnesses.mjs"
   build_manifest
   k apply -f "${WORK_DIR}/render.yaml"
-  if [[ "${OVERLAY}" == "laptop" ]]; then
-    k -n "${NS}" set env deploy/devspace-api \
-      "LAUNCHER_FIXTURE_IMAGE=$(image_name launcher-fixture)" \
-      "LAUNCHER_K8S_USE_FIXTURE=${LAUNCHER_K8S_USE_FIXTURE:-1}" \
-      >/dev/null
-  fi
+  k -n "${NS}" set env deploy/devspace-api \
+    "LAUNCHER_K8S_USE_FIXTURE=${LAUNCHER_K8S_USE_FIXTURE:-0}" \
+    "DEVSPACE_G3_CODE_IMAGE=${DEVSPACE_G3_CODE_IMAGE:-$(fork_g3_image)}" \
+    "DEVSPACE_DEVSIST_IMAGE=${DEVSPACE_DEVSIST_IMAGE:-$(fork_openbot_image)}" \
+    >/dev/null
   if [[ "${DATABASE_MODE}" == "in-cluster" ]]; then
     log "waiting for Postgres"
     k -n "${NS}" wait --for=condition=ready pod -l app=devspace-postgres --timeout=180s || sleep 10

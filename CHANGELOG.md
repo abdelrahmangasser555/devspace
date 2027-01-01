@@ -22,7 +22,7 @@ Current development version: **0.1.0**. No DevSpace version has been tagged or p
 ### Added
 
 - One-command K3s host (`pnpm deploy:k3s up`) with in-cluster Postgres or Neon, Traefik Ingress, a migrate Job that never seeds, GHCR images on `intensive-work`/`main`, and `pnpm dev:all` for local stack + UIs. See `docs/deploy/k3s.md`.
-- Kubernetes launcher applicator: opening G3 Code or Devsist on K3s runs a per-user Deployment (0↔1) with the fork image or laptop fixture, `/workspaces` PVC, MCP/proxy env, API reverse proxy, and idle scale-to-0. Local process spawn stays the default outside the cluster.
+- Kubernetes launcher applicator: opening G3 Code or Devsist on K3s runs a per-user Deployment (0↔1) with the **real** fork images by default (`LAUNCHER_K8S_USE_FIXTURE=0` in every overlay; the unstyled fixture is CI-only). The API reverse-proxies HTTP and WebSocket to the per-user pod, inserts the SSO ticket before the pod starts (so G3 Code can consume it during boot), reconciles labelled Deployments on startup (adopt + resume idle, scale orphans to 0), and idle-stops by scaling to 0. Local process spawn stays the default outside the cluster.
 
 - Extra studio harnesses (documents, diagrams, data, images, audio): Pandoc/pdf-lib/docx, Mermaid, DuckDB, sharp, FFmpeg audio + optional whisper.cpp, MCP tools on ports 3109–3113, shared `studio_jobs` worker. No styled UI. See `docs/intensive-work/phase9-extra-harnesses.md`.
 - Signed platform release manifests (Ed25519), `GET /v1/releases/latest`, Tauri updater endpoint, Windows/Linux packaging, `devspace://` deep links, single-instance, and container images for laptop compose. G3 Code and Devsist open as separate native windows outside OS Dev Box. See `docs/intensive-work/phase6-packaging.md`.

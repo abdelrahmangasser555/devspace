@@ -81,6 +81,32 @@ function deployments() {
   return k(["get", "deploy", "-l", "app.kubernetes.io/component=launcher", "-o", "wide"]);
 }
 
+function imageSizes() {
+  const names = [
+    "ghcr.io/abdelrahmangasser555/t3code:devspace",
+    "ghcr.io/abdelrahmangasser555/openbot:devspace",
+  ];
+  const out = {};
+  for (const name of names) {
+    try {
+      out[name] = execFileSync("docker", ["image", "inspect", name, "--format", "{{.Size}}"], {
+        encoding: "utf8",
+      }).trim();
+    } catch {
+      try {
+        out[name] = execFileSync(
+          "sudo",
+          ["k3s", "ctr", "images", "ls", "name==" + name],
+          { encoding: "utf8" },
+        ).trim();
+      } catch (err) {
+        out[name] = String(err.message);
+      }
+    }
+  }
+  return out;
+}
+
 function replicaOf(name) {
   const raw = k(["get", "deploy", name, "-o", "jsonpath={.spec.replicas}"]).trim();
   return Number(raw || "0");
@@ -129,6 +155,20 @@ function rssOf(appLabel) {
   }
 }
 
+async function signIn(timeoutMs = 60_000) {
+  const t0 = Date.now();
+  let last = { status: 0, json: null, cookie: "" };
+  while (Date.now() - t0 < timeoutMs) {
+    last = await api("/api/auth/sign-in/email", {
+      method: "POST",
+      body: { email: process.env.ADMIN_EMAIL || email, password: process.env.ADMIN_PASSWORD || password },
+    });
+    if (last.status === 200 && last.cookie) return last.cookie;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error(`sign-in failed ${last.status} cookie=${Boolean(last.cookie)} ${JSON.stringify(last.json)}`);
+}
+
 async function waitApiReady(timeoutMs = 90_000) {
   const t0 = Date.now();
   let last = 0;
@@ -145,7 +185,7 @@ async function waitApiReady(timeoutMs = 90_000) {
   throw new Error(`API /ready not 200 after ${timeoutMs}ms (last=${last})`);
 }
 
-async function waitReady(cookie, appId, timeoutMs = 120_000) {
+async function waitReady(cookie, appId, timeoutMs = 180_000) {
   const t0 = Date.now();
   let last = null;
   while (Date.now() - t0 < timeoutMs) {
@@ -160,58 +200,81 @@ async function waitReady(cookie, appId, timeoutMs = 120_000) {
 
 await waitApiReady();
 loadDotEnv();
+const cookie = await signIn();
 
-const emailUse = process.env.ADMIN_EMAIL || email;
-const passwordUse = process.env.ADMIN_PASSWORD || password;
-
-const signed = await api("/api/auth/sign-in/email", {
-  method: "POST",
-  body: { email: emailUse, password: passwordUse },
-});
-if (signed.status !== 200) {
-  throw new Error(`sign-in failed ${signed.status} ${JSON.stringify(signed.json)}`);
-}
-const cookie = signed.cookie;
-if (!cookie) throw new Error("sign-in did not return a session cookie");
-
-const results = {};
+const results = { imageSizes: imageSizes() };
 for (const appId of ["g3-code", "openbot"]) {
-  const started = await api(`/v1/launcher/apps/${appId}/start`, { method: "POST", cookie, body: {} });
+  await api(`/v1/launcher/apps/${appId}/stop`, { method: "POST", cookie, body: {} });
+}
+await new Promise((r) => setTimeout(r, 4000));
+for (const appId of ["g3-code", "openbot"]) {
+  const t0 = Date.now();
+  const started = await api(`/v1/launcher/apps/${appId}/start`, { method: "POST", cookie, body: { retry: true } });
   if (started.status !== 200) {
     throw new Error(`start ${appId} ${started.status} ${JSON.stringify(started.json)}`);
   }
   const ready = await waitReady(cookie, appId);
   const health = await api(`/v1/launcher/apps/${appId}/proxy/health`, { cookie });
   results[appId] = {
+    coldMs: Date.now() - t0,
     readyMs: ready.ms,
     state: ready.app.state,
     splashStage: ready.app.splashStage,
     origin: ready.app.origin,
     health: health.status,
-    deploy: deployments(),
+    rss: rssOf(appId),
   };
+  console.log(`=== ${appId} cold ${results[appId].coldMs}ms ready=${results[appId].readyMs} health=${health.status} ===`);
 }
 
-console.log("=== deployments after ready ===");
+console.log("=== deployments after cold ready ===");
 console.log(deployments());
 console.log("=== pods ===");
 console.log(k(["get", "pods", "-l", "app.kubernetes.io/component=launcher", "-o", "wide"]));
+console.log("=== image sizes ===");
+console.log(JSON.stringify(results.imageSizes, null, 2));
 console.log("=== RSS g3-code ===");
-console.log(rssOf("g3-code"));
+console.log(results["g3-code"].rss);
 console.log("=== RSS openbot ===");
-console.log(rssOf("openbot"));
+console.log(results.openbot.rss);
+
+for (const appId of ["g3-code", "openbot"]) {
+  await api(`/v1/launcher/apps/${appId}/stop`, { method: "POST", cookie, body: {} });
+}
+await new Promise((r) => setTimeout(r, 2000));
+for (const appId of ["g3-code", "openbot"]) {
+  const t0 = Date.now();
+  const started = await api(`/v1/launcher/apps/${appId}/start`, { method: "POST", cookie, body: { retry: true } });
+  if (started.status !== 200) throw new Error(`warm start ${appId} ${started.status} ${JSON.stringify(started.json)}`);
+  await waitReady(cookie, appId);
+  results[appId].warmMs = Date.now() - t0;
+  console.log(`=== ${appId} warm ${results[appId].warmMs}ms ===`);
+}
+
+k(["rollout", "restart", "deploy/devspace-api"]);
+k(["rollout", "status", "deploy/devspace-api", "--timeout=180s"]);
+await waitApiReady(120_000);
+await new Promise((r) => setTimeout(r, 2000));
+const cookieAfter = await signIn();
+for (const appId of ["g3-code", "openbot"]) {
+  const status = await api(`/v1/launcher/apps/${appId}`, { cookie: cookieAfter });
+  results[`${appId}-reconcile`] = {
+    state: status.json?.app?.state,
+    ready: status.json?.app?.ready,
+    splashStage: status.json?.app?.splashStage,
+  };
+  if (status.json?.app?.state !== "ready") {
+    throw new Error(`reconcile did not adopt ${appId}: ${JSON.stringify(status.json)}`);
+  }
+}
 
 k(["set", "env", "deploy/devspace-api", "LAUNCHER_IDLE_MS=8000"]);
 k(["rollout", "status", "deploy/devspace-api", "--timeout=120s"]);
 await waitApiReady();
-
-const signed2 = await api("/api/auth/sign-in/email", {
-  method: "POST",
-  body: { email: emailUse, password: passwordUse },
-});
-const cookie2 = signed2.cookie;
+await new Promise((r) => setTimeout(r, 2000));
+const cookie2 = await signIn();
 for (const appId of ["g3-code", "openbot"]) {
-  const started = await api(`/v1/launcher/apps/${appId}/start`, { method: "POST", cookie: cookie2, body: {} });
+  const started = await api(`/v1/launcher/apps/${appId}/start`, { method: "POST", cookie: cookie2, body: { retry: true } });
   if (started.status !== 200) throw new Error(`restart ${appId} ${started.status} ${JSON.stringify(started.json)}`);
   await waitReady(cookie2, appId);
 }
@@ -236,4 +299,6 @@ for (const appId of ["g3-code", "openbot"]) {
 }
 
 k(["set", "env", "deploy/devspace-api", "LAUNCHER_IDLE_MS-"]);
+k(["rollout", "status", "deploy/devspace-api", "--timeout=120s"]);
+await waitApiReady();
 console.log(JSON.stringify({ ok: true, results }, null, 2));

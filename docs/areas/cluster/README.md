@@ -10,6 +10,6 @@ Studio renders are **Jobs**, not always-on pods: `deploy/cluster/jobs/studio-ren
 
 Kustomize overlays live under `deploy/cluster/overlays/{laptop,roushdy-cluster,vps}`. Laptop uses `local-path`; Roushdy and VPS use Longhorn RWX with a snapshot CronJob. Restore: `deploy/cluster/RESTORE.md`. Per-user layout is `@devspace/workspace`. Check overlays with `node deploy/cluster/kustomize-check.mjs`.
 
-The operator-facing one-command host (`install-k3s.sh`, `pnpm deploy:k3s up`, in-cluster Postgres or Neon, Traefik Ingress) is `deploy/k3s`. See `docs/deploy/k3s.md`.
+The operator-facing one-command host (`install-k3s.sh`, `pnpm deploy:k3s up`, in-cluster Postgres or Neon, Traefik Ingress) is `deploy/k3s`. See `docs/deploy/k3s.md`. Per-user G3 Code and Devsist images are built from the forks (`deploy/k3s/images/g3-code.Dockerfile`, `devsist.Dockerfile`); `LAUNCHER_K8S_USE_FIXTURE=0` in every overlay.
 
 Control-plane Deployments (`deploy/cluster/control-plane/`) run compiled `node dist/index.js` with V8 flags from `deploy/node-runtime.env`. Compose: `deploy/compose.yaml`. Studio worker image builds `packages/studio-kit/dist/worker.js`.

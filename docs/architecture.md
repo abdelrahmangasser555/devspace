@@ -96,6 +96,10 @@ Each user has a markdown brain at `/workspaces/.devspace/brain/` (same `.devspac
 
 `apps/api` owns per-user start/stop/status for G3 Code and Devsist (`/v1/launcher/apps/:appId/*`). Local/dev spawns a child (real binary or the unstyled fixture) with an allocated loopback port, idle `setTimeout`, crash backoff, and a one-time `dsh_` handoff ticket (hash stored, never in a URL). Cluster templates in `deploy/cluster/pods` stay on-demand Kata pods, now with RWX `/workspaces`, `/health` probes, and skills/brain/MCP env. `LAUNCHER_EXECUTOR=k8s` is fail-closed unless an applicator is injected. Criteria: `docs/intensive-work/phase5-launcher.md`. Styled dock windows are a later pass.
 
+## Update 2027-01-01 — real G3 Code / Devsist on K3s
+
+On-demand user pods run the **real** fork images (`ghcr.io/abdelrahmangasser555/t3code:devspace`, `openbot:devspace`) built from pinned git refs. Multi-stage images keep only the packed/bundled server plus prebuilt client assets (`apps/web/dist`, `out/renderer`); the UI runs in the user's browser or Tauri. `LAUNCHER_K8S_USE_FIXTURE` defaults to `0` in every overlay. The API reverse-proxies HTTP and WebSocket to the per-user ClusterIP. On API startup, labelled launcher Deployments are adopted (idle timers resume) and unlabelled/unknown-user orphans scale to 0. Criteria: `docs/intensive-work/phase14b-k3s-real.md`.
+
 ## Update 2027-01-01 — one-command K3s host
 
 `deploy/k3s` is the operator path for Decision #3 (laptop → Roushdy → VPS). `pnpm deploy:k3s up` builds or pulls images, creates secrets from `.env.k3s`, applies the overlay, runs a migrate Job (schema + create-admin, never seed), and prints Ingress URLs. `DATABASE_MODE=in-cluster` starts Postgres 16 + PgBouncer; `external` uses Neon. TLS is Traefik HTTP by default and cert-manager when `TLS_MODE=cert-manager`. G3 Code and Devsist stay in their forks; this repo only builds images from a pinned git ref. Local development without a cluster is `pnpm dev:all`. Criteria: `docs/intensive-work/phase14-k3s.md`. Runbook: `docs/deploy/k3s.md`.

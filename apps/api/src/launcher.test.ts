@@ -378,6 +378,7 @@ test("k8s executor with applicator reaches ready, proxies, and idle-stops to sca
   const prev = process.env.LAUNCHER_EXECUTOR;
   let scaled = 0;
   let hits = 0;
+  const { createHash } = await import("node:crypto");
   const upstream = createServer((req, res) => {
     hits += 1;
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -388,6 +389,18 @@ test("k8s executor with applicator reaches ready, proxies, and idle-stops to sca
     }
     res.statusCode = 200;
     res.end("ok");
+  });
+  upstream.on("upgrade", (req, socket) => {
+    const key = String(req.headers["sec-websocket-key"] ?? "");
+    const accept = createHash("sha1")
+      .update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+      .digest("base64");
+    socket.write(
+      "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+        `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
+    );
+    socket.resume();
+    socket.on("data", (buf) => socket.write(buf));
   });
   await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", () => resolve()));
   const addr = upstream.address();
@@ -411,9 +424,64 @@ test("k8s executor with applicator reaches ready, proxies, and idle-stops to sca
     assert.equal(app.ready, true);
     assert.equal(app.splashStage, "ready");
     assert.equal(scaled, 1);
-    const proxied = await fetch(`${base}/v1/launcher/apps/g3-code/proxy/health`, { headers: { cookie: user.cookie } });
+    const proxied = await fetch(`${base}/v1/launcher/apps/g3-code/proxy/health`, {
+      headers: { cookie: user.cookie },
+      signal: AbortSignal.timeout(8_000),
+    });
     assert.equal(proxied.status, 200, await proxied.text());
     assert.ok(hits >= 1);
+
+    const { request: httpRequest } = await import("node:http");
+    const wsKey = Buffer.from("devspace-ws-test-key!").toString("base64");
+    const upgraded = await new Promise<{ status: number; gotEcho: boolean }>((resolve, reject) => {
+      let req: ReturnType<typeof httpRequest> | undefined;
+      const timer = setTimeout(() => {
+        req?.destroy();
+        reject(new Error("websocket proxy timed out"));
+      }, 8_000);
+      const finish = (value: { status: number; gotEcho: boolean }) => {
+        clearTimeout(timer);
+        resolve(value);
+      };
+      req = httpRequest(
+        `${base}/v1/launcher/apps/g3-code/proxy/ws`,
+        {
+          method: "GET",
+          headers: {
+            cookie: user.cookie,
+            connection: "Upgrade",
+            upgrade: "websocket",
+            "sec-websocket-version": "13",
+            "sec-websocket-key": wsKey,
+          },
+        },
+        (res) => {
+          finish({ status: res.statusCode ?? 0, gotEcho: false });
+          res.resume();
+        },
+      );
+      req.on("upgrade", (res, socket) => {
+        const accept = createHash("sha1")
+          .update(wsKey + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+          .digest("base64");
+        const ok = res.statusCode === 101 && res.headers["sec-websocket-accept"] === accept;
+        socket.resume();
+        socket.once("data", (buf) => {
+          const text = buf.toString("utf8");
+          socket.end();
+          finish({ status: 101, gotEcho: ok && text.includes("ping-ws") });
+        });
+        socket.write("ping-ws");
+      });
+      req.on("error", (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+      req.end();
+    });
+    assert.equal(upgraded.status, 101);
+    assert.equal(upgraded.gotEcho, true);
+
     await new Promise((r) => setTimeout(r, 900));
     assert.equal(scaled, 0);
     const status = await api("/v1/launcher/apps/g3-code", { cookie: user.cookie });
@@ -422,7 +490,68 @@ test("k8s executor with applicator reaches ready, proxies, and idle-stops to sca
     setLauncherTestIdleMs(null);
     setLauncherK8sApplicator(null);
     process.env.LAUNCHER_EXECUTOR = prev;
-    await new Promise<void>((resolve) => upstream.close(() => resolve()));
+    try {
+      upstream.closeAllConnections();
+    } catch {
+      // Node < 18.2
+    }
+    await Promise.race([
+      new Promise<void>((resolve) => upstream.close(() => resolve())),
+      new Promise<void>((resolve) => setTimeout(resolve, 500)),
+    ]);
+  }
+});
+
+test("k8s start inserts the handoff ticket before apply so the pod can consume it", async () => {
+  const { createServer } = await import("node:http");
+  const user = await createUser("launch-k8s-handoff@devspace.test", "launch-pass-k8s-handoff");
+  const prev = process.env.LAUNCHER_EXECUTOR;
+  const upstream = createServer((req, res) => {
+    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (url.pathname === "/health" || url.pathname === "/devspace/readiness") {
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ ok: true, ready: true }));
+      return;
+    }
+    res.statusCode = 200;
+    res.end("ok");
+  });
+  await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", () => resolve()));
+  const addr = upstream.address();
+  const port = typeof addr === "object" && addr ? addr.port : 0;
+  const origin = `http://127.0.0.1:${port}`;
+  let consumeStatus = 0;
+  setLauncherK8sApplicator({
+    apply: async (input) => {
+      const consumed = await fetch(`${base}/internal/launcher/handoff/consume`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${input.ticket}`,
+          "content-type": "application/json",
+        },
+        body: "{}",
+      });
+      consumeStatus = consumed.status;
+      if (consumed.status !== 200) {
+        throw new Error(`pod consume ${consumed.status} ${await consumed.text()}`);
+      }
+      return { origin, probeOrigin: origin, pid: null };
+    },
+    remove: async () => undefined,
+  });
+  process.env.LAUNCHER_EXECUTOR = "k8s";
+  try {
+    const started = await api("/v1/launcher/apps/g3-code/start", { method: "POST", cookie: user.cookie, body: {} });
+    assert.equal(started.status, 200, JSON.stringify(started.json));
+    assert.equal(consumeStatus, 200);
+    await api("/v1/launcher/apps/g3-code/stop", { method: "POST", cookie: user.cookie, body: {} });
+  } finally {
+    setLauncherK8sApplicator(null);
+    process.env.LAUNCHER_EXECUTOR = prev;
+    await Promise.race([
+      new Promise<void>((resolve) => upstream.close(() => resolve())),
+      new Promise<void>((resolve) => setTimeout(resolve, 500)),
+    ]);
   }
 });
 

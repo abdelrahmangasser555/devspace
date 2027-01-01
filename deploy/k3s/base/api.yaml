@@ -47,11 +47,19 @@ spec:
             - name: LAUNCHER_PVC_SIZE
               value: 4Gi
             - name: LAUNCHER_POD_MEMORY_REQUEST
-              value: 64Mi
+              value: 128Mi
             - name: LAUNCHER_POD_MEMORY_LIMIT
-              value: 384Mi
+              value: 512Mi
+            - name: LAUNCHER_K8S_USE_FIXTURE
+              value: "0"
+            - name: LAUNCHER_APP_VHOST
+              value: "1"
+            - name: DEVSPACE_DOMAIN
+              value: devspace.lan
             - name: LAUNCHER_READY_MS
-              value: "120000"
+              value: "180000"
+            - name: LAUNCHER_K8S_WAIT_MS
+              value: "180000"
             - name: LAUNCHER_API_INTERNAL_URL
               value: http://devspace-api:3001
             - name: LAUNCHER_MCP_INTERNAL_URL

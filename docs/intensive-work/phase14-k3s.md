@@ -114,7 +114,7 @@ pnpm deploy:k3s status
 
 - **Do not** `pnpm seed` against Neon or this PVC.
 - GHCR push runs on GitHub Actions for `intensive-work`/`main`, not from this VM.
-- G3 Code / Devsist: the API Kubernetes applicator (`apps/api/src/launcher/k8s-applicator.ts`) applies a per-user Deployment + Service when `LAUNCHER_EXECUTOR=k8s` and in-cluster config exists. Laptop overlay uses `LAUNCHER_K8S_USE_FIXTURE=1`. Idle stop scales replicas to 0. Measured on this VM with the fixture image: start → `splashStage=ready` and `GET .../proxy/health` 200; `kubectl top` **12 MiB** each; idle (`LAUNCHER_IDLE_MS=8000`) scaled both Deployments to **0**.
+- G3 Code / Devsist: the API Kubernetes applicator (`apps/api/src/launcher/k8s-applicator.ts`) applies a per-user Deployment + Service when `LAUNCHER_EXECUTOR=k8s` and in-cluster config exists. Overlays default to real fork images (`LAUNCHER_K8S_USE_FIXTURE=0`); the fixture is CI-only. Idle stop scales replicas to 0. See `docs/intensive-work/phase14b-k3s-real.md` for real-image RSS, timings, and WebSocket proof.
 - Kata + Longhorn stay on Roushdy/VPS overlays; laptop uses local-path.
 - This VM: Traefik web entrypoint is **:8000** (hostNetwork default). Owner laptops with VXLAN + iptables hostport keep ServiceLB on :80/:443.
 - `studio-dispatch` CronJobs from `deploy/cluster` can Fail until the API is Ready; they are not the control-plane gate.

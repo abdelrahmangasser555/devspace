@@ -10,8 +10,30 @@ spec:
         - name: api
           env:
             - name: LAUNCHER_K8S_USE_FIXTURE
+              value: "0"
+            - name: LAUNCHER_APP_VHOST
               value: "1"
+            - name: LAUNCHER_PUBLIC_PORT
+              value: "8000"
+            - name: DEVSPACE_DOMAIN
+              value: devspace.lan
+            - name: LAUNCHER_PUBLIC_ORIGIN_G3
+              value: http://g3-code.devspace.lan:8000
+            - name: LAUNCHER_PUBLIC_ORIGIN_OPENBOT
+              value: http://openbot.devspace.lan:8000
             - name: LAUNCHER_RUNTIME_CLASS
               value: ""
+            - name: LAUNCHER_READY_MS
+              value: "180000"
+            - name: LAUNCHER_K8S_WAIT_MS
+              value: "180000"
+            - name: LAUNCHER_POD_MEMORY_REQUEST_G3
+              value: 256Mi
+            - name: LAUNCHER_POD_MEMORY_LIMIT_G3
+              value: 768Mi
+            - name: LAUNCHER_POD_MEMORY_REQUEST_OPENBOT
+              value: 128Mi
+            - name: LAUNCHER_POD_MEMORY_LIMIT_OPENBOT
+              value: 512Mi
             - name: LAUNCHER_FIXTURE_IMAGE
               value: ghcr.io/abdelrahmangasser555/devspace-launcher-fixture:0.1.0
