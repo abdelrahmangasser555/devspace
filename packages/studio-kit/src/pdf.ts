@@ -58,7 +58,8 @@ export async function renderDeckPdf(deck: Deck): Promise<{ bytes: Uint8Array; pa
     if (chrome) {
       try {
         return await renderDeckPdfMarpCli(deck, chrome);
-      } catch {
+      } catch (error) {
+        console.error("marp-cli PDF failed:", error instanceof Error ? error.stack || error.message : error);
         if (pref === "marp-cli") throw new Error("marp-cli PDF failed and pdf-lib fallback is disabled.");
       }
     } else if (pref === "marp-cli") {
