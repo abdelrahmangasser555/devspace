@@ -10,6 +10,8 @@ That writes `tmp/mcp-config/claude-code.json`, `codex.toml`, `cursor.json`, and 
 
 The example harness still listens at `http://127.0.0.1:3100/mcp` for direct checks. The admin-control harness listens at `http://127.0.0.1:3101/mcp`, and servers-ops listens at `http://127.0.0.1:3102/mcp`. Admin-control accepts a valid DevSpace token even when the caller's own `devboxEnabled` flag is off. Clients should use the gateway.
 
+G3 Code and Devsist should prefer `GET /v1/apps/g3-code/mcp-config` and `GET /v1/apps/openbot/mcp-config`, which return the same shapes with a **per-app** token. That is the marketplace contract in `docs/integrations/app-contract.md`. Marketplace tools appear as `{slug}__{tool}` (for example `aws_prod__list_buckets`).
+
 ## Claude Code
 
 Use the generated JSON, or:

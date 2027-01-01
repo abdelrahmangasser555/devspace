@@ -9,4 +9,4 @@ One canonical skills folder per user, shared by G3 Code and Devsist, plus a cura
 - Client: `packages/api-client/src/skills.ts`
 - MCP: `harnesses/skills` (port 3104) and admin tools on `harnesses/admin-control`
 
-Pass criteria and measured results: `docs/intensive-work/phase2-skills.md`.
+Pass criteria and measured results: `docs/intensive-work/phase2-skills.md`. Org-wide publish (`visibility = org`, `POST /v1/admin/skills/:id/org-publish`) is on `docs/intensive-work/phase15-marketplace.md`.

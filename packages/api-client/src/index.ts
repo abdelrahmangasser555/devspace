@@ -8,6 +8,7 @@ import { createStudioClient } from "./studio.js";
 import { createLauncherClient } from "./launcher.js";
 import { createReleaseClient } from "./release.js";
 import { createWorkspaceClient } from "./workspace.js";
+import { createMarketplaceClient } from "./marketplace.js";
 import type { ApiTransport } from "./http.js";
 
 export type { ApiTransport } from "./http.js";
@@ -22,6 +23,7 @@ export { createStudioClient } from "./studio.js";
 export { createLauncherClient } from "./launcher.js";
 export { createReleaseClient } from "./release.js";
 export { createWorkspaceClient } from "./workspace.js";
+export { createMarketplaceClient } from "./marketplace.js";
 
 export function createApiClient(transport: ApiTransport) {
   return {
@@ -35,6 +37,7 @@ export function createApiClient(transport: ApiTransport) {
     ...createLauncherClient(transport),
     ...createReleaseClient(transport),
     ...createWorkspaceClient(transport),
+    ...createMarketplaceClient(transport),
   };
 }
 

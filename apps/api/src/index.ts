@@ -20,6 +20,12 @@ try {
 } catch (err) {
   app.log.warn({ err }, "Curated skills sync skipped");
 }
+try {
+  const { seedMarketplaceCatalogue } = await import("./marketplace/seed.js");
+  await seedMarketplaceCatalogue(pool);
+} catch (err) {
+  app.log.warn({ err }, "MCP marketplace catalogue sync skipped");
+}
 await app.listen({ port: env.port, host: "0.0.0.0" });
 
 async function shutdown(signal: string) {

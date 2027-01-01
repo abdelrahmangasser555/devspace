@@ -96,6 +96,10 @@ Each user has a markdown brain at `/workspaces/.devspace/brain/` (same `.devspac
 
 `apps/api` owns per-user start/stop/status for G3 Code and Devsist (`/v1/launcher/apps/:appId/*`). Local/dev spawns a child (real binary or the unstyled fixture) with an allocated loopback port, idle `setTimeout`, crash backoff, and a one-time `dsh_` handoff ticket (hash stored, never in a URL). Cluster templates in `deploy/cluster/pods` stay on-demand Kata pods, now with RWX `/workspaces`, `/health` probes, and skills/brain/MCP env. `LAUNCHER_EXECUTOR=k8s` is fail-closed unless an applicator is injected. Criteria: `docs/intensive-work/phase5-launcher.md`. Styled dock windows are a later pass.
 
+## Update 2027-01-01 — shared MCP and skills marketplace
+
+One catalogue (`packages/mcp-marketplace/catalogue/registry.json` + `mcp_catalogue_entries`) and one multi-account connection store (`mcp_marketplace_connections`) feed the MCP gateway. G3 Code and Devsist load `GET /v1/apps/:appId/mcp-config` and point at `POST /mcp` with a per-app `dsp_` token. Tools are `{slug}__{tool}`. OAuth is PKCE on the API. Stdio MCP is sandboxed in the gateway. The gateway caches `POST /internal/gateway/session` for 2 s per instance and reads the JSON-RPC body in parallel with that lookup. Org skills auto-install per company. Forks are unchanged; see `docs/integrations/app-contract.md`. Criteria: `docs/intensive-work/phase15-marketplace.md`.
+
 ## Update 2026-12-31 — shared skills library
 
 Each user has one canonical skills folder on their `/workspaces` volume: `.devspace/skills/<slug>/SKILL.md`. G3 Code and Devsist see that folder through install-time relative symlinks (plus a generated Cursor `.mdc`). There is no per-user watcher. Uploads are normalised by `@devspace/skills-kit`. A curated catalogue lives in git and Postgres (`050_skills.sql`). Public marketplace rows need `skills.moderate` approval. MCP tools are `harnesses/skills` on port 3104. Criteria and measured results: `docs/intensive-work/phase2-skills.md`.

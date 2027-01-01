@@ -23,6 +23,7 @@ import { registerHarnessTokenRoutes } from "./routes/harness-token.js";
 import { registerDesktopRoutes } from "./routes/desktop.js";
 import { registerDevboxFsRoutes } from "./routes/devbox-fs.js";
 import { registerSkillRoutes } from "./routes/skills.js";
+import { registerMarketplaceRoutes } from "./routes/marketplace.js";
 import { registerBrainRoutes } from "./routes/brain.js";
 import { registerPlatformReleaseRoutes } from "./routes/platform-release.js";
 import { registerWorkspaceRoutes } from "./routes/workspace.js";
@@ -52,7 +53,7 @@ export async function buildApp(deps: AppDeps = {}) {
     origin: localAppOrigins(env.adminOrigin, env.developerOrigin),
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "X-Request-Id"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "X-Request-Id", "Idempotency-Key"],
   });
 
   registerSignInRoutes({ app, pool, auth });
@@ -78,6 +79,7 @@ export async function buildApp(deps: AppDeps = {}) {
   registerDesktopRoutes({ app, pool, auth });
   registerDevboxFsRoutes({ app, pool, auth });
   registerSkillRoutes({ app, pool, auth });
+  registerMarketplaceRoutes({ app, pool, auth });
   registerBrainRoutes({ app, pool, auth });
   registerPlatformReleaseRoutes({ app, pool, auth });
   registerWorkspaceRoutes({ app, pool, auth });

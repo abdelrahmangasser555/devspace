@@ -18,7 +18,7 @@ import { canonicalFromRow, decodeCursor, encodeCursor, toDetail, toInstall, toSu
 type Db = Pool | PoolClient;
 
 const LIST_COLUMNS = `id, slug, name, description, body, files, source_format, version, category, tags,
-         metadata, visibility, status, origin, owner_user_id, created_at, updated_at`;
+         metadata, visibility, status, origin, owner_user_id, created_at, updated_at, company_id, org_auto_install`;
 
 export type CatalogueListSql = { text: string; values: unknown[] };
 
@@ -32,8 +32,14 @@ function catalogueFilters(query: SkillListQuery): { where: string[]; params: unk
 
   if (query.visibility) where.push(`visibility = ${add(query.visibility)}`);
   else if (!query.ownerUserId && !query.status) {
-    where.push(`visibility = 'public'`);
-    where.push(`status = 'approved'`);
+    if (query.viewerCompanyId) {
+      where.push(
+        `((visibility = 'public' AND status = 'approved') OR (visibility = 'org' AND status = 'approved' AND company_id = ${add(query.viewerCompanyId)}))`,
+      );
+    } else {
+      where.push(`visibility = 'public'`);
+      where.push(`status = 'approved'`);
+    }
   }
   if (query.status) where.push(`status = ${add(query.status)}`);
   if (query.category) where.push(`category = ${add(query.category)}`);
@@ -393,8 +399,12 @@ export function canonical(row: CatalogueRow): CanonicalSkill {
   return canonicalFromRow(row);
 }
 
-export function canViewSkill(row: CatalogueRow, userId: string, moderate: boolean): boolean {
+export function canViewSkill(row: CatalogueRow, userId: string, moderate: boolean, companyId?: string | null): boolean {
   if (row.visibility === "public" && row.status === "approved") return true;
+  if (row.visibility === "org" && row.status === "approved") {
+    const rowCompany = (row as CatalogueRow & { company_id?: string | null }).company_id;
+    if (rowCompany && companyId && rowCompany === companyId) return true;
+  }
   if (row.owner_user_id === userId) return true;
   if (moderate && row.status === "pending") return true;
   return false;
