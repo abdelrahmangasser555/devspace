@@ -82,7 +82,14 @@ if ((await ownerCount(pool)) === 0) {
   console.log(createdUser ? `created admin ${normalized}` : `admin already exists: ${normalized}`);
 }
 
-const manifestPath = await writeLocalDevManifest(pool);
-console.log(`Local dev credentials: ${manifestPath}`);
+try {
+  const manifestPath = await writeLocalDevManifest(pool);
+  console.log(`Local dev credentials: ${manifestPath}`);
+} catch (error) {
+  console.warn(
+    "Could not write .dev/local.json:",
+    error instanceof Error ? error.message : error,
+  );
+}
 
 await pool.end();

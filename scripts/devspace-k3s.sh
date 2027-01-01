@@ -141,17 +141,17 @@ fill_generated_secrets() {
   local changed=0
   if [[ -z "${POSTGRES_PASSWORD:-}" && "${DATABASE_MODE}" == "in-cluster" ]]; then
     POSTGRES_PASSWORD="$(rand_secret)"
-    printf '\nPOSTGRES_PASSWORD=%s\n' "${POSTGRES_PASSWORD}" >> "${ENV_FILE}"
+    printf '\nPOSTGRES_PASSWORD=%q\n' "${POSTGRES_PASSWORD}" >> "${ENV_FILE}"
     changed=1
   fi
   if [[ -z "${GATEWAY_INTERNAL_SECRET:-}" ]]; then
     GATEWAY_INTERNAL_SECRET="$(rand_secret)"
-    printf '\nGATEWAY_INTERNAL_SECRET=%s\n' "${GATEWAY_INTERNAL_SECRET}" >> "${ENV_FILE}"
+    printf '\nGATEWAY_INTERNAL_SECRET=%q\n' "${GATEWAY_INTERNAL_SECRET}" >> "${ENV_FILE}"
     changed=1
   fi
   if [[ -z "${CONNECTIONS_ENCRYPTION_KEY:-}" ]]; then
     CONNECTIONS_ENCRYPTION_KEY="$(rand_secret)"
-    printf '\nCONNECTIONS_ENCRYPTION_KEY=%s\n' "${CONNECTIONS_ENCRYPTION_KEY}" >> "${ENV_FILE}"
+    printf '\nCONNECTIONS_ENCRYPTION_KEY=%q\n' "${CONNECTIONS_ENCRYPTION_KEY}" >> "${ENV_FILE}"
     changed=1
   fi
   if [[ "${changed}" == "1" ]]; then
@@ -232,6 +232,9 @@ build_local_images() {
   local builder=""
   if have docker && docker info >/dev/null 2>&1; then
     builder=docker
+    if ! docker buildx version >/dev/null 2>&1; then
+      export DOCKER_BUILDKIT=0
+    fi
   elif have nerdctl; then
     builder=nerdctl
   else
@@ -461,8 +464,7 @@ build_manifest() {
 wait_job() {
   local name="$1"
   local tries="${2:-60}"
-  local i
-  for i in $(seq 1 "${tries}"); do
+  for _ in $(seq 1 "${tries}"); do
     local status
     status="$(k -n "${NS}" get job "${name}" -o jsonpath='{.status.succeeded}' 2>/dev/null || true)"
     if [[ "${status}" == "1" ]]; then
@@ -472,7 +474,8 @@ wait_job() {
     local fail
     fail="$(k -n "${NS}" get job "${name}" -o jsonpath='{.status.failed}' 2>/dev/null || true)"
     if [[ "${fail}" != "" && "${fail}" != "0" ]]; then
-      k -n "${NS}" logs "job/${name}" --tail=80 || true
+      k -n "${NS}" logs "job/${name}" --tail=120 || true
+      k -n "${NS}" get pods -l "job-name=${name}" -o yaml | tail -80 || true
       die "job ${name} failed"
     fi
     sleep 5
@@ -526,8 +529,17 @@ cmd_up() {
   detect_kube || true
   need_kubectl
   if [[ "${IMAGE_SOURCE}" == "local" ]]; then
-    build_local_images
-    import_local_images
+    if [[ "${FORCE_BUILD:-0}" != "1" ]] && have docker && docker image inspect "$(image_name api)" >/dev/null 2>&1; then
+      log "local images already present ($(image_name api)); skip build (FORCE_BUILD=1 to rebuild)"
+      if [[ "${FORCE_IMPORT:-0}" == "1" ]]; then
+        import_local_images
+      else
+        log "skip import (FORCE_IMPORT=1 to re-import into containerd)"
+      fi
+    else
+      build_local_images
+      import_local_images
+    fi
   else
     pull_ghcr_images
   fi
@@ -545,11 +557,32 @@ cmd_up() {
   wait_ready
   print_urls
   log "checking /ready"
-  local s
+  probe_ingress
+}
+
+probe_ingress() {
+  local s code pf_pid=""
   s="$(scheme)"
-  if have curl; then
-    curl -fsS -H "Host: api.${DOMAIN}" "${s}://127.0.0.1/ready" || log "Ingress /ready not reachable yet (add hosts, then curl ${AUTH_URL}/ready)"
+  have curl || return 0
+  local host_port
+  for host_port in 80 8000; do
+    code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Host: api.${DOMAIN}" --connect-timeout 3 "${s}://127.0.0.1:${host_port}/ready" || true)"
+    if [[ "${code}" == "200" ]]; then
+      log "api.${DOMAIN}/ready = 200 (host :${host_port})"
+      return 0
+    fi
+  done
+  k -n kube-system port-forward svc/traefik 18080:80 >/tmp/devspace-traefik-pf.log 2>&1 &
+  pf_pid=$!
+  sleep 2
+  code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Host: api.${DOMAIN}" --connect-timeout 3 "http://127.0.0.1:18080/ready" || true)"
+  kill "${pf_pid}" 2>/dev/null || true
+  wait "${pf_pid}" 2>/dev/null || true
+  if [[ "${code}" == "200" ]]; then
+    log "api.${DOMAIN}/ready = 200 (port-forward traefik:80)"
+    return 0
   fi
+  log "Ingress /ready not reachable yet (add hosts, then curl ${AUTH_URL}/ready)"
 }
 
 cmd_down() {

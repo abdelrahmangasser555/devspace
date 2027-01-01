@@ -86,6 +86,16 @@ print_join() {
   fi
 }
 
+vxlan_supported() {
+  if [[ -d /sys/module/vxlan ]]; then
+    return 0
+  fi
+  if modprobe vxlan >/dev/null 2>&1; then
+    return 0
+  fi
+  return 1
+}
+
 install_k3s_config() {
   mkdir -p /etc/rancher/k3s
   if [[ -f "${K3S_CONFIG_SRC}" ]]; then
@@ -98,6 +108,66 @@ install_k3s_config() {
       printf '\ntls-san:\n  - %s\n' "${TLS_SAN}" >> /etc/rancher/k3s/config.yaml
     fi
   fi
+  if ! vxlan_supported; then
+    log "VXLAN not available; using flannel host-gw (single-node / restricted kernels)"
+    if grep -q '^flannel-backend:' /etc/rancher/k3s/config.yaml 2>/dev/null; then
+      sed -i 's/^flannel-backend:.*/flannel-backend: host-gw/' /etc/rancher/k3s/config.yaml
+    else
+      printf '\nflannel-backend: host-gw\n' >> /etc/rancher/k3s/config.yaml
+    fi
+  fi
+  if ! iptables_hostport_supported; then
+    log "iptables multiport/hostport not available; disabling ServiceLB (Traefik uses hostNetwork)"
+    disable_k3s_component servicelb
+  fi
+}
+
+iptables_hostport_supported() {
+  if iptables -t nat -A CNI-HOSTPORT-TEST -m multiport -p tcp --destination-ports 1,2 -j RETURN >/dev/null 2>&1; then
+    iptables -t nat -D CNI-HOSTPORT-TEST -m multiport -p tcp --destination-ports 1,2 -j RETURN >/dev/null 2>&1 || true
+    return 0
+  fi
+  return 1
+}
+
+disable_k3s_component() {
+  local name="$1"
+  local cfg=/etc/rancher/k3s/config.yaml
+  if grep -qE "^[[:space:]]*-[[:space:]]*${name}[[:space:]]*$" "${cfg}" 2>/dev/null; then
+    return 0
+  fi
+  if grep -q '^disable:' "${cfg}" 2>/dev/null; then
+    printf '  - %s\n' "${name}" >> "${cfg}"
+  else
+    printf '\ndisable:\n  - %s\n' "${name}" >> "${cfg}"
+  fi
+}
+
+write_traefik_hostnetwork() {
+  mkdir -p /var/lib/rancher/k3s/server/manifests
+  cat > /var/lib/rancher/k3s/server/manifests/devspace-traefik-hostnetwork.yaml <<'EOF'
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    deployment:
+      kind: Deployment
+    hostNetwork: true
+    dnsPolicy: ClusterFirstWithHostNet
+    service:
+      enabled: true
+      type: ClusterIP
+    ports:
+      web:
+        port: 80
+        exposedPort: 80
+      websecure:
+        port: 443
+        exposedPort: 443
+EOF
 }
 
 has_systemd() {
@@ -116,8 +186,7 @@ start_k3s_nonsystemd() {
 }
 
 wait_k3s() {
-  local i
-  for i in $(seq 1 60); do
+  for _ in $(seq 1 60); do
     if k3s kubectl get nodes >/dev/null 2>&1; then
       return 0
     fi
@@ -196,6 +265,10 @@ install_server() {
     fi
   else
     die "curl is required to install k3s"
+  fi
+
+  if ! vxlan_supported || ! iptables_hostport_supported; then
+    write_traefik_hostnetwork
   fi
 
   if k3s_ready; then

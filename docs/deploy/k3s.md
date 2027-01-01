@@ -31,6 +31,12 @@ pnpm deploy:k3s upgrade                      # new images + migrate Job
 
 If this machine has no systemd (CI-style VM), the installer starts `k3s server` in the background, or falls back to **k3d** when Docker is present (`FORCE_K3D=1` forces that path).
 
+Restricted kernels (no VXLAN, no iptables `multiport` hostport — typical cloud-agent VMs):
+
+- Flannel uses `host-gw` instead of VXLAN.
+- ServiceLB is disabled. Traefik runs with `hostNetwork` so Ingress still binds `:80` / `:443` on the node.
+- `pnpm deploy:k3s up` also probes Traefik through `kubectl port-forward` if host `:80` is not yet bound.
+
 ## Laptop (single node, HTTP, in-cluster Postgres)
 
 ```bash
@@ -183,3 +189,5 @@ Same as `pnpm open`. Uses local Postgres from `.env`, not `.env.k3s`.
 | Migrate Job failed | `pnpm deploy:k3s logs migrate`; `DATABASE_URL_DIRECT` reachable |
 | Images missing | `IMAGE_SOURCE=local` needs Docker; or set `IMAGE_SOURCE=ghcr` and a pushed sha |
 | Quota exceeded | Laptop overlay allows 48 pods / 8 Gi requests; lower harness replicas if you edited them |
+| Traefik ServiceLB Pending | Kernel missing `xt_multiport`. Re-run `install-k3s.sh` — it disables ServiceLB and sets Traefik `hostNetwork` |
+| `failed to create vxlan device` | Re-run `install-k3s.sh`; it sets `flannel-backend: host-gw` |

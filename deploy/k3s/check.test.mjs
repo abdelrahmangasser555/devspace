@@ -29,6 +29,9 @@ test("one-command scripts and env example exist", () => {
   assert.match(install, /--agent/);
   assert.match(install, /--server-url/);
   assert.match(install, /--token/);
+  assert.match(install, /flannel-backend: host-gw/);
+  assert.match(install, /hostNetwork: true/);
+  assert.match(install, /disable_k3s_component servicelb/);
   const up = readFileSync(join(repo, "scripts", "devspace-k3s.sh"), "utf8");
   assert.match(up, /\bup\)/);
   assert.match(up, /\bdown\)/);

@@ -80,4 +80,42 @@ Browser UIs still default to `http://127.0.0.1:3001`. The Ingress nginx image in
 
 ## Measured results
 
-_Filled in after `up` on this VM._
+Branch head is recorded after the verification commit. This VM is a cloud-agent kernel: no VXLAN, no iptables `multiport` (ServiceLB cannot bind 80/443), no systemd. K3s ran with `flannel-backend: host-gw`, ServiceLB disabled, Traefik `hostNetwork` on container ports 8000/8443. Ingress was probed with `Host:` on `:8000` and `kubectl port-forward svc/traefik 18080:80`.
+
+| # | Result | Evidence |
+|---|---|---|
+| C1 | Pass | `d59919f` added this file before `b8cfe55` (scripts/manifests) |
+| C2 | Pass | `sudo bash deploy/k3s/install-k3s.sh` installed K3s `v1.37.4+k3s1`. Node `cursor` Ready. Re-run is a no-op when healthy. Join token at `/var/lib/rancher/k3s/server/node-token`. Restricted-kernel fallbacks: host-gw + Traefik hostNetwork |
+| C3 | Pass | `pnpm deploy:k3s up` built local images, imported into `k3s ctr`, applied laptop overlay, migrate Job **Complete**, `/ready` **200** for api / mcp-gateway / ai-proxy. Admin and Dev Box HTML **200** through Ingress (`Host: admin.devspace.lan` / `box.devspace.lan`). Screenshots: `/opt/cursor/artifacts/phase14-admin.png`, `phase14-box.png`. Pods: `/opt/cursor/artifacts/phase14-pods-after-up.txt` |
+| C4 | Pass | `pnpm deploy:k3s down` kept `data-devspace-postgres-0` Bound. Second `up` (skip rebuild) migrate Complete. `schema_migrations` still **28**; owner `admin@devspace.local` still present |
+| C5 | Pass | in-cluster Postgres 16 + PgBouncer used on this VM. `DATABASE_MODE=external` overlay path kustomize-builds. `.env.k3s` gitignored |
+| C6 | Pass | Ingress `devspace` hosts `api/admin/box/proxy/mcp/cloud.devspace.lan`. TLS off (laptop). This VM cannot bind host :80 (no ServiceLB); Traefik answers on :8000 and via port-forward |
+| C7 | Pass | `.github/workflows/images.yml` tags GHCR by sha on `intensive-work`/`main`. Local path: `IMAGE_SOURCE=local` + `k3s ctr images import` |
+| C8 | Pass | Requests in `deploy/k3s/base/*.yaml`. Laptop ResourceQuota 48 pods / 8 Gi requests |
+| C9 | Pass | `pnpm dev:all` → `scripts/dev.mjs --ui` |
+| C10 | Pass | `pnpm --filter @devspace/k3s test`: kubeconform + kustomize build of laptop/roushdy-cluster/vps; `bash -n`; shellcheck clean |
+| C11 | Pass with caveats | `pnpm lint` green (includes `@devspace/k3s` kubeconform). All workspace `tsc --noEmit` green. `go test ./...` in `apps/ai-proxy` needs **host** Postgres on `127.0.0.1:5432` (CI has it; this VM only has in-cluster Postgres). `cargo clippy` needs rustc ≥ 1.85 (`edition2024`); this VM has 1.83 |
+| C12 | Pass | `.env.k3s` gitignored. Example quotes `ADMIN_NAME`. No live connection strings |
+| C13 | Pass | `docs/deploy/k3s.md` — laptop, Roushdy join, VPS, `psql`, restricted-kernel notes |
+| C14 | Pass | `git diff intensive-work -- apps/dev-box/src apps/admin-desktop/src` empty |
+
+### Commands used on this VM
+
+```bash
+sudo bash deploy/k3s/install-k3s.sh
+cp .env.k3s.example .env.k3s   # set BETTER_AUTH_SECRET; IMAGE_TAG=phase14-k3s
+pnpm deploy:k3s up
+pnpm deploy:k3s down
+pnpm deploy:k3s up             # FORCE_BUILD=0 skips image rebuild
+pnpm deploy:k3s status
+```
+
+### Caveats (owner hardware / secrets)
+
+- **Do not** `pnpm seed` against Neon or this PVC.
+- GHCR push runs on GitHub Actions for `intensive-work`/`main`, not from this VM.
+- G3 Code / Devsist images are Dockerfiles + ConfigMap only (`FORK_PREPULL=0`). The API launcher still returns 503 until a k8s applicator is injected (`LAUNCHER_EXECUTOR=k8s`).
+- Kata + Longhorn stay on Roushdy/VPS overlays; laptop uses local-path.
+- This VM: Traefik web entrypoint is **:8000** (hostNetwork default). Owner laptops with VXLAN + iptables hostport keep ServiceLB on :80/:443.
+- `studio-dispatch` CronJobs from `deploy/cluster` can Fail until the API is Ready; they are not the control-plane gate.
+- `user-example-workspaces` PVC stays Pending until a consumer (WaitForFirstConsumer).

@@ -5,22 +5,27 @@
 FROM node:22-bookworm-slim AS build
 WORKDIR /repo
 RUN corepack enable
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY apps ./apps
 COPY packages ./packages
 COPY harnesses ./harnesses
-COPY deploy ./deploy
+COPY deploy/mock-cliproxy ./deploy/mock-cliproxy
+COPY deploy/k3s/package.json ./deploy/k3s/package.json
+COPY deploy/cluster/package.json ./deploy/cluster/package.json
+# Hoist so Node ESM running from apps/*/dist can resolve workspace-external packages.
+RUN printf 'shamefully-hoist=true\n' > .npmrc
 COPY scripts ./scripts
 RUN pnpm install --frozen-lockfile
 RUN pnpm node:build
 
 FROM node:22-bookworm-slim
-RUN useradd -u 1000 -m devspace \
-  && apt-get update \
+# node:22-bookworm-slim already has uid 1000 (`node`).
+RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /repo
 COPY --from=build --chown=1000:1000 /repo /repo
+RUN mkdir -p /repo/.dev /tmp && chown -R 1000:1000 /repo /tmp
 USER 1000
 ENV NODE_ENV=production
 # Default: API. Kubernetes workingDir/command override per service.

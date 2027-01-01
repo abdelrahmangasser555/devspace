@@ -66,10 +66,12 @@ spec:
                 secretKeyRef:
                   name: devspace-api
                   key: ADMIN_NAME
+            - name: DEVSPACE_LOCAL_DIR
+              value: /tmp
           resources:
             requests:
               cpu: "50m"
-              memory: 128Mi
+              memory: 256Mi
             limits:
               cpu: "500m"
-              memory: 256Mi
+              memory: 512Mi
