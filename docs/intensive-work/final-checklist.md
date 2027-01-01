@@ -21,9 +21,9 @@ All database work used the local Postgres databases `devspace_phase18` and `devs
 | Proxies ready so the owner can add subscriptions | Met, with mock upstreams only | Phase 16 (`0a50ee1`). `pnpm test:admin-phase16` passed in both green runs: “Phase 16 E2E PASS! Mock upstream hits: 2.” Media: `/workspace/devspace-intensive-media/phase18/admin/03-admin-subscriptions-dark.png`, `03-admin-subscriptions-light.png`. No real provider subscription was exercised, because none is configured here. |
 | The admin dashboard adding real users | Met | Phase 16 admin users CRUD, and a created user signing into Dev Box, covered by `test:admin-phase16`. Media: `/workspace/devspace-intensive-media/phase18/admin/01-admin-users-dark.png`, `02-admin-user-inspector-dark.png`, `walkthrough.webm`. |
 | A DB the owner can connect to | Met for local Postgres; Neon not rechecked in this step | Admin System page reads live DB status (`GET /v1/admin/system/db`). Connection notes: `docs/deploy/database.md`. Media: `/workspace/devspace-intensive-media/phase18/admin/04-admin-system-dark.png`. Phase 16 recorded a non-destructive Neon smoke test earlier; this final step stayed on local Postgres. |
-| K3s ready with a one-command deploy, plus `pnpm dev:all` for dev | Met in the earlier K3s phases; not re-run on a live cluster here | `sudo bash deploy/k3s/install-k3s.sh`, then `pnpm deploy:k3s up`. See `docs/intensive-work/phase14-k3s.md` and `phase14b-k3s-real.md`. Static K3s checks are inside `pnpm test` (`deploy/k3s`: 8 tests, and `deploy/cluster`: 9 tests). K3s, kubectl and Docker are not installed on this host, so the cluster was not started again. |
+| K3s ready with a one-command deploy, plus `pnpm dev:all` for dev | Met in the earlier K3s phases; not re-run on a live cluster here | `sudo bash deploy/k3s/install-k3s.sh`, then `cp .env.k3s.example .env.k3s`, then `pnpm deploy:k3s up`. See `docs/intensive-work/phase14-k3s.md` and `phase14b-k3s-real.md`. Static K3s checks are inside `pnpm test` (`deploy/k3s`: 8 tests, and `deploy/cluster`: 9 tests). K3s, kubectl and Docker are not installed on this host, so the cluster was not started again. |
 | Devsist opening OpenBot, with OpenBot working | Met for launch, window and Brain deep link | Real launcher test: Devsist cold 2018 ms / warm 543 ms, then 1961 ms / 551 ms; `open=brain-today`. Media: `/workspace/devspace-intensive-media/phase18/launcher-real/devsist-brain-chat.png`, `devsist-briefing.png`. |
-| OpenBot talking to G3 Code | Met for the launcher hand-off and deep links; no live model turn | Real G3 Code opened `/workspaces`. Fixture launcher also checks the Explorer deep link `/workspaces` and the Brain deep link. Earlier cluster evidence in `phase14b-k3s-real.md` includes `devsist-chat-g3-threads.png`. A live model conversation was not run, because no model credentials are configured. |
+| OpenBot talking to G3 Code | Met with a stubbed model; no live model turn | Phase 13 (`ef5cbe2`): an OpenBot chat called G3 Code over MCP with `create_thread` and `list_threads`, using a stubbed model. Media: `/workspace/devspace-intensive-media/phase13/devsist-real/devsist-g3-code-tool-call.png`. Real G3 Code opened `/workspaces`. Fixture launcher also checks the Explorer deep link `/workspaces` and the Brain deep link. Earlier cluster evidence in `phase14b-k3s-real.md` includes `devsist-chat-g3-threads.png`. A live model conversation was not run, because no model credentials are configured. |
 | The common skills and MCP marketplace with custom MCPs | Met | `test:skills-ui` and `test:marketplace-ui`. Marketplace: 37 catalogue cards, custom MCP SSRF check, admin catalogue 37 rows, org publish. Media: `/workspace/devspace-intensive-media/phase18/marketplace/01-connectors-dark.png`, `04-custom-mcp-ssrf-dark.png`, `06-skills-tab-dark.png`, `09-admin-marketplace-dark.png`. |
 | Canva and common integrations in both apps | Partly met | Marketplace command palette found Canva (`cmdkFoundCanva`). G3 Code received the gateway URL and called stub tools. Canva and the other OAuth connectors still need `MCP_OAUTH_<SLUG>_CLIENT_ID`. Google Drive, Docs, Sheets, Calendar and Gmail remain `unverified` in the catalogue (`phase15-marketplace.md`). |
 | Multiple accounts of the same MCP | Met | Marketplace test: production and personal stub accounts, `prodWho=auth=Bearer key-prod-111`, `persWho=auth=Bearer key-personal-222`. Media: `/workspace/devspace-intensive-media/phase18/marketplace/03-multi-account-tested-dark.png`, `05-my-connections-dark.png`. |
@@ -59,6 +59,7 @@ Earlier attempts are not counted as the two green runs. One skills UI run failed
 - No live model turn was run. There are no provider credentials on this machine, so chat with a real model is unproven.
 - The Google connectors (Drive, Docs, Sheets, Calendar, Gmail) are unverified in the catalogue.
 - OAuth client IDs are still needed: `MCP_OAUTH_<SLUG>_CLIENT_ID`, redirect `{BETTER_AUTH_URL}/v1/marketplace/oauth/callback`.
+- In-cluster, Devsist takes about 1.7 s to open and uses 12 MiB of server memory per user (`phase14b-k3s-real.md`).
 - The G3 Code image is 1.39 GiB (`1394392326` B), with a cold start of 5342 ms and a warm start of 5313 ms in-cluster (`phase14b-k3s-real.md`).
 - `pnpm audit --prod` reports 29 known advisories, including 12 high, in dependencies. There is no repo audit gate.
 - K3s was not started again in this final step.
@@ -75,3 +76,30 @@ The two green runs above were recorded on the tree committed as `330be01`. Later
 - `565be8f`: stop the API left on port 3001 by the end-to-end step, so the desktop performance step starts a fresh API with that workspace root. Without this, the skills UI disk check looked under `/tmp/ci-skills-ws` while the old API wrote skills under the default temp root.
 
 `pnpm test` on the later head still passed: 336 Node tests and 80 Rust tests, 0 failures. The pull request CI result is reported separately and is not a substitute for the two local green runs.
+- Launcher UI CI fix: the launcher test used its local defaults (Dev Box on 1451 and API on 3205). CI now runs the same test against its existing Dev Box preview on 1421 and API on 3001, waits for both, and enables the launcher fixture for that job's desktop test API. A separate preview on 1451 also served the page locally, but sign-in timed out there; the API's default allowed origins include 1421, not 1451.
+  - Reproduced the original `ERR_CONNECTION_REFUSED` in a fresh worktree of `e39a154`.
+  - With the fix and an isolated local Postgres database, the full launcher fixture test, accessibility test and UX test passed. Launcher cold open was 227 ms and warm reopen was 117 ms. The skills, brain and studio UI tests also passed with the fixture enabled.
+
+## Owner setup
+
+1. Merge the fork pull requests first: [t3code #2](https://github.com/abdelrahmangasser555/t3code/pull/2) and [openbot #4](https://github.com/abdelrahmangasser555/openbot/pull/4).
+2. Create the GitHub secrets `DEVSPACE_RELEASE_PRIVATE_KEY`, `DEVSPACE_RELEASE_PUBLIC_KEY` and `TAURI_SIGNING_PRIVATE_KEY`, plus the optional `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+3. Set `DEVSPACE_PROXY_KEK` and `BETTER_AUTH_SECRET`.
+4. Set `MCP_OAUTH_<SLUG>_CLIENT_ID` for each vendor, with the redirect `{BETTER_AUTH_URL}/v1/marketplace/oauth/callback`.
+5. Add real subscriptions in Admin → Subscriptions.
+
+## How to run
+
+Development:
+
+```bash
+pnpm dev:all
+```
+
+K3s:
+
+```bash
+sudo bash deploy/k3s/install-k3s.sh
+cp .env.k3s.example .env.k3s
+pnpm deploy:k3s up
+```
