@@ -92,6 +92,9 @@ jobs:
         run: |
           mkdir -p /tmp/ci-skills-ws
           export DEVSPACE_WORKSPACE_ROOT=/tmp/ci-skills-ws
+          # The end-to-end step leaves the API on :3001 with the default workspace root.
+          fuser -k 3001/tcp >/dev/null 2>&1 || true
+          sleep 1
           pnpm --filter @devspace/api start >/tmp/api-perf.log 2>&1 &
           pnpm --filter @devspace/dev-box exec vite preview --host 127.0.0.1 --port 1421 >/tmp/preview.log 2>&1 &
           for i in $(seq 1 45); do
