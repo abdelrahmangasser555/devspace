@@ -7,12 +7,16 @@
       "packageName": "@devspace/harness-test-echo",
       "dir": "harnesses/test-echo",
       "port": 3100,
-      "currentVersion": "0.1.0",
-      "previousVersion": null,
+      "currentVersion": "0.1.1",
+      "previousVersion": "0.1.0",
       "versions": [
         {
           "version": "0.1.0",
           "notes": "releases/0.1.0.md"
+        },
+        {
+          "version": "0.1.1",
+          "notes": "releases/0.1.1.md"
         }
       ]
     },
@@ -22,7 +26,7 @@
       "dir": "harnesses/admin-control",
       "port": 3101,
       "currentVersion": "0.2.1",
-      "previousVersion": "0.2.0",
+      "previousVersion": "0.1.1",
       "versions": [
         {
           "version": "0.1.0",

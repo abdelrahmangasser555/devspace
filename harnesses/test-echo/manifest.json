@@ -1,7 +1,7 @@
 {
   "id": "test-echo",
   "name": "Test Echo",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "minPlatformVersion": "0.1.0",
   "requiredPermissions": [],
   "features": [
