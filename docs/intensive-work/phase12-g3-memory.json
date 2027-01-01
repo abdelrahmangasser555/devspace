@@ -1,0 +1,1562 @@
+{
+  "recordedAt": "2027-01-01T01:35:51.744Z",
+  "unit": "MiB",
+  "method": "Sum of /proc/<pid>/VmRSS and proportional set size across the G3 Code process tree for one user.",
+  "activeWorkload": "Five client reloads with repeated authenticated session requests and health and open requests.",
+  "samples": [
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:51.744Z",
+      "rss": 90.8,
+      "pss": 45.5,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 90.8,
+          "pss": 45.5
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:51.817Z",
+      "rss": 105.9,
+      "pss": 58.3,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 105.9,
+          "pss": 58.3
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:51.887Z",
+      "rss": 107.6,
+      "pss": 55.5,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 107.6,
+          "pss": 55.5
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:52.642Z",
+      "rss": 256.7,
+      "pss": 167,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 206.5,
+          "pss": 155
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:52.711Z",
+      "rss": 259,
+      "pss": 169.2,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 208.8,
+          "pss": 157.2
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:52.789Z",
+      "rss": 261.2,
+      "pss": 171.5,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 211,
+          "pss": 159.5
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:52.866Z",
+      "rss": 263.7,
+      "pss": 172.6,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 213.5,
+          "pss": 160.6
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:52.937Z",
+      "rss": 269.3,
+      "pss": 181.8,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 219.1,
+          "pss": 169.8
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:53.007Z",
+      "rss": 302.7,
+      "pss": 212.1,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 252.5,
+          "pss": 200.1
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:53.078Z",
+      "rss": 313.9,
+      "pss": 219.9,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 263.7,
+          "pss": 207.9
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:53.143Z",
+      "rss": 318.8,
+      "pss": 225.4,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 268.6,
+          "pss": 213.4
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:53.214Z",
+      "rss": 324.4,
+      "pss": 230.5,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 274.2,
+          "pss": 218.5
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:53.293Z",
+      "rss": 329.5,
+      "pss": 235.8,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 279.3,
+          "pss": 223.8
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:53.382Z",
+      "rss": 333.4,
+      "pss": 242.3,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 283.2,
+          "pss": 230.3
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:53.463Z",
+      "rss": 335.2,
+      "pss": 241.3,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 285,
+          "pss": 229.3
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:53.683Z",
+      "rss": 351,
+      "pss": 261.5,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 300.8,
+          "pss": 249.5
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:53.756Z",
+      "rss": 377.8,
+      "pss": 282.7,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 327.6,
+          "pss": 270.7
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:53.887Z",
+      "rss": 379.7,
+      "pss": 284.3,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 329.5,
+          "pss": 272.3
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:53.957Z",
+      "rss": 379.7,
+      "pss": 284.3,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 329.5,
+          "pss": 272.3
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:54.031Z",
+      "rss": 379.7,
+      "pss": 284.3,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 329.5,
+          "pss": 272.3
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:54.556Z",
+      "rss": 382.9,
+      "pss": 289.3,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 332.7,
+          "pss": 277.3
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:54.654Z",
+      "rss": 388.2,
+      "pss": 293.3,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 338,
+          "pss": 281.3
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:54.730Z",
+      "rss": 391.8,
+      "pss": 296.6,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 341.6,
+          "pss": 284.6
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:54.805Z",
+      "rss": 392.4,
+      "pss": 296.9,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 342.2,
+          "pss": 285
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 11.9
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:54.891Z",
+      "rss": 392.9,
+      "pss": 297.9,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 342.7,
+          "pss": 286
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.2,
+          "pss": 11.9
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:54.962Z",
+      "rss": 395.7,
+      "pss": 300.3,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 345.4,
+          "pss": 288.3
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.3,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:55.050Z",
+      "rss": 398,
+      "pss": 303.7,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 347.7,
+          "pss": 291.7
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.3,
+          "pss": 12
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:55.127Z",
+      "rss": 400,
+      "pss": 304.5,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 349.7,
+          "pss": 292.4
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.3,
+          "pss": 12.1
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:55.241Z",
+      "rss": 405.5,
+      "pss": 306.6,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 350.7,
+          "pss": 293.5
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.8,
+          "pss": 12.5
+        },
+        {
+          "pid": 1825805,
+          "role": "bash",
+          "rss": 3.6,
+          "pss": 0.6
+        },
+        {
+          "pid": 1825810,
+          "role": "bash",
+          "rss": 0.4,
+          "pss": 0
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:55.318Z",
+      "rss": 402.2,
+      "pss": 306.6,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 351.4,
+          "pss": 294.1
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.8,
+          "pss": 12.5
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:55.391Z",
+      "rss": 413.2,
+      "pss": 317,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 362.4,
+          "pss": 304.5
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.8,
+          "pss": 12.5
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:55.475Z",
+      "rss": 415.7,
+      "pss": 320.3,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 364.9,
+          "pss": 307.8
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.8,
+          "pss": 12.5
+        }
+      ]
+    },
+    {
+      "phase": "startup",
+      "time": "2027-01-01T01:35:55.561Z",
+      "rss": 420,
+      "pss": 324.5,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 369.2,
+          "pss": 312
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 50.8,
+          "pss": 12.5
+        }
+      ]
+    },
+    {
+      "phase": "idle",
+      "time": "2027-01-01T01:36:12.152Z",
+      "rss": 383.2,
+      "pss": 286.4,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 333.8,
+          "pss": 275.8
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.4,
+          "pss": 10.6
+        }
+      ]
+    },
+    {
+      "phase": "idle",
+      "time": "2027-01-01T01:36:13.166Z",
+      "rss": 383.2,
+      "pss": 286.4,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 333.8,
+          "pss": 275.8
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.4,
+          "pss": 10.6
+        }
+      ]
+    },
+    {
+      "phase": "idle",
+      "time": "2027-01-01T01:36:14.181Z",
+      "rss": 383.4,
+      "pss": 286.6,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 334,
+          "pss": 276
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.4,
+          "pss": 10.6
+        }
+      ]
+    },
+    {
+      "phase": "idle",
+      "time": "2027-01-01T01:36:15.193Z",
+      "rss": 383.4,
+      "pss": 289.7,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 334,
+          "pss": 278.4
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.4,
+          "pss": 11.3
+        }
+      ]
+    },
+    {
+      "phase": "idle",
+      "time": "2027-01-01T01:36:16.206Z",
+      "rss": 383.6,
+      "pss": 290.2,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 334.2,
+          "pss": 278.8
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.4,
+          "pss": 11.4
+        }
+      ]
+    },
+    {
+      "phase": "idle",
+      "time": "2027-01-01T01:36:17.219Z",
+      "rss": 383.6,
+      "pss": 290.2,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 334.2,
+          "pss": 278.8
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.4,
+          "pss": 11.4
+        }
+      ]
+    },
+    {
+      "phase": "idle",
+      "time": "2027-01-01T01:36:18.233Z",
+      "rss": 383.7,
+      "pss": 290.3,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 334.3,
+          "pss": 278.9
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.4,
+          "pss": 11.4
+        }
+      ]
+    },
+    {
+      "phase": "idle",
+      "time": "2027-01-01T01:36:19.246Z",
+      "rss": 383.9,
+      "pss": 290.6,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 334.5,
+          "pss": 279.2
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.4,
+          "pss": 11.4
+        }
+      ]
+    },
+    {
+      "phase": "idle",
+      "time": "2027-01-01T01:36:20.259Z",
+      "rss": 384.7,
+      "pss": 291.3,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 335.3,
+          "pss": 279.9
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.4,
+          "pss": 11.4
+        }
+      ]
+    },
+    {
+      "phase": "idle",
+      "time": "2027-01-01T01:36:21.276Z",
+      "rss": 384.7,
+      "pss": 291.3,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 335.3,
+          "pss": 279.9
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.4,
+          "pss": 11.4
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:22.358Z",
+      "rss": 385,
+      "pss": 291.6,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 335.6,
+          "pss": 280.2
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.4,
+          "pss": 11.4
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:22.696Z",
+      "rss": 385,
+      "pss": 291.6,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 335.6,
+          "pss": 280.2
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.4,
+          "pss": 11.4
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:23.106Z",
+      "rss": 394,
+      "pss": 300.2,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 344.5,
+          "pss": 288.8
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.4
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:23.436Z",
+      "rss": 394,
+      "pss": 299.9,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 344.5,
+          "pss": 288.6
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.3
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:23.762Z",
+      "rss": 396.5,
+      "pss": 301.9,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 347,
+          "pss": 290.8
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:24.100Z",
+      "rss": 397.5,
+      "pss": 302.8,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 348,
+          "pss": 291.7
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:24.492Z",
+      "rss": 397.8,
+      "pss": 303.1,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 348.3,
+          "pss": 292
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:25.172Z",
+      "rss": 403.1,
+      "pss": 308.4,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 353.6,
+          "pss": 297.3
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:25.510Z",
+      "rss": 403.1,
+      "pss": 308.4,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 353.6,
+          "pss": 297.3
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:25.847Z",
+      "rss": 403.2,
+      "pss": 308.5,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 353.7,
+          "pss": 297.4
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:26.173Z",
+      "rss": 403.7,
+      "pss": 308.9,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 354.2,
+          "pss": 297.8
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:26.496Z",
+      "rss": 403.7,
+      "pss": 308.9,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 354.2,
+          "pss": 297.8
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:26.879Z",
+      "rss": 403.8,
+      "pss": 309.1,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 354.3,
+          "pss": 298
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:27.209Z",
+      "rss": 403.9,
+      "pss": 309.1,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 354.4,
+          "pss": 298
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:27.567Z",
+      "rss": 408.6,
+      "pss": 313.8,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 359.1,
+          "pss": 302.7
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:27.895Z",
+      "rss": 408.6,
+      "pss": 313.8,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 359.1,
+          "pss": 302.7
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:28.218Z",
+      "rss": 408.6,
+      "pss": 313.9,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 359.1,
+          "pss": 302.8
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:28.539Z",
+      "rss": 408.7,
+      "pss": 313.9,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 359.2,
+          "pss": 302.8
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:28.890Z",
+      "rss": 409.3,
+      "pss": 314.5,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 359.8,
+          "pss": 303.4
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:29.568Z",
+      "rss": 412.1,
+      "pss": 317.3,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 362.6,
+          "pss": 306.2
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:29.890Z",
+      "rss": 412.1,
+      "pss": 317.3,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 362.6,
+          "pss": 306.2
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:30.211Z",
+      "rss": 412.1,
+      "pss": 317.4,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 362.6,
+          "pss": 306.3
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:30.537Z",
+      "rss": 412.2,
+      "pss": 317.4,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 362.7,
+          "pss": 306.3
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:30.859Z",
+      "rss": 412.2,
+      "pss": 317.4,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 362.7,
+          "pss": 306.3
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:31.222Z",
+      "rss": 412.2,
+      "pss": 317.4,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 362.7,
+          "pss": 306.3
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:31.827Z",
+      "rss": 413.5,
+      "pss": 318.7,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 364,
+          "pss": 307.6
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11.1
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:32.169Z",
+      "rss": 413.5,
+      "pss": 318.5,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 364,
+          "pss": 307.5
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 11
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:32.496Z",
+      "rss": 413.5,
+      "pss": 318.3,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 364,
+          "pss": 307.4
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 10.9
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:32.818Z",
+      "rss": 413.5,
+      "pss": 318.1,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 364,
+          "pss": 307.2
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 10.9
+        }
+      ]
+    },
+    {
+      "phase": "active",
+      "time": "2027-01-01T01:36:33.158Z",
+      "rss": 413.5,
+      "pss": 317.8,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 364,
+          "pss": 307.1
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 10.7
+        }
+      ]
+    },
+    {
+      "phase": "idle-after-active",
+      "time": "2027-01-01T01:36:43.513Z",
+      "rss": 387.3,
+      "pss": 290.7,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 337.8,
+          "pss": 280.1
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 10.6
+        }
+      ]
+    },
+    {
+      "phase": "idle-after-active",
+      "time": "2027-01-01T01:36:44.528Z",
+      "rss": 388,
+      "pss": 291.3,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 338.5,
+          "pss": 280.7
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 10.6
+        }
+      ]
+    },
+    {
+      "phase": "idle-after-active",
+      "time": "2027-01-01T01:36:45.542Z",
+      "rss": 388,
+      "pss": 291.3,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 338.5,
+          "pss": 280.7
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 10.6
+        }
+      ]
+    },
+    {
+      "phase": "idle-after-active",
+      "time": "2027-01-01T01:36:46.562Z",
+      "rss": 388.1,
+      "pss": 291.7,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 338.6,
+          "pss": 281
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 10.7
+        }
+      ]
+    },
+    {
+      "phase": "idle-after-active",
+      "time": "2027-01-01T01:36:47.588Z",
+      "rss": 388.5,
+      "pss": 292.3,
+      "procs": [
+        {
+          "pid": 1825541,
+          "role": "server",
+          "rss": 339,
+          "pss": 281.5
+        },
+        {
+          "pid": 1825560,
+          "role": "MainThread",
+          "rss": 49.5,
+          "pss": 10.8
+        }
+      ]
+    }
+  ]
+}

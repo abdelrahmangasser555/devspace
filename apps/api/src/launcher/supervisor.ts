@@ -29,6 +29,7 @@ import {
   versionFor,
 } from "./apps.js";
 import { emitLauncherEvent } from "./events.js";
+import { installLaunchSplash } from "./splash.js";
 import { LauncherError } from "./error.js";
 import { issueHandoff, mintHandoffTicket } from "./handoff.js";
 import { allocatePort } from "./ports.js";
@@ -330,7 +331,7 @@ async function spawnLocal(rt: Runtime, ticket: string): Promise<void> {
   rt.port = port;
   rt.origin = origin;
   const command = resolved.command;
-  const args = resolved.args;
+  let args = resolved.args;
   const profile = await launcherUserProfile(rt.userId);
   const env = spawnEnv({
     userId: rt.userId,
@@ -342,6 +343,11 @@ async function spawnLocal(rt: Runtime, ticket: string): Promise<void> {
     userName: profile.name,
     userEmail: profile.email,
   });
+  try {
+    args = await installLaunchSplash({ appId: rt.appId, command, args, env, dir: token.dir });
+  } catch (err) {
+    pushLog(rt, "launch splash unavailable: " + (err instanceof Error ? err.message : String(err)));
+  }
   const child = spawn(command, args, {
     cwd,
     env,

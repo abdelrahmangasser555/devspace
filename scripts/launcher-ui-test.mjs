@@ -8,7 +8,7 @@
  * - E4: Not-installed UI state ("G3 Code isn't installed — set path") when app is missing
  * - E6: Closing external window != stop process; Stop explicitly stops process
  * - E7: Dock context menu (5 actions), compact status/logs card, Running apps panel, Explorer & Brain deep links
- * - E8: Crash -> recovery card -> Retry opens fresh external window; 0 /v1/launcher/* requests during 4 s idle
+ * - E8: Crash -> error splash and recovery card -> Retry recovers in the external window; 0 /v1/launcher/* requests during 4 s idle
  */
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -376,7 +376,7 @@ try {
   await page.getByRole("button", { name: /running apps/i }).click();
   console.log("[PASS] E7 (Running apps panel): live metrics + logs drawer verified");
 
-  // E8: Crash -> recovery card -> Retry restarts & opens a fresh external window
+  // E8: Crash -> recovery card -> Retry restarts in the external splash window
   await page.evaluate(async ({ apiUrl, appOrigin }) => {
     for (let i = 0; i < 40; i++) {
       const st = await fetch(`${apiUrl}/v1/launcher/apps/g3-code`, { credentials: "include" }).then((r) => r.json());
@@ -388,15 +388,20 @@ try {
   }, { apiUrl: API_URL, appOrigin: afterClose.origin });
   if (!g3Page2.isClosed()) await g3Page2.close();
 
-  // Trigger start on crashed app -> opens compact recovery card
-  await g3Dock.click();
-  await page.locator('[data-testid="launcher-error-card"]').waitFor({ state: "visible", timeout: 10_000 });
+  // Trigger start on crashed app -> opens an error splash and the compact recovery card
   const [g3Page3] = await Promise.all([
     ctx.waitForEvent("page", { timeout: 15_000 }),
-    page.locator('[data-testid="launcher-error-card"]').getByRole("button", { name: /^retry$/i }).click(),
+    g3Dock.click(),
   ]);
+  await page.locator('[data-testid="launcher-error-card"]').waitFor({ state: "visible", timeout: 10_000 });
+  await g3Page3.locator('.ds-ls-screen').waitFor({ state: "visible", timeout: 10_000 });
+  await g3Page3.waitForFunction(() => document.documentElement.getAttribute("data-stage") === "error", null, { timeout: 10_000 });
+  assert.equal(await g3Page3.locator(".ds-ls-retry").isVisible(), true, "Error splash must offer Retry");
+  const pagesBeforeRetry = ctx.pages().length;
+  await page.locator('[data-testid="launcher-error-card"]').getByRole("button", { name: /^retry$/i }).click();
   await g3Page3.waitForSelector('body[data-devspace-app="g3-code"][data-devspace-auth="verified"]', { timeout: 15_000 });
-  console.log("[PASS] E8 (crash recovery): crashed -> recovery card -> Retry launched fresh external window");
+  assert.equal(ctx.pages().length, pagesBeforeRetry, "Retry should reuse the external splash window");
+  console.log("[PASS] E8 (crash recovery): crashed -> error splash + recovery card -> Retry recovered in the external window");
 
   // E7: Explorer "Open in G3 Code" deep link
   await page.locator('button[data-dock-app="explorer"]').click();
