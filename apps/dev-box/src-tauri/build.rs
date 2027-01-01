@@ -20,6 +20,7 @@ fn main() {
             "open_launcher_external_window",
             "focus_launcher_external_window",
             "close_launcher_external_window",
+            "launcher_splash_window",
             "verify_release_signature",
         ]),
     ))

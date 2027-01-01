@@ -297,6 +297,11 @@ export function spawnEnv(input: {
     OPENBOT_DEVSPACE: input.appId === "openbot" ? "1" : (process.env.OPENBOT_DEVSPACE ?? ""),
     DEVSPACE_LAUNCHER: "1",
   };
+  if (input.appId === "g3-code") {
+    // Only the G3 Code server runs here; its web client runs on the user's device.
+    env.DEVSPACE_LAUNCH_WINDOW = "none";
+    env.T3CODE_NO_BROWSER = "1";
+  }
   // The sandbox/CI may disable Node's module compile cache; launched apps start faster with it on.
   delete env.NODE_DISABLE_COMPILE_CACHE;
   return env;

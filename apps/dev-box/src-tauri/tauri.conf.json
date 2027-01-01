@@ -20,7 +20,7 @@
     ],
     "security": {
       "csp": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* https://github.com https://objects.githubusercontent.com; script-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self'",
-      "capabilities": ["default"]
+      "capabilities": ["default", "launcher-splash"]
     }
   },
   "plugins": {

@@ -1,3 +1,4 @@
+mod launcher_splash;
 mod launcher_window;
 
 use devspace_desktop_session::{api_request as send_api_request, ApiResult};
@@ -217,6 +218,7 @@ pub fn run() {
             open_launcher_external_window,
             focus_launcher_external_window,
             close_launcher_external_window,
+            launcher_splash::launcher_splash_window,
             verify_release_signature
         ])
         .run(context)
