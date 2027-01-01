@@ -29,6 +29,8 @@ export type CatalogueRow = {
   owner_user_id: string | null;
   created_at: Date | string;
   updated_at: Date | string;
+  company_id?: string | null;
+  org_auto_install?: boolean;
 };
 
 export type InstallRow = {

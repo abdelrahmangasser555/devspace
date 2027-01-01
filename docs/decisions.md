@@ -192,6 +192,17 @@ Decisions #1 and #2 and the desktop UI rules stay locked as they were. The owner
 - Marketplace rows are curated in git or user uploads. Nothing is public until `skills.moderate` (all-region) approves it.
 - Catalogue caching is in-process with a 30s TTL. Redis stays a proposal.
 
+## Shared MCP and skills marketplace (2027-01-01)
+
+- Catalogue source of truth is `packages/mcp-marketplace/catalogue/registry.json`, seeded into `mcp_catalogue_entries`. Admin-added rows use `origin = admin`. Unverified vendor endpoints stay `status: "unverified"`; no invented URLs are marked verified.
+- Multi-account connections live in `mcp_marketplace_connections`, not `mcp_connections`. Legacy `/v1/connections` still works as `conn:{id}:{tool}`. Marketplace tools are `{slug}__{tool}`.
+- Secrets use envelope encryption (random DEK wrapped by `CONNECTIONS_ENCRYPTION_KEY`). OAuth is PKCE S256, start and callback on the API.
+- Per-app tokens (`devspace_tokens.app_id` = `g3-code` | `openbot`) let `enabledApps` hide a connection from one app. `GET /v1/apps/:appId/mcp-config` rotates that token and returns Claude/Codex or OpenBot config pointing at the gateway.
+- Stdio MCP is spawned by the gateway with an allow-listed command, the user workspace as cwd, and a denied secret env. Custom remote URLs go through the existing SSRF checker unless an admin with `marketplace.manage` (or `ALLOW_PRIVATE_MCP_URLS` in tests) allows private hosts.
+- Org skills: `visibility = org` plus `POST /v1/admin/skills/:id/org-publish`. Auto-install writes the canonical skills dir for every user in that company.
+- Forks are not changed on this branch. The contract is `docs/integrations/app-contract.md`. G3 Code ↔ Devsist is a gateway `bridge:` backend from `launcher_sessions.origin`.
+- Criteria: `docs/intensive-work/phase15-marketplace.md`.
+
 ## Compiled Node runtime (2026-12-31)
 
 - Production `start` is `node dist/index.js` with V8 heap caps. `dev` stays on tsx.

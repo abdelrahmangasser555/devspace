@@ -29,6 +29,7 @@ export const PERMISSIONS = [
   "quotas.view",
   "quotas.manage",
   "skills.moderate",
+  "marketplace.manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
