@@ -98,6 +98,21 @@ export function SkillsModerationApp({ data }: { data: AdminData }) {
     );
   }, [pending, query]);
 
+  const handleOrgPublish = async (skill: SkillSummary) => {
+    setBusyId(skill.id);
+    setNotice(null);
+    try {
+      await data.api(`/v1/admin/skills/${encodeURIComponent(skill.id)}/org-publish`, "POST", { autoInstall: true });
+      setNotice({ tone: "ok", text: `Org-published "${skill.name}" for company members.` });
+      if (selectedId === skill.id) setSelectedId(null);
+      await loadPending();
+    } catch (err) {
+      setNotice({ tone: "error", text: err instanceof Error ? err.message : "Could not org-publish skill." });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleApprove = async (skill: SkillSummary) => {
     setBusyId(skill.id);
     setNotice(null);
@@ -235,6 +250,14 @@ export function SkillsModerationApp({ data }: { data: AdminData }) {
                     onClick={() => void handleApprove(skill)}
                   >
                     <CheckIcon size={16} /> Approve
+                  </button>
+                  <button
+                    type="button"
+                    className="ds-btn"
+                    disabled={isBusy}
+                    onClick={() => void handleOrgPublish(skill)}
+                  >
+                    Org-publish
                   </button>
                   <button
                     type="button"

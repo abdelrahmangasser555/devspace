@@ -20,6 +20,9 @@ export async function assertRemoteUrl(
       if (url.protocol !== "http:" && url.protocol !== "https:") {
         return { ok: false, reason: "A valid http or https MCP URL is required." };
       }
+      if (url.hostname === "169.254.169.254" || url.hostname === "metadata.google.internal") {
+        return { ok: false, reason: "Cloud metadata URLs are blocked by SSRF protection." };
+      }
       return { ok: true, url: url.toString() };
     } catch {
       return { ok: false, reason: "A valid http or https MCP URL is required." };

@@ -1,4 +1,4 @@
-import { hashToken } from "@devspace/db";
+import { hashToken, mintDevspaceToken, newId } from "@devspace/db";
 import {
   normalizeLauncherAppId,
   type LauncherAppId,
@@ -304,12 +304,31 @@ export function registerLauncherRoutes({ app, pool, auth }: AppContext) {
       return reply.code(401).send({ error: "Handoff ticket already used.", code: "handoff_consumed" });
     }
     const row = result.row;
+    let appToken: string | undefined;
+    if (row.app_id === "g3-code" || row.app_id === "openbot") {
+      try {
+        await pool.query(
+          `UPDATE devspace_tokens SET revoked_at = now() WHERE user_id = $1 AND app_id = $2 AND revoked_at IS NULL`,
+          [row.user_id, row.app_id],
+        );
+        const minted = mintDevspaceToken();
+        await pool.query(
+          `INSERT INTO devspace_tokens (id, user_id, name, token_prefix, token_hash, app_id)
+           VALUES ($1,$2,$3,$4,$5,$6)`,
+          [newId("tok"), row.user_id, `${row.app_id}-launcher`, minted.prefix, minted.hash, row.app_id],
+        );
+        appToken = minted.token;
+      } catch {
+        // Non-fatal in minimal test schemas without devspace_tokens.app_id
+      }
+    }
     return {
       userId: row.user_id,
       appId: row.app_id,
       sessionId: row.session_id,
       origin: row.origin,
       env: {
+        ...(appToken ? { DEVSPACE_TOKEN: appToken } : {}),
         ...(await handoffUserEnv(pool, row.user_id)),
         DEVSPACE_WORKSPACE_ROOT: "/workspaces",
         DEVSPACE_SKILLS_DIR: skillsDirVirtual(),

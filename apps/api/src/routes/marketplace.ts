@@ -70,6 +70,33 @@ function idempotencyKey(request: { headers: Record<string, unknown>; body?: unkn
   return typeof body?.idempotencyKey === "string" && body.idempotencyKey.trim() ? body.idempotencyKey.trim().slice(0, 128) : null;
 }
 
+function resolveOAuthClientId(slug: string | null | undefined, authSpec: MarketplaceAuth): string {
+  if (slug) {
+    const key = `MCP_OAUTH_${slug.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}_CLIENT_ID`;
+    const fromEnv = process.env[key]?.trim();
+    if (fromEnv) return fromEnv;
+  }
+  return authSpec.clientId ?? process.env.MARKETPLACE_OAUTH_CLIENT_ID ?? "devspace-mcp";
+}
+
+function wantsHtml(accept: string | undefined): boolean {
+  return typeof accept === "string" && accept.includes("text/html");
+}
+
+function oauthCallbackHtml(payload: { ok: boolean; connectionId?: string; error?: string }): string {
+  const safeJson = JSON.stringify({ type: "devspace:oauth-callback", ...payload }).replace(/</g, "\u003c");
+  const heading = payload.ok ? "Connected to DevSpace" : "Could not complete OAuth";
+  const detail = payload.ok ? "You can close this window and return to the Dev Box." : (payload.error ?? "OAuth failed.");
+  return `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>${heading}</title>
+<style>body{font-family:system-ui,-apple-system,sans-serif;background:#0d0e12;color:#f3f4f6;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px}main{max-width:420px;background:#161822;border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:24px;text-align:center}h1{font-size:18px;margin:0 0 8px}p{font-size:13px;opacity:.8;margin:0}</style>
+</head>
+<body><main><h1>${heading}</h1><p>${detail.replace(/</g, "&lt;")}</p></main>
+<script>try{if(window.opener){window.opener.postMessage(${safeJson},"*");}}catch{}setTimeout(function(){try{window.close();}catch{}},250);</script>
+</body></html>`;
+}
+
 function gatewayUrl(): string {
   if (process.env.MCP_GATEWAY_URL) return process.env.MCP_GATEWAY_URL.replace(/\/$/, "");
   const port = process.env.MCP_GATEWAY_PORT ?? "3200";
@@ -115,6 +142,18 @@ export function registerMarketplaceRoutes({ app, pool, auth }: AppContext) {
     const row = await getCatalogueEntry(pool, id);
     if (!row || !row.enabled) return reply.code(404).send({ error: "Catalogue entry not found." });
     return { entry: toCatalogueEntry(row) };
+  });
+
+  app.get("/v1/admin/marketplace/catalogue", async (request, reply) => {
+    const admin = await requireGlobalPermission(auth, pool, request, reply, "marketplace.manage");
+    if (!admin) return;
+    await seedMarketplaceCatalogue(pool);
+    const result = await pool.query(
+      `SELECT id, slug, name, publisher, icon, categories, description, docs_url, transport, auth,
+              config_schema, status, verification, origin, enabled, version, created_at, updated_at
+       FROM mcp_catalogue_entries ORDER BY name ASC`,
+    );
+    return { entries: result.rows.map(toCatalogueEntry) };
   });
 
   app.post("/v1/admin/marketplace/catalogue", async (request, reply) => {
@@ -335,7 +374,7 @@ export function registerMarketplaceRoutes({ app, pool, auth }: AppContext) {
         toolCount: tools.length,
       };
       await updateConnection(pool, user.id, id, { health });
-      return { health };
+      return { health, tools: tools.map((t) => ({ name: t.name, description: t.description })) };
     } catch (error) {
       const health = {
         ok: false,
@@ -373,7 +412,7 @@ export function registerMarketplaceRoutes({ app, pool, auth }: AppContext) {
     const state = oauthState();
     const apiBase = (process.env.BETTER_AUTH_URL ?? "http://127.0.0.1:3001").replace(/\/$/, "");
     const redirectUri = `${apiBase}/v1/marketplace/oauth/callback`;
-    const clientId = authSpec.clientId ?? process.env.MARKETPLACE_OAUTH_CLIENT_ID ?? "devspace-mcp";
+    const clientId = resolveOAuthClientId(catalogue?.slug ?? row.slug, authSpec);
     await insertOauthState(pool, { userId: user.id, connectionId: row.id, state, verifier, redirectUri });
     const authorizeUrl = buildAuthorizeUrl({
       authorizationUrl,
@@ -396,12 +435,17 @@ export function registerMarketplaceRoutes({ app, pool, auth }: AppContext) {
 
   app.get("/v1/marketplace/oauth/callback", async (request, reply) => {
     const query = (request.query ?? {}) as { code?: string; state?: string; error?: string };
-    if (query.error) return reply.code(400).send({ error: "OAuth was denied." });
-    if (!query.code || !query.state) return reply.code(400).send({ error: "code and state are required." });
+    const html = wantsHtml(request.headers.accept);
+    const sendErr = (status: number, message: string) =>
+      html
+        ? reply.code(status).type("text/html; charset=utf-8").send(oauthCallbackHtml({ ok: false, error: message }))
+        : reply.code(status).send({ error: message });
+    if (query.error) return sendErr(400, "OAuth was denied.");
+    if (!query.code || !query.state) return sendErr(400, "code and state are required.");
     const stored = await consumeOauthState(pool, query.state);
-    if (!stored) return reply.code(400).send({ error: "OAuth state is invalid or expired." });
+    if (!stored) return sendErr(400, "OAuth state is invalid or expired.");
     const row = await getConnectionById(pool, stored.connectionId);
-    if (!row || row.user_id !== stored.userId) return reply.code(404).send({ error: "Connection not found." });
+    if (!row || row.user_id !== stored.userId) return sendErr(404, "Connection not found.");
     const catalogue = row.catalogue_id ? await getCatalogueEntry(pool, row.catalogue_id) : null;
     const authSpec = catalogue ? jsonOf<MarketplaceAuth>(catalogue.auth, { type: "oauth2" }) : { type: "oauth2" as const };
     let tokenUrl = authSpec.tokenUrl ?? "";
@@ -414,7 +458,7 @@ export function registerMarketplaceRoutes({ app, pool, auth }: AppContext) {
       const tokens = await exchangeToken({
         tokenUrl,
         grantType: "authorization_code",
-        clientId: authSpec.clientId ?? process.env.MARKETPLACE_OAUTH_CLIENT_ID ?? "devspace-mcp",
+        clientId: resolveOAuthClientId(catalogue?.slug ?? row.slug, authSpec),
         redirectUri: stored.redirectUri,
         code: query.code,
         codeVerifier: stored.verifier,
@@ -434,9 +478,15 @@ export function registerMarketplaceRoutes({ app, pool, auth }: AppContext) {
         action: "connection.oauth.callback",
         detail: { hasRefresh: Boolean(tokens.refreshToken) },
       });
+      if (html) {
+        return reply
+          .code(200)
+          .type("text/html; charset=utf-8")
+          .send(oauthCallbackHtml({ ok: true, connectionId: stored.connectionId }));
+      }
       return { connection: toConnection(updated!) };
     } catch (error) {
-      return reply.code(400).send({ error: error instanceof Error ? error.message : "OAuth token exchange failed." });
+      return sendErr(400, error instanceof Error ? error.message : "OAuth token exchange failed.");
     }
   });
 
@@ -459,7 +509,7 @@ export function registerMarketplaceRoutes({ app, pool, auth }: AppContext) {
     const tokens = await exchangeToken({
       tokenUrl,
       grantType: "refresh_token",
-      clientId: authSpec.clientId ?? process.env.MARKETPLACE_OAUTH_CLIENT_ID ?? "devspace-mcp",
+      clientId: resolveOAuthClientId(catalogue?.slug ?? row.slug, authSpec),
       refreshToken: blob.refreshToken,
     });
     const oauthBlob: SecretBlob = {
@@ -581,7 +631,7 @@ export async function refreshMarketplaceOauthIfNeeded(
     const tokens = await exchangeToken({
       tokenUrl,
       grantType: "refresh_token",
-      clientId: authSpec.clientId ?? process.env.MARKETPLACE_OAUTH_CLIENT_ID ?? "devspace-mcp",
+      clientId: resolveOAuthClientId(catalogue?.slug ?? row.slug, authSpec),
       refreshToken: blob.refreshToken,
     });
     await updateConnection(pool, row.user_id, row.id, {

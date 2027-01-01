@@ -643,8 +643,12 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
                       <div className="ds-skill-title-line">
                         <span className="ds-skill-name">{skill.name}</span>
                         <span className="ds-skill-ver">v{skill.version}</span>
-                        <span className={`ds-skill-pill ${skill.origin === "curated" ? "is-accent" : ""}`}>
-                          {skill.origin === "curated" ? "curated" : "community"}
+                        <span className={`ds-skill-pill ${skill.origin === "curated" || skill.visibility === "org" ? "is-accent" : ""}`}>
+                          {skill.visibility === "org" || skill.origin === "org"
+                            ? "org-published"
+                            : skill.origin === "curated"
+                              ? "curated"
+                              : "community"}
                         </span>
                         <span className="ds-skill-pill">{skill.category}</span>
                       </div>
@@ -1121,8 +1125,12 @@ export function SkillsApp({ data }: { data: DevBoxData }) {
                 ) : (
                   <>
                     <div className="ds-skill-meta-line">
-                      <span className={`ds-skill-pill ${detail.origin === "curated" ? "is-accent" : ""}`}>
-                        {detail.origin === "curated" ? "curated" : "upload"}
+                      <span className={`ds-skill-pill ${detail.origin === "curated" || detail.visibility === "org" ? "is-accent" : ""}`}>
+                        {detail.visibility === "org" || detail.origin === "org"
+                          ? "org-published"
+                          : detail.origin === "curated"
+                            ? "curated"
+                            : "upload"}
                       </span>
                       <span className={`ds-skill-pill ${statusTone(detail.status)}`}>{statusLabel(detail.status)}</span>
                       <span className="ds-skill-pill">{detail.category}</span>
