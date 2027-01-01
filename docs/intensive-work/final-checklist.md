@@ -62,3 +62,16 @@ Earlier attempts are not counted as the two green runs. One skills UI run failed
 - The G3 Code image is 1.39 GiB (`1394392326` B), with a cold start of 5342 ms and a warm start of 5313 ms in-cluster (`phase14b-k3s-real.md`).
 - `pnpm audit --prod` reports 29 known advisories, including 12 high, in dependencies. There is no repo audit gate.
 - K3s was not started again in this final step.
+
+## CI follow-ups after the green runs
+
+The two green runs above were recorded on the tree committed as `330be01`. Later commits only change CI and the harness release metadata, except the Marp launch fix:
+
+- `b987da3`: bundle the Marp deck-resource engine as JavaScript so Marp CLI can load it outside tsx.
+- `1bfabea`: set `CHROME_NO_SANDBOX` so Marp can launch Chrome on GitHub Ubuntu runners.
+- `deb0bb9`: bump test-echo to 0.1.1 and set admin-control `previousVersion` to 0.1.1, which the structural harness check requires against `main`.
+- `9950c23`: start each harness on its registry port. CI sets `MCP_HARNESS_PORT=3100`, which previously made every harness bind 3100 and broke end-to-end MCP initialize.
+- `8064323`: create `/tmp/ci-skills-ws` and export `DEVSPACE_WORKSPACE_ROOT` before the desktop performance API starts.
+- `565be8f`: stop the API left on port 3001 by the end-to-end step, so the desktop performance step starts a fresh API with that workspace root. Without this, the skills UI disk check looked under `/tmp/ci-skills-ws` while the old API wrote skills under the default temp root.
+
+`pnpm test` on the later head still passed: 336 Node tests and 80 Rust tests, 0 failures. The pull request CI result is reported separately and is not a substitute for the two local green runs.
