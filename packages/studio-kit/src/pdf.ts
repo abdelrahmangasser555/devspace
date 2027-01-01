@@ -58,8 +58,7 @@ export async function renderDeckPdf(deck: Deck): Promise<{ bytes: Uint8Array; pa
     if (chrome) {
       try {
         return await renderDeckPdfMarpCli(deck, chrome);
-      } catch (error) {
-        console.error("marp-cli PDF failed:", error instanceof Error ? error.stack || error.message : error);
+      } catch {
         if (pref === "marp-cli") throw new Error("marp-cli PDF failed and pdf-lib fallback is disabled.");
       }
     } else if (pref === "marp-cli") {
@@ -113,7 +112,14 @@ ${deckToMarkdown(deck)}
         "};",
       ].join("\n"), "utf8");
     const { marpCli } = await import("@marp-team/marp-cli");
-    const code = await marpCli([
+    // GitHub Ubuntu runners disable unprivileged user namespaces, so Chrome
+    // exits with "No usable sandbox" unless Marp passes --no-sandbox.
+    // Marp CLI does that when CHROME_NO_SANDBOX is set.
+    const previousNoSandbox = process.env.CHROME_NO_SANDBOX;
+    if (!previousNoSandbox) process.env.CHROME_NO_SANDBOX = "1";
+    let code: number;
+    try {
+      code = await marpCli([
       mdPath,
       "--pdf",
       "--no-stdin",
@@ -127,6 +133,10 @@ ${deckToMarkdown(deck)}
       "-o",
       pdfPath,
     ]);
+    } finally {
+      if (previousNoSandbox === undefined) delete process.env.CHROME_NO_SANDBOX;
+      else process.env.CHROME_NO_SANDBOX = previousNoSandbox;
+    }
     if (code !== 0) throw new Error(`marp-cli exited ${code}`);
     const bytes = await readFile(pdfPath);
     return { bytes, pageCount: await pdfPageCount(bytes), engine: "marp-cli" };
