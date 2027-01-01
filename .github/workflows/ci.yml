@@ -90,6 +90,8 @@ jobs:
         run: pnpm --filter @devspace/admin-desktop build && pnpm --filter @devspace/dev-box build && cargo build -p devspace-admin -p devspace-dev-box
       - name: Desktop performance regression
         run: |
+          mkdir -p /tmp/ci-skills-ws
+          export DEVSPACE_WORKSPACE_ROOT=/tmp/ci-skills-ws
           pnpm --filter @devspace/api start >/tmp/api-perf.log 2>&1 &
           pnpm --filter @devspace/dev-box exec vite preview --host 127.0.0.1 --port 1421 >/tmp/preview.log 2>&1 &
           for i in $(seq 1 45); do
