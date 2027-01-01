@@ -1,6 +1,6 @@
 # DevSpace — Agent Handoff & Operations Guide
 
-> **Last updated:** 2026-12-31  
+> **Last updated:** 2027-01-01  
 > **Purpose:** Single turnkey reference for any coding agent picking up DevSpace. Covers product naming, locked architecture decisions, remaining open items, every repository and current pull-request state, exact run/test commands, what is already verified, and the ordered pending roadmap.
 
 ---
@@ -159,6 +159,7 @@ Roughly **50%+ of the v1 foundation** is built and verified:
 - **RBAC, Identity & Admin Control:** Email/password + 2FA, region-scoped roles, User Management pods with live PowerBarMeter quota sliders, Device X-Ray telemetry, Logs, and Releases screens.
 - **Go `ai-proxy` & MCP Gateway:** Working Go proxy with rate limits/usage tracking, Grok Build (`/grok/`), fair-share, custom MCP gateway (`apps/mcp-gateway`), and registered harnesses (`test-echo`, `admin-control`, `servers-ops`, `skills` on 3104, `brain` on 3105, `video` on 3106, `presentations` on 3107, `finance` on 3108, `documents` 3109, `diagrams` 3110, `data` 3111, `images` 3112, `audio` 3113).
 - **Cluster storage (branch `intensive-work-07-cluster-proxy`):** One `@devspace/workspace` layout, kustomize overlays (laptop / Roushdy / VPS), doctor, simulated idle wake, `/ready`+`/metrics`, in-process LRU, usage-by-client indexes, and compiled Node production runtime (`node dist/index.js`, no tsx). Criteria: `docs/intensive-work/phase7-cluster-proxy.md`.
+- **One-command K3s host (branch `intensive-work-14-k3s`):** `pnpm deploy:k3s up` installs/uses K3s, applies the overlay, migrates (never seeds), and prints Ingress URLs. In-cluster Postgres or Neon. `pnpm dev:all` for local stack + UIs. Criteria: `docs/intensive-work/phase14-k3s.md`. Runbook: `docs/deploy/k3s.md`.
 - **Shared skills library (backend only, branch `intensive-work-02-skills`):** Canonical per-user `/workspaces/.devspace/skills`, format conversion, catalogue/install/upload/admin-approval APIs, no marketplace UI. Criteria: `docs/intensive-work/phase2-skills.md`.
 - **Personal brain (backend only, branch `intensive-work-03-brain`):** Per-user markdown knowledge base at `/workspaces/.devspace/brain`, rebuildable Postgres index (`060_brain.sql`), append-only daily logs, MCP tools, and one cluster-level digest CronJob. No styled UI. Criteria: `docs/intensive-work/phase3-brain.md`.
 - **Studio harnesses (backend only, branch `intensive-work-04-harnesses`):** Video (FFmpeg JSON timeline), presentations (Marpit/pdf-lib/PptxGenJS), finance (cash-basis model + XLSX), shared on-demand jobs, Range streaming, Kata Job + deny-egress NetworkPolicy. Styled players on `intensive-work-04b-players`. OSS engines on `intensive-work-04c-oss-engines` (Marp Core/CLI, ExcelJS, IronCalc). Criteria: `docs/intensive-work/phase4-harnesses.md`, `phase4-players.md`, `phase4c-oss-engines.md`.
@@ -191,6 +192,7 @@ Skills marketplace UI, brain UI, and studio players live on `intensive-work`. St
    - Platform manifests, Windows/Linux bundles, updater, `devspace://`, and container images are on `intensive-work-06-packaging`. See `docs/intensive-work/phase6-packaging.md`.
    - Remaining: profile packaged idle RSS on a machine with a display; macOS notarisation; replace development signing public keys with production CI secrets; add macOS and Windows process discovery in Devsist's local launcher.
 5. **Hardware Cluster Rollout & Stress Testing:**
+   - One-command K3s path is on `intensive-work-14-k3s`: `sudo bash deploy/k3s/install-k3s.sh` then `pnpm deploy:k3s up`. Runbook: `docs/deploy/k3s.md`. Criteria: `docs/intensive-work/phase14-k3s.md`. Remaining on owner hardware: Kata + Longhorn on Roushdy, real CLIProxyAPI, and the launcher k8s applicator.
    - Deploy and stress-test full stack (K3s + Kata + Longhorn RWX + API + `ai-proxy` + user pods) on owner's spare Ubuntu laptop (16 GB RAM, 500 GB SSD).
    - Scale to 2-PC cluster (verify Longhorn replication & failover), then 5-PC Roushdy cluster for the initial 10 testers.
    - Host the stateless central API on the owner's laptop first, then on the Roushdy k3s cluster during testing, then move the same container to a 24/7 VPS when scaling.

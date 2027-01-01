@@ -24,5 +24,6 @@ test-results
 coverage
 .env
 .env.local
+.env.k3s
 .dev
 *.log

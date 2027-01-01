@@ -1,0 +1,74 @@
+# Hostnames are rewritten per overlay (laptop/roushdy/vps use DEVSPACE_DOMAIN via kustomize replacements).
+# Default: devspace.lan. Traefik (K3s) is the IngressClass.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: devspace
+  namespace: devspace
+  labels:
+    app.kubernetes.io/part-of: devspace
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: api.devspace.lan
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: devspace-api
+                port:
+                  number: 3001
+    - host: admin.devspace.lan
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: devspace-admin
+                port:
+                  number: 80
+    - host: box.devspace.lan
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: devspace-dev-box
+                port:
+                  number: 80
+    - host: proxy.devspace.lan
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: devspace-ai-proxy
+                port:
+                  number: 8080
+    - host: mcp.devspace.lan
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: devspace-mcp-gateway
+                port:
+                  number: 3200
+    - host: cloud.devspace.lan
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: devspace-cloud
+                port:
+                  number: 3201

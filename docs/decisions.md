@@ -199,6 +199,14 @@ Decisions #1 and #2 and the desktop UI rules stay locked as they were. The owner
 - Studio, launcher, and admin-releases register via `import()` in `buildApp` so the idle graph does not statically pull those modules. Heavy engines load only in the worker process.
 - Dockerfiles, `deploy/compose.yaml`, and `deploy/cluster/control-plane/` run the compiled entry; they do not invoke tsx.
 
+## One-command K3s host (2027-01-01)
+
+- Operator entry is `deploy/k3s/install-k3s.sh` plus `pnpm deploy:k3s` (`scripts/devspace-k3s.sh`). Storage/Kata/Longhorn stay in `deploy/cluster`.
+- Database is chosen by `DATABASE_MODE`: in-cluster Postgres 16 + PgBouncer (transaction mode, PVC Retain) or external `DATABASE_URL` / `DATABASE_URL_DIRECT`. The migrate Job never runs `pnpm seed`.
+- Images are GHCR (`ghcr.io/abdelrahmangasser555/devspace-*:<sha>`) or a local node-stack import. G3 Code and Devsist images clone pinned git refs; they are not vendored.
+- Ingress is K3s Traefik. TLS is off on the laptop, optional cert-manager on a public VPS.
+- `pnpm dev:all` is `scripts/dev.mjs --ui` (same as `pnpm open`).
+
 ## Cluster storage, Grok proxy, architecture (2026-12-31)
 
 - One path module (`@devspace/workspace`) maps `userId` to `$DEVSPACE_WORKSPACE_ROOT/<safeUserId>/workspaces`. Kits keep domain-specific `resolveInside` errors but import `LAYOUT` from that module.

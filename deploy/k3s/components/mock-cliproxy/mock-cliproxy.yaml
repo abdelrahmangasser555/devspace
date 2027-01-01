@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devspace-mock-cliproxy
+  namespace: devspace
+  labels:
+    app: devspace-mock-cliproxy
+    app.kubernetes.io/part-of: devspace
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: devspace-mock-cliproxy
+  template:
+    metadata:
+      labels:
+        app: devspace-mock-cliproxy
+        app.kubernetes.io/part-of: devspace
+    spec:
+      containers:
+        - name: mock
+          image: ghcr.io/abdelrahmangasser555/devspace-mock-cliproxy:0.1.0
+          imagePullPolicy: IfNotPresent
+          workingDir: /repo/deploy/mock-cliproxy
+          command:
+            - node
+            - --max-old-space-size=32
+            - --max-semi-space-size=2
+            - dist/index.js
+          ports:
+            - name: http
+              containerPort: 8317
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: MOCK_CLIPROXY_PORT
+              value: "8317"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: "10m"
+              memory: 32Mi
+            limits:
+              cpu: "200m"
+              memory: 48Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: devspace-mock-cliproxy
+  namespace: devspace
+  labels:
+    app: devspace-mock-cliproxy
+    app.kubernetes.io/part-of: devspace
+spec:
+  selector:
+    app: devspace-mock-cliproxy
+  ports:
+    - name: http
+      port: 8317
+      targetPort: http

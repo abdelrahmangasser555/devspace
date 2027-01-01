@@ -60,6 +60,7 @@ Cursor, Claude Code, and Codex all read this file. Skills live only in `.agents/
 - `crates/installer` — SSH installer for K3s, Kata, and Longhorn
 - `deploy` — local mock and cluster files
 - `deploy/cluster` — K3s, Kata, Longhorn V1, kustomize overlays (`laptop`, `roushdy-cluster`, `vps`), and on-demand Devsist (openbot) and G3 Code (t3code) pods
+- `deploy/k3s` — one-command K3s install, control-plane overlays, Postgres/PgBouncer, Ingress, migrate Job, GHCR image entry
 - `scripts` — local start, checks, harness commands (`scripts/dev.mjs` on every OS, `scripts/dev.sh` on Linux)
 - `scripts/windows` — one-time Windows toolchain, WebView2, and local Postgres setup
 - `docs` — handoff (`docs/HANDOFF.md`), roadmap, decisions, architecture, parallel work
@@ -342,6 +343,8 @@ Development uses local Postgres or Neon. Production starts with self-hosted Post
 
 <!-- commands -->
 - `pnpm dev` — start the local stack
+- `pnpm dev:all` — local stack plus browser Admin (`:1420`) and Dev Box (`:1421`); same as `pnpm open`
+- `pnpm deploy:k3s` — K3s one-command host (`up` / `down` / `status` / `logs` / `upgrade`)
 - `pnpm setup:windows` — install and prepare a Windows machine for local DevSpace
 - `pnpm migrate` — apply database migrations
 - `pnpm create-admin` — create the first admin (owner)
@@ -394,6 +397,8 @@ Development uses local Postgres or Neon. Production starts with self-hosted Post
 - `CHANGELOG.md` — unreleased changes and release history
 - `docs/releases/compatibility.json` — compatible G3 Code and Devsist versions for this DevSpace version
 - `docs/intensive-work/phase6-packaging.md` — release manifests, Tauri bundles, container images
+- `docs/intensive-work/phase14-k3s.md` — one-command K3s host pass criteria
+- `docs/deploy/k3s.md` — laptop, Roushdy, and VPS K3s runbook
 - `docs/install/linux.md`, `docs/install/windows.md` — laptop and later Roushdy install
 - `docs/cli-mcp.md` — connecting Claude Code, Codex, Cursor, and Devsist (openbot)
 - `docs/cli-connect.md`, `docs/cursor-proxy-test.md` — CLI and proxy checks
@@ -401,7 +406,7 @@ Development uses local Postgres or Neon. Production starts with self-hosted Post
 - `docs/regions-identity.md` — regions and identity
 - `docs/roadmap.md`, `docs/parallel-work.md`
 - `docs/areas/devbox-control`, `docs/areas/servers`, `docs/areas/connections`, `docs/areas/admin-desktop`, `docs/areas/dev-box`, `docs/areas/installer`, `docs/areas/cluster`, `docs/areas/skills` — area notes and decisions
-- `apps/mcp-gateway/README.md`, `apps/cloud/README.md`, `deploy/README.md`, `deploy/cluster/README.md`, `crates/installer/README.md`
+- `apps/mcp-gateway/README.md`, `apps/cloud/README.md`, `deploy/README.md`, `deploy/cluster/README.md`, `deploy/k3s/README.md`, `docs/deploy/k3s.md`, `crates/installer/README.md`
 - Business architecture: https://github.com/abdelrahmangasser555/business/blob/main/devspace/architecture.md
 - Interactive sketchbook: https://evoked-prana-y86f.here.now/
 - Final Arch sketch: https://evoked-prana-y86f.here.now/#sketch=devspace-final-arch

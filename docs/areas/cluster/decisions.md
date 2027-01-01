@@ -10,3 +10,4 @@
 - Overlays: laptop = `local-path` (no Longhorn, no snapshots); Roushdy = Longhorn RWX 2 replicas, 40 Gi, snapshot CronJob; VPS = Longhorn RWX 1 replica, 20 Gi.
 - Per-user PVC quota is a `ResourceQuota` / `LimitRange` plus `user_workspaces.quota_bytes`. Doctor never deletes project folders.
 - Control-plane Node services (API, MCP gateway, harnesses) run compiled JS with V8 heap caps. Manifests: `deploy/cluster/control-plane/`. Studio worker CMD is `node /app/dist/worker.js`, not tsx.
+- One-command apply lives in `deploy/k3s` so `deploy/cluster` stays the Kata/Longhorn/on-demand-pod area. In-cluster Postgres uses a StatefulSet + PgBouncer; Neon is `DATABASE_MODE=external`. The migrate Job never seeds.

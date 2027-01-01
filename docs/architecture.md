@@ -96,6 +96,10 @@ Each user has a markdown brain at `/workspaces/.devspace/brain/` (same `.devspac
 
 `apps/api` owns per-user start/stop/status for G3 Code and Devsist (`/v1/launcher/apps/:appId/*`). Local/dev spawns a child (real binary or the unstyled fixture) with an allocated loopback port, idle `setTimeout`, crash backoff, and a one-time `dsh_` handoff ticket (hash stored, never in a URL). Cluster templates in `deploy/cluster/pods` stay on-demand Kata pods, now with RWX `/workspaces`, `/health` probes, and skills/brain/MCP env. `LAUNCHER_EXECUTOR=k8s` is fail-closed unless an applicator is injected. Criteria: `docs/intensive-work/phase5-launcher.md`. Styled dock windows are a later pass.
 
+## Update 2027-01-01 — one-command K3s host
+
+`deploy/k3s` is the operator path for Decision #3 (laptop → Roushdy → VPS). `pnpm deploy:k3s up` builds or pulls images, creates secrets from `.env.k3s`, applies the overlay, runs a migrate Job (schema + create-admin, never seed), and prints Ingress URLs. `DATABASE_MODE=in-cluster` starts Postgres 16 + PgBouncer; `external` uses Neon. TLS is Traefik HTTP by default and cert-manager when `TLS_MODE=cert-manager`. G3 Code and Devsist stay in their forks; this repo only builds images from a pinned git ref. Local development without a cluster is `pnpm dev:all`. Criteria: `docs/intensive-work/phase14-k3s.md`. Runbook: `docs/deploy/k3s.md`.
+
 ## Update 2026-12-31 — shared skills library
 
 Each user has one canonical skills folder on their `/workspaces` volume: `.devspace/skills/<slug>/SKILL.md`. G3 Code and Devsist see that folder through install-time relative symlinks (plus a generated Cursor `.mdc`). There is no per-user watcher. Uploads are normalised by `@devspace/skills-kit`. A curated catalogue lives in git and Postgres (`050_skills.sql`). Public marketplace rows need `skills.moderate` approval. MCP tools are `harnesses/skills` on port 3104. Criteria and measured results: `docs/intensive-work/phase2-skills.md`.

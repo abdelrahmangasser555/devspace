@@ -29,6 +29,7 @@ This folder does **not** include a BuildKit or image-build service, and it does 
 - `jobs/studio-reaper.yaml` — minute CronJob that POSTs `/internal/studio/jobs/reap`
 - `render.mjs` — fill user id, pinned node, and token secret name
 - `overlays/{laptop,roushdy-cluster,vps}` — kustomize overlays (local-path on a laptop, Longhorn RWX on Roushdy/VPS, PVC quotas, snapshot CronJob)
+- One-command control plane (API, proxy, UIs, Postgres, Ingress, migrate): `deploy/k3s` / `pnpm deploy:k3s` — `docs/deploy/k3s.md`
 - `RESTORE.md` — snapshot restore then `pnpm workspace:doctor -- --user usr_… --repair`
 - `kustomize-check.mjs` — `kustomize build` + kubeconform when those binaries exist
 

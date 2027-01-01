@@ -16,7 +16,9 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:ui": "node scripts/dev.mjs --ui",
+    "dev:all": "node scripts/dev.mjs --ui",
     "open": "node scripts/dev.mjs --ui",
+    "deploy:k3s": "bash scripts/devspace-k3s.sh",
     "setup:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/windows/setup.ps1",
     "dev-box:web": "pnpm --filter @devspace/dev-box dev",
     "admin:web": "pnpm --filter @devspace/admin-desktop dev",

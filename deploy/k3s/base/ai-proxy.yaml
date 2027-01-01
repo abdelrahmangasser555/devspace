@@ -1,0 +1,79 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devspace-ai-proxy
+  namespace: devspace
+  labels:
+    app: devspace-ai-proxy
+    app.kubernetes.io/part-of: devspace
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: devspace-ai-proxy
+  template:
+    metadata:
+      labels:
+        app: devspace-ai-proxy
+        app.kubernetes.io/part-of: devspace
+    spec:
+      containers:
+        - name: proxy
+          image: ghcr.io/abdelrahmangasser555/devspace-ai-proxy:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: AI_PROXY_PORT
+              value: "8080"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: devspace-api
+                  key: DATABASE_URL
+            - name: CLIPROXY_URL
+              valueFrom:
+                secretKeyRef:
+                  name: devspace-api
+                  key: CLIPROXY_URL
+            - name: CLIPROXY_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: devspace-api
+                  key: CLIPROXY_API_KEY
+            - name: AI_PROXY_FAIR_SHARE
+              value: "1"
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: "25m"
+              memory: 32Mi
+            limits:
+              cpu: "500m"
+              memory: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: devspace-ai-proxy
+  namespace: devspace
+  labels:
+    app: devspace-ai-proxy
+    app.kubernetes.io/part-of: devspace
+spec:
+  selector:
+    app: devspace-ai-proxy
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
