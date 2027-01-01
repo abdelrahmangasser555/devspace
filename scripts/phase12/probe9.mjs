@@ -1,0 +1,21 @@
+import { newSession, WD, sleep } from "./wd.mjs";
+const wd = new WD(await newSession("/workspace/dsw-12pkg-install/usr/bin/devspace-dev-box"));
+await sleep(3500);
+const inv = (cmd, args) => wd.execAsync(`const cb = arguments[arguments.length-1]; window.__TAURI_INTERNALS__.invoke(arguments[0], arguments[1]).then(v => cb(JSON.stringify(v)), e => cb('ERR ' + JSON.stringify(e)));`, [cmd, args ?? {}]);
+console.log("api base", await inv("get_api_base"));
+const click = (label) => wd.exec(`const b=[...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label')||b.innerText||'').trim().startsWith(arguments[0])); if(!b) return 'missing'; b.click(); return 'clicked';`, [label]);
+console.log(await click("Skip tour"));
+console.log(await click("Sign out"));
+await sleep(2500);
+console.log(await wd.exec(`return [...document.querySelectorAll('input')].map(i => i.type + ':' + (i.getAttribute('aria-label')||i.name||'') + ':' + (i.type==='password'?'':i.value)).join(' | ')`));
+const setVal = (sel, val) => wd.exec(`const el=document.querySelector(arguments[0]); const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; s.call(el, arguments[1]); el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true})); el.dispatchEvent(new Event('blur',{bubbles:true})); return el.value;`, [sel, val]);
+console.log("api field", await setVal('input[aria-label="API address"]', "http://127.0.0.1:3039"));
+await sleep(800);
+console.log("email", await setVal('input:not([type=password]):not([aria-label="API address"])', "admin@devspace.local"));
+await setVal('input[type="password"]', "change-me-admin");
+await wd.exec(`document.querySelector('button[type="submit"]').click()`);
+await sleep(5000);
+console.log("api base after", await inv("get_api_base"));
+console.log("/v1/me", String(await inv("api_request", { path: "/v1/me", method: "GET", body: null })).slice(0, 120));
+console.log("launcher", String(await inv("api_request", { path: "/v1/launcher/apps", method: "GET", body: null })).slice(0, 1200));
+try { await wd.close(); } catch {}
