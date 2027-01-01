@@ -183,6 +183,7 @@ pub fn run() {
     );
     builder
         .setup(|app| {
+            restore_main_window_bounds(app.handle());
             #[cfg(desktop)]
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
@@ -220,4 +221,64 @@ pub fn run() {
         ])
         .run(context)
         .expect("error while running DevSpace Dev Box");
+}
+
+/// Phase 12: remember the main window's size and position between launches.
+const MAIN_BOUNDS_LABEL: &str = "main";
+
+fn main_bounds_path(app: &tauri::AppHandle) -> std::path::PathBuf {
+    let base = app
+        .path()
+        .app_config_dir()
+        .unwrap_or_else(|_| std::env::temp_dir().join("devspace-dev-box"));
+    launcher_window::bounds_file_path(&base)
+}
+
+fn current_bounds(window: &tauri::WebviewWindow) -> Option<launcher_window::WindowBounds> {
+    if window.is_minimized().unwrap_or(false) {
+        return None;
+    }
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let size = window.inner_size().ok()?;
+    let pos = window.outer_position().ok()?;
+    if size.width == 0 || size.height == 0 {
+        return None;
+    }
+    Some(launcher_window::WindowBounds {
+        width: f64::from(size.width) / scale,
+        height: f64::from(size.height) / scale,
+        x: Some(f64::from(pos.x) / scale),
+        y: Some(f64::from(pos.y) / scale),
+    })
+}
+
+fn restore_main_window_bounds(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let path = main_bounds_path(app);
+    if let Some(saved) = launcher_window::load_saved_bounds(&path, MAIN_BOUNDS_LABEL) {
+        if saved.width >= 400.0 && saved.height >= 300.0 {
+            let _ = window.set_size(tauri::LogicalSize::new(saved.width, saved.height));
+        }
+        if let (Some(x), Some(y)) = (saved.x, saved.y) {
+            if x > -10000.0 && y > -10000.0 {
+                let _ = window.set_position(tauri::LogicalPosition::new(x, y));
+            }
+        }
+    }
+    let tracked = window.clone();
+    window.on_window_event(move |event| {
+        if matches!(
+            event,
+            tauri::WindowEvent::Moved(_)
+                | tauri::WindowEvent::Resized(_)
+                | tauri::WindowEvent::CloseRequested { .. }
+                | tauri::WindowEvent::Destroyed
+        ) {
+            if let Some(bounds) = current_bounds(&tracked) {
+                let _ = launcher_window::save_bounds(&path, MAIN_BOUNDS_LABEL, bounds);
+            }
+        }
+    });
 }

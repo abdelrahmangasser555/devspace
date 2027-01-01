@@ -112,6 +112,14 @@ pub fn bounds_file_path(base_dir: &Path) -> PathBuf {
     base_dir.join("launcher-window-bounds.json")
 }
 
+/// Phase 12: like `load_bounds`, but `None` when nothing was saved for this label,
+/// so the main window keeps its configured default size on first launch.
+pub fn load_saved_bounds(path: &Path, label: &str) -> Option<WindowBounds> {
+    let raw = fs::read_to_string(path).ok()?;
+    let map = serde_json::from_str::<HashMap<String, WindowBounds>>(raw.as_str()).ok()?;
+    map.get(label).cloned()
+}
+
 pub fn load_bounds(path: &Path, label: &str) -> WindowBounds {
     let Ok(raw) = fs::read_to_string(path) else {
         return WindowBounds::default();
